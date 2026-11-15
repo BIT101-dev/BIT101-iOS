@@ -31,17 +31,23 @@ enum LoginScreenState: Equatable {
     var alert: AppAlert?
 
     private let service: any LoginServicing
+    @ObservationIgnored var onSessionInvalidated: () -> Void
     @ObservationIgnored private var sessionSubscription: AnyCancellable?
     @ObservationIgnored private var sessionRevision = 0
     /// 启动校验在视图重建期间保持单次触发。
     @ObservationIgnored private var hasBootstrapped = false
+    @ObservationIgnored private var isLoggingOut = false
 
     /// 用持久化的本地状态初始化登录表单与首屏。
     ///
     /// 本机已有账号时进入主界面，远端校验在后台继续推进。
-    init(service: (any LoginServicing)? = nil) {
+    init(
+        service: (any LoginServicing)? = nil,
+        onSessionInvalidated: @escaping () -> Void = {}
+    ) {
         let service = service ?? LoginService.appRuntimeService()
         self.service = service
+        self.onSessionInvalidated = onSessionInvalidated
         let savedStudentID = service.savedStudentID
         studentID = savedStudentID
         password = ""
@@ -51,8 +57,20 @@ enum LoginScreenState: Equatable {
             self.sessionRevision &+= 1
             self.studentID = self.service.savedStudentID
             self.password = ""
-            self.screenState =
-                self.service.hasCachedSession ? .signedIn(studentID: self.studentID) : .signedOut
+            if self.service.hasCachedSession {
+                self.screenState = .signedIn(studentID: self.studentID)
+            } else {
+                self.transitionToSignedOut()
+            }
+        }
+    }
+
+    private func transitionToSignedOut() {
+        let wasSignedIn: Bool
+        if case .signedIn = screenState { wasSignedIn = true } else { wasSignedIn = false }
+        screenState = .signedOut
+        if wasSignedIn, !isLoggingOut {
+            onSessionInvalidated()
         }
     }
 
@@ -75,7 +93,7 @@ enum LoginScreenState: Equatable {
         }
         #endif
         guard service.hasCachedSession else {
-            screenState = .signedOut
+            transitionToSignedOut()
             return
         }
 
@@ -90,7 +108,7 @@ enum LoginScreenState: Equatable {
             } else {
                 self.studentID = service.savedStudentID
                 password = ""
-                screenState = .signedOut
+                transitionToSignedOut()
             }
         } catch {
             guard sessionRevision == revision else { return }
@@ -105,7 +123,7 @@ enum LoginScreenState: Equatable {
             if service.hasCachedSession, !studentID.isEmpty {
                 screenState = .signedIn(studentID: studentID)
             } else {
-                screenState = .signedOut
+                transitionToSignedOut()
             }
         }
     }
@@ -160,6 +178,8 @@ enum LoginScreenState: Equatable {
     ///
     /// 退出动作清除会话和内存中的密码，登录页继续显示最近一次输入的学号。
     func logout() {
+        isLoggingOut = true
+        defer { isLoggingOut = false }
         sessionRevision &+= 1
         service.logout()
         studentID = service.savedStudentID

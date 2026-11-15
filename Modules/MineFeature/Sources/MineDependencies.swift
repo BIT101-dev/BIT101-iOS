@@ -10,6 +10,19 @@ public final class MineDependencies {
     let profile: any UserProfileServicing
     let deletePoster: (Int) async throws -> Void
     let networkPath: NetworkPathState
+    @ObservationIgnored private var cachedOverviewViewModel: MineViewModel?
+
+    func sharedOverviewViewModel() -> MineViewModel {
+        if let cachedOverviewViewModel { return cachedOverviewViewModel }
+        let model = MineViewModel(service: overview)
+        cachedOverviewViewModel = model
+        return model
+    }
+
+    public func resetForCurrentAccount() {
+        cachedOverviewViewModel?.cancelPendingOperations()
+        cachedOverviewViewModel = nil
+    }
 
     public init(
         overview: any MineOverviewServicing,

@@ -154,6 +154,30 @@ public final class GalleryDependencies {
     let messages: any GalleryMessageReadStoring
     let drafts: any GalleryComposerDraftStoring & ComposerPublicationStoring
     let networkPath: NetworkPathState
+    @ObservationIgnored private var cachedFeedViewModel: GalleryViewModel?
+    @ObservationIgnored private var cachedMessageViewModel: GalleryMessageViewModel?
+
+    func sharedFeedViewModel() -> GalleryViewModel {
+        if let cachedFeedViewModel { return cachedFeedViewModel }
+        let model = GalleryViewModel(service: feed)
+        cachedFeedViewModel = model
+        return model
+    }
+
+    func sharedMessageViewModel() -> GalleryMessageViewModel {
+        if let cachedMessageViewModel { return cachedMessageViewModel }
+        let model = GalleryMessageViewModel(service: messageService, readStore: messages)
+        cachedMessageViewModel = model
+        return model
+    }
+
+    public func resetForCurrentAccount() {
+        cachedFeedViewModel?.cancelPendingOperations()
+        cachedFeedViewModel = nil
+        cachedMessageViewModel?.pendingOperations.cancel()
+        cachedMessageViewModel = nil
+        releasePreparedWebContent()
+    }
 
     public init(
         webCredentials: GalleryWebCredentials,

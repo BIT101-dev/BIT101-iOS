@@ -121,11 +121,14 @@ import StorageCore
     }
 
     func invalidate() {
+        localData.invalidate()
         subscriptions.removeAll()
         externalRefreshTask?.cancel()
         externalRefreshTask = nil
         scheduleCloudRefreshTask?.cancel()
         scheduleCloudRefreshTask = nil
+        communityDestinations.settingsDependencies.account.profileMutation.cancel()
+        community.resetForCurrentAccount()
         scheduleViewModel.resetForCurrentAccount()
         scoreViewModel.resetForCurrentAccount()
         prompts.invalidate()
@@ -149,6 +152,8 @@ import StorageCore
         externalDisplays.resetAccountPresentation()
         settings.reloadForCurrentAccount()
         preferenceCloudSync.reloadForCurrentAccount()
+        communityDestinations.settingsDependencies.account.profileMutation.cancel()
+        community.resetForCurrentAccount()
         scheduleViewModel.resetForCurrentAccount()
         scoreViewModel.resetForCurrentAccount()
         refreshScheduleFromCloud()

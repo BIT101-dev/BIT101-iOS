@@ -294,7 +294,10 @@ public struct ScoreListPage: View {
                     title: "成绩列表已更新", systemImage: "chart.bar.doc.horizontal",
                     message: "请选择当前列表中的课程。")
             }
-        case .transcript: TrustedTranscriptDestination(service: transcriptService)
+        case .transcript:
+            TrustedTranscriptDestination(
+                service: transcriptService,
+                viewModel: viewModel.transcriptViewModel(for: transcriptService))
         case .terms:
             ScoreFilterPage(
                 title: "学期筛选", options: viewModel.availableTerms,
@@ -345,19 +348,27 @@ public struct ScoreListPage: View {
 /// 学校可信成绩单申请与预览页。
 struct TrustedTranscriptDestination: View {
     let service: any TrustedTranscriptServicing
+    var viewModel: TrustedTranscriptViewModel?
 
     var body: some View {
-        TrustedTranscriptPage(service: service).id(service.transcriptServiceIdentity)
+        TrustedTranscriptPage(service: service, viewModel: viewModel)
+            .id(service.transcriptServiceIdentity)
     }
 }
 
 private struct TrustedTranscriptPage: View {
+    @Environment(\.appPageIsVisible) private var isPageVisible
     @State private var viewModel: TrustedTranscriptViewModel
     @State private var imageViewer: ImagePreviewRequest?
     @State private var retryGeneration = 0
+    @State private var isPresentedInHierarchy = false
 
-    init(service: any TrustedTranscriptServicing) {
-        _viewModel = State(initialValue: TrustedTranscriptViewModel(service: service))
+    init(
+        service: any TrustedTranscriptServicing,
+        viewModel: TrustedTranscriptViewModel? = nil
+    ) {
+        _viewModel = State(
+            initialValue: viewModel ?? TrustedTranscriptViewModel(service: service))
     }
 
     var body: some View {
@@ -388,14 +399,15 @@ private struct TrustedTranscriptPage: View {
         .systemImagePreview(item: $imageViewer)
         .task(id: retryGeneration) {
             // 页面从成绩页进入后立即申请可信成绩单，入口直接执行申请操作。
-            await viewModel.applyIfNeeded()
+            await viewModel.applyIfNeeded(cancelsWithCaller: false)
         }
-        .onDisappear { viewModel.cancelVerification() }
+        .onAppear { isPresentedInHierarchy = true }
+        .onDisappear { isPresentedInHierarchy = false }
         .sheet(
             item: Binding(
-                get: { viewModel.verificationChallenge },
+                get: { isPageVisible ? viewModel.verificationChallenge : nil },
                 set: { challenge in
-                    if challenge == nil {
+                    if challenge == nil, isPageVisible, isPresentedInHierarchy {
                         viewModel.dismissChallenge()
                     }
                 }
@@ -408,7 +420,7 @@ private struct TrustedTranscriptPage: View {
                 submitTitle: "验证并申请成绩单",
                 onCancel: viewModel.dismissChallenge,
                 onSubmit: { code in
-                    await viewModel.submitVerificationCode(code)
+                    await viewModel.startSubmitVerificationCode(code)
                 },
                 isCaptcha: challenge.isCaptcha, captchaImage: challenge.captchaImageData
             )

@@ -56,10 +56,19 @@ import UIKit
         BoundedStillImageDecoder.decodedBytes(in: images + Array(stagedImages.values))
     }
 
-    func applyIfNeeded() async {
+    func applyIfNeeded(cancelsWithCaller: Bool = true) async {
         guard state == .idle || retryRequested else { return }
         retryRequested = false
-        await apply()
+        if cancelsWithCaller {
+            await apply()
+        } else {
+            let task = Task { [weak self] in
+                guard let self else { return }
+                await self.apply()
+            }
+            verificationContinuation = task
+            await task.value
+        }
     }
 
     func prepareRetry() {
@@ -183,6 +192,26 @@ import UIKit
         verificationContinuation = task
         await withTaskCancellationHandler(
             operation: { await task.value }, onCancel: { task.cancel() })
+    }
+
+    func startSubmitVerificationCode(_ code: String) async {
+        guard let challenge = verificationChallenge, !isSubmittingVerificationCode else { return }
+        let normalized = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalized.isEmpty else {
+            verificationError = challenge.isCaptcha ? "请输入图形验证码。" : "请输入收到的短信验证码。"
+            return
+        }
+        isSubmittingVerificationCode = true
+        verificationError = nil
+        allowsDiagnostics = true
+        failureCause = nil
+        verificationContinuation?.cancel()
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await self.continueAfterVerification(normalized, challenge: challenge)
+        }
+        verificationContinuation = task
+        await task.value
     }
 
     private func continueAfterVerification(

@@ -99,7 +99,7 @@ private func normalizedPaperSearchText(_ text: String) -> String? {
     func bootstrapIfNeeded() async {
         guard !hasBootstrapped else { return }
         hasBootstrapped = true
-        await refresh()
+        await enqueueRefresh().value
         if state.status == .idle { hasBootstrapped = false }
     }
 
@@ -266,6 +266,10 @@ private func normalizedPaperSearchText(_ text: String) -> String? {
         }
         previewTasks[paper.id] = task
         return task
+    }
+
+    func cancelPreviewOperations() {
+        cancelPreviewLoads()
     }
 
     private func cancelPreviewLoads() {

@@ -87,7 +87,6 @@ struct AccountSettingsPage: View {
             )
         }
         .diagnosticAlert(item: $model.alert)
-        .onDisappear { profileMutation.cancel() }
     }
 
     @ViewBuilder

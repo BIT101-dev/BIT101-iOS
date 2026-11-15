@@ -61,7 +61,7 @@ private struct PaperRootViewScene: View {
         self.onShowFeed = onShowFeed
         _requestedPaperID = requestedPaperID
         _ownedFeeds = State(
-            initialValue: AppViewModelOwner(PaperSortFeeds(service: dependencies.list)))
+            initialValue: AppViewModelOwner(dependencies.sharedSortFeeds()))
     }
 
     var body: some View {
@@ -91,7 +91,11 @@ private struct PaperRootViewScene: View {
         }
         .task(id: viewModel.selectedOrder) {
             let model = viewModel
-            if model.needsRefresh { await model.refresh() } else { await model.bootstrapIfNeeded() }
+            if model.needsRefresh {
+                await model.enqueueRefresh().value
+            } else {
+                await model.bootstrapIfNeeded()
+            }
             model.retryFailedPreviews()
         }
         .task(id: requestedPaperID) {
@@ -108,7 +112,7 @@ private struct PaperRootViewScene: View {
             }
             viewModel.retryFailedPreviews()
         }
-        .onDisappear { feeds.models.forEach { $0.cancelRefreshOperations() } }
+        .onDisappear { feeds.models.forEach { $0.cancelPreviewOperations() } }
         .diagnosticAlert(item: Binding(get: { viewModel.alert }, set: { viewModel.alert = $0 }))
         .environment(dependencies).environment(media)
     }

@@ -82,7 +82,7 @@ private struct MineRootViewScene: View {
         self.posters = posters
         self.destinations = settings
         _ownedViewModel = State(
-            initialValue: AppViewModelOwner(MineViewModel(service: dependencies.overview)))
+            initialValue: AppViewModelOwner(dependencies.sharedOverviewViewModel()))
         self.fallbackStudentID = fallbackStudentID
         self.onLogout = onLogout
         _requestedSettings = requestedSettings
@@ -176,7 +176,7 @@ private struct MineRootViewScene: View {
         }
         .task(id: settingsRoute == nil ? profileRefreshID : nil) {
             guard settingsRoute == nil else { return }
-            await viewModel.refreshOverview()
+            await viewModel.enqueueOverviewRefresh().value
         }
         .communityReadRecovery(
             networkPath: dependencies.networkPath,

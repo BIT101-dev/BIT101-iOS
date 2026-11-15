@@ -428,10 +428,11 @@ nonisolated final class ServiceInteractionUITests: UIAutomationTestCase {
         tap("取消")
         app.buttons["app.refresh-status.action"].tapBriefly()
         fillVerificationCode("123456", in: app.textFields["verification.code"])
-        let success = app.alerts["DDL 同步成功"]
-        assertUI(success.appears(timeout: 5), "学校验证完成后应展示同步成功结果。")
-        closeAlertIfPresent()
-        assertUI(success.disappears(timeout: 5), "确认同步结果应关闭成功提示。")
         assertUI(textElement("课程中心测试作业").appears(timeout: 5), "SSO 验证成功应恢复学校日程请求。")
+        app.buttons["app.refresh-status.action"].tapBriefly()
+        let latest = app.alerts["DDL 已是最新"]
+        assertUI(latest.appears(timeout: 5), "内容未变化时手动刷新应提示已是最新。")
+        closeAlertIfPresent()
+        assertUI(latest.disappears(timeout: 5), "确认提示应关闭弹窗。")
     }
 }

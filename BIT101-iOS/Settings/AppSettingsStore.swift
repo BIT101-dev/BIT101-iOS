@@ -129,6 +129,12 @@ nonisolated struct AppSettingsSyncPayload: Codable, Equatable, Sendable {
     /// 机器人帖子隐藏默认值按账号完成一次迁移。
     nonisolated static let galleryBotFilterDefaultMigrationKeyPrefix =
         "app.settings.gallery-hide-bot-default"
+    /// 地图与课表时间轴等 `@AppStorage` 视图偏好按账号隔离。
+    nonisolated static let scopedViewPreferenceKeys = [
+        "map.selectedCampus",
+        "map.displayMode",
+        "schedule.calendar.axisMode",
+    ]
     /// “鸣谢 LINUX DO”提示按账号映射到首周内的延迟天数，分散弹出时间。
     nonisolated static let linuxDoThanksNoticeSpreadDays = 7
 
@@ -141,6 +147,7 @@ nonisolated struct AppSettingsSyncPayload: Codable, Equatable, Sendable {
     private let session: () -> AppStorageSession
     private let snapshotStore: AccountScopedCodableStore<AppSettingsSnapshot>
     @ObservationIgnored private var snapshotReadBlocked = false
+    @ObservationIgnored private var loadedSession: AppStorageSession?
     /// 初始化当前账号的设置快照。
     init(
         defaults: UserDefaults = AppFileDirectories.defaults,
@@ -243,6 +250,12 @@ nonisolated struct AppSettingsSyncPayload: Codable, Equatable, Sendable {
 
     /// 把设置恢复到默认值。
     func resetToDefaults() {
+        let current = session()
+        for baseKey in Self.scopedViewPreferenceKeys {
+            defaults.removeObject(
+                forKey: current.key(baseKey, guestIdentifier: Self.defaultAccountIdentifier))
+            defaults.removeObject(forKey: baseKey)
+        }
         restoreAccountPreferences()
         setHideMakeupOutliers(true)
         setUpdateChecks(true)
@@ -270,6 +283,7 @@ nonisolated struct AppSettingsSyncPayload: Codable, Equatable, Sendable {
     ///
     /// 账号切换时重新读取；缺值补齐默认值，损坏值保留源数据并暂停持久化。
     private func load() {
+        syncScopedViewPreferences()
         migrateScopedDefaults()
         loadHistoryPreference()
         loadUpdatePreference()
@@ -409,6 +423,32 @@ nonisolated struct AppSettingsSyncPayload: Codable, Equatable, Sendable {
             storageKeyPrefix,
             guestIdentifier: defaultAccountIdentifier
         )
+    }
+
+    private func syncScopedViewPreferences() {
+        let current = session()
+        if let previous = loadedSession, previous != current {
+            for baseKey in Self.scopedViewPreferenceKeys {
+                let previousKey = previous.key(
+                    baseKey, guestIdentifier: Self.defaultAccountIdentifier)
+                if let value = defaults.string(forKey: baseKey) {
+                    defaults.set(value, forKey: previousKey)
+                } else {
+                    defaults.removeObject(forKey: previousKey)
+                }
+            }
+        }
+        for baseKey in Self.scopedViewPreferenceKeys {
+            let currentKey = current.key(baseKey, guestIdentifier: Self.defaultAccountIdentifier)
+            if let value = defaults.string(forKey: currentKey) {
+                defaults.set(value, forKey: baseKey)
+            } else if loadedSession == nil, let legacyValue = defaults.string(forKey: baseKey) {
+                defaults.set(legacyValue, forKey: currentKey)
+            } else {
+                defaults.removeObject(forKey: baseKey)
+            }
+        }
+        loadedSession = current
     }
 
     private func migrateScopedDefaults() {

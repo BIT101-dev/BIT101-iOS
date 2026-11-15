@@ -87,6 +87,23 @@ private nonisolated enum ScorePersistenceError: LocalizedError {
     @ObservationIgnored private var scheduleReadGeneration = 0
     @ObservationIgnored private var activeRequestID: UUID?
     @ObservationIgnored private var cancelActiveRequest: (@Sendable () -> Void)?
+    #if os(iOS)
+    @ObservationIgnored private var cachedTranscriptViewModel:
+        (id: AnyHashable, model: TrustedTranscriptViewModel)?
+
+    func transcriptViewModel(for service: any TrustedTranscriptServicing)
+        -> TrustedTranscriptViewModel
+    {
+        let id = service.transcriptServiceIdentity
+        if let cachedTranscriptViewModel, cachedTranscriptViewModel.id == id {
+            return cachedTranscriptViewModel.model
+        }
+        cachedTranscriptViewModel?.model.cancelVerification()
+        let model = TrustedTranscriptViewModel(service: service)
+        cachedTranscriptViewModel = (id, model)
+        return model
+    }
+    #endif
     @ObservationIgnored private var initialSyncTask: Task<Void, Never>?
     @ObservationIgnored private var initialSyncID: UUID?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
@@ -161,6 +178,10 @@ private nonisolated enum ScorePersistenceError: LocalizedError {
 
     /// 切换账号后重置内存状态；下一次启动按新学号恢复磁盘缓存。
     public func resetForCurrentAccount() {
+        #if os(iOS)
+        cachedTranscriptViewModel?.model.cancelVerification()
+        cachedTranscriptViewModel = nil
+        #endif
         isSynchronizingScoreFields = false
         recoverySession = nil
         isStorageRecoveryPresented = false

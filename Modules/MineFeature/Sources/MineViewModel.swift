@@ -124,6 +124,7 @@ private func minePosterCountText(for state: MinePagedState<CommunityPoster>) -> 
     @ObservationIgnored private var followerGeneration = 0
     @ObservationIgnored private var followingGeneration = 0
     @ObservationIgnored private var posterGeneration = 0
+    @ObservationIgnored private var overviewTask: Task<Void, Never>?
 
     init(service: any MineOverviewServicing) {
         self.service = service
@@ -139,6 +140,30 @@ private func minePosterCountText(for state: MinePagedState<CommunityPoster>) -> 
             if updated.pagedItems.apply(metrics) { self.posterState = updated }
             if needsRefresh { self.posterState.needsRefresh = true }
         }
+    }
+
+    deinit {
+        overviewTask?.cancel()
+    }
+
+    func cancelPendingOperations() {
+        overviewTask?.cancel()
+        overviewTask = nil
+        profileGeneration &+= 1
+        followerGeneration &+= 1
+        followingGeneration &+= 1
+        posterGeneration &+= 1
+    }
+
+    @discardableResult
+    func enqueueOverviewRefresh() -> Task<Void, Never> {
+        overviewTask?.cancel()
+        let task = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            await self.refreshOverview()
+        }
+        overviewTask = task
+        return task
     }
 
     /// 首次进入“我的”页时加载资料卡和第一页帖子。

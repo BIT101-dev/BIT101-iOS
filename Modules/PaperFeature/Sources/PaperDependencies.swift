@@ -16,6 +16,19 @@ public final class PaperDependencies {
     let currentIdentity: () -> CommunitySessionIdentity
     let hasAuthenticationCredentials: () -> Bool
     let authenticationChanges: AnyPublisher<Void, Never>
+    @ObservationIgnored private var cachedSortFeeds: PaperSortFeeds?
+
+    func sharedSortFeeds() -> PaperSortFeeds {
+        if let cachedSortFeeds { return cachedSortFeeds }
+        let feeds = PaperSortFeeds(service: list)
+        cachedSortFeeds = feeds
+        return feeds
+    }
+
+    public func resetForCurrentAccount() {
+        cachedSortFeeds?.models.forEach { $0.cancelRefreshOperations() }
+        cachedSortFeeds = nil
+    }
 
     public init(
         list: any PaperListServicing, detail: any PaperDetailServicing,

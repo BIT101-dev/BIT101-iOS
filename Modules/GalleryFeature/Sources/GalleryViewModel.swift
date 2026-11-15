@@ -315,7 +315,7 @@ import TransportCore
     /// 首次进入话题页时触发一次默认 feed 加载。
     func bootstrapIfNeeded() async {
         guard state(for: selectedFeed).status == .idle else { return }
-        await refreshSelectedFeed()
+        await enqueueRefresh(for: selectedFeed).value
     }
 
     /// 刷新当前选中的 feed。

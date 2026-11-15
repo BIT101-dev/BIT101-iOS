@@ -453,7 +453,8 @@ final class UITestSchoolService: ScheduleServicing {
             events: [
                 DDLEventRecord(
                     id: "eclass:23", group: "eclass", title: "课程中心测试作业", text: "刷新后的学校详情",
-                    dueAt: Date().addingTimeInterval(86400), done: false, sourceCourseIDs: [42])
+                    dueAt: Calendar.current.startOfDay(for: Date()).addingTimeInterval(86400),
+                    done: false, sourceCourseIDs: [42])
             ], syncedGroups: ["eclass", "lexue"])
     }
     func refreshLexueCalendarURL(schoolSMSCodeHandler: SchoolSMSCodeHandler?) async throws

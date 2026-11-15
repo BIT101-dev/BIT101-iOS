@@ -47,9 +47,15 @@ struct ContentView: View {
             }
         }
         .task {
+            loginViewModel.onSessionInvalidated = {
+                localData.rebuildAfterSessionExit()
+            }
             await loginViewModel.bootstrapIfNeeded()
         }
         .onChange(of: loginViewModel.screenState, initial: true) { _, state in
+            loginViewModel.onSessionInvalidated = {
+                localData.rebuildAfterSessionExit()
+            }
             AppRestoreReadiness.restoredSession(state)
         }
         .diagnosticAlert(item: $loginViewModel.alert)

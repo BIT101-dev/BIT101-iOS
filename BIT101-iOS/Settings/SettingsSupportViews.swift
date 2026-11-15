@@ -9,6 +9,8 @@ struct SettingsTextEditSheet: View {
     let isSubmitting: Bool
     let onSubmit: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var initialValue: String?
+    private var hasChanges: Bool { initialValue.map { $0 != text } ?? false }
 
     var body: some View {
         NavigationStack {
@@ -34,6 +36,7 @@ struct SettingsTextEditSheet: View {
                 }
             }
         }
-        .interactiveDismissDisabled(isSubmitting)
+        .onAppear { if initialValue == nil { initialValue = text } }
+        .interactiveDismissDisabled(isSubmitting || hasChanges)
     }
 }

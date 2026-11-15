@@ -367,6 +367,9 @@ public struct ScheduleImportCodeSheet: View {
                 Text("该课表使用 BIT101SCH\(unsupportedFormatVersion ?? 0) 格式，请更新 BIT101 后再导入。")
             }
         }
+        .interactiveDismissDisabled(
+            importTask != nil || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        )
         .onDisappear { importTask?.cancel() }
     }
 
@@ -419,14 +422,17 @@ public struct ScheduleImportCodeSheet: View {
 /// 主课表和分享课表共用这个重命名编辑器。
 public struct ScheduleRenameSheet: View {
     let title: String
+    let initialName: String
     let onSubmit: (String) throws -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var text: String
     @State private var localAlert: AppAlert?
+    private var hasChanges: Bool { text != initialName }
 
     public init(title: String, initialName: String, onSubmit: @escaping (String) throws -> Void) {
         self.title = title
+        self.initialName = initialName
         self.onSubmit = onSubmit
         _text = State(initialValue: initialName)
     }
@@ -456,6 +462,7 @@ public struct ScheduleRenameSheet: View {
             }
             .diagnosticAlert(item: $localAlert)
         }
+        .interactiveDismissDisabled(hasChanges)
     }
 
     private func handleConfirm() {

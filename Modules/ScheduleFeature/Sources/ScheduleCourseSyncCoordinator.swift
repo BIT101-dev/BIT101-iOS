@@ -120,7 +120,7 @@ enum ScheduleAuthenticationContinuation: Equatable {
 
     func loadAvailableTerms() async {
         guard case .idle = phase else { return }
-        await perform(phase: .loadingTerms, cancelsWithCaller: true) { [self] request, account in
+        await perform(phase: .loadingTerms) { [self] request, account in
             do {
                 let terms = try await service.fetchAvailableTerms()
                 guard accepts(request, account: account) else { return }

@@ -243,6 +243,13 @@ final class AppCommunityDependencies {
         )
     }
 
+    func resetForCurrentAccount() {
+        gallery.resetForCurrentAccount()
+        course.resetForCurrentAccount()
+        paper.resetForCurrentAccount()
+        mine.resetForCurrentAccount()
+    }
+
     static func app(settings: AppSettingsStore, stores: AppAccountStores)
         -> AppCommunityDependencies
     {

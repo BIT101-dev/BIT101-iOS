@@ -102,11 +102,15 @@ import TransportCore
     func bootstrapIfNeeded() async {
         guard !hasBootstrapped else { return }
         hasBootstrapped = true
-        await refresh()
+        await enqueueRefresh().value
         if state.status == .idle { hasBootstrapped = false }
     }
 
     func refresh() async {
+        await enqueueRefresh().value
+    }
+
+    private func refreshWithCallerCancellation() async {
         let task = enqueueRefresh()
         await withTaskCancellationHandler(
             operation: { await task.value }, onCancel: { task.cancel() })
@@ -114,9 +118,9 @@ import TransportCore
 
     func retryAfterReconnect() async {
         if needsRefresh {
-            await refresh()
+            await refreshWithCallerCancellation()
         } else if case .failed = state.status {
-            await refresh()
+            await refreshWithCallerCancellation()
         } else if state.paginationError != nil {
             await loadMoreIfNeeded(currentCourse: state.items.last)
         }

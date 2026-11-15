@@ -33,6 +33,7 @@ struct AppLocalDataActions {
     private static let logger = Logger(subsystem: "BIT101", category: "LocalDataCleanup")
     private(set) var isCleaning = false
     private(set) var isResetting = false
+    @ObservationIgnored private var isInvalidated = false
     @ObservationIgnored private(set) var resetFailureMessage: String?
     private let files: any AppFileService
     private let actions: AppLocalDataActions
@@ -44,11 +45,19 @@ struct AppLocalDataActions {
         self.cacheDirectories = cacheDirectories
     }
 
-    func logoutAndRebuild(onLogout: () -> Void) {
-        onLogout()
-        if !isResetting {
+    func invalidate() {
+        isInvalidated = true
+    }
+
+    func rebuildAfterSessionExit() {
+        if !isResetting, !isInvalidated {
             actions.rebuildLifecycle()
         }
+    }
+
+    func logoutAndRebuild(onLogout: () -> Void) {
+        onLogout()
+        rebuildAfterSessionExit()
     }
 
     func resetAllLocalData(onLogout: () -> Void) async -> Bool {

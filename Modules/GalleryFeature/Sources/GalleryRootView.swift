@@ -161,11 +161,9 @@ private struct GalleryRootViewScene: View {
         self.destinations = papers
         self.courses = courses
         _ownedViewModel = State(
-            initialValue: AppViewModelOwner(GalleryViewModel(service: dependencies.feed)))
+            initialValue: AppViewModelOwner(dependencies.sharedFeedViewModel()))
         _ownedMessageViewModel = State(
-            initialValue: AppViewModelOwner(
-                GalleryMessageViewModel(
-                    service: dependencies.messageService, readStore: dependencies.messages)))
+            initialValue: AppViewModelOwner(dependencies.sharedMessageViewModel()))
         self.appSettings = dependencies.preferences
     }
 
@@ -346,7 +344,6 @@ private struct GalleryRootViewScene: View {
             }
         }
         .diagnosticAlert(item: Bindable(viewModel).alert)
-        .onDisappear { viewModel.cancelPendingOperations() }
     }
 
     private var selectedPosterID: Int? {

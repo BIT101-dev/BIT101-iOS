@@ -103,7 +103,8 @@ private struct AppScoreSurfaceScene: View {
         _externalSurface = selection ?? .constant(.score)
         hasExternalSelection = selection != nil
         self.showingCourses = showingCourses
-        _ownedCourseViewModel = State(initialValue: AppViewModelOwner(courses.makeListViewModel()))
+        _ownedCourseViewModel = State(
+            initialValue: AppViewModelOwner(courses.sharedListViewModel()))
         self.transcriptService = transcriptService
         _requestedCourse = requestedCourse
     }

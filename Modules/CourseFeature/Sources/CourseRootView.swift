@@ -82,10 +82,7 @@ public struct CoursePageContent: View {
             await viewModel.refresh()
         }
         .task(id: isVisible) {
-            guard isVisible else {
-                viewModel.cancelRefreshOperations()
-                return
-            }
+            guard isVisible else { return }
             await viewModel.bootstrapIfNeeded()
         }
         .onChange(of: viewModel.searchText) { oldValue, newValue in
@@ -94,7 +91,6 @@ public struct CoursePageContent: View {
         .communityReadRecovery(networkPath: dependencies.networkPath, isEnabled: isVisible) {
             await viewModel.retryAfterReconnect()
         }
-        .onDisappear { viewModel.cancelRefreshOperations() }
         .diagnosticAlert(item: $viewModel.alert)
         .background(AppDesignSystem.Palette.Background.grouped)
     }

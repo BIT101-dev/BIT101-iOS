@@ -488,4 +488,30 @@ struct AccountProfileMutationTests {
         try await waitForTestEvent { rebound }
     }
 
+    @Test func viewPreferencesIsolatePerAccount() throws {
+        let domain = "BIT101AppTests.scoped-view-preferences"
+        let defaults = try #require(UserDefaults(suiteName: domain))
+        defaults.removePersistentDomain(forName: domain)
+        defer { defaults.removePersistentDomain(forName: domain) }
+        var session = AppStorageSession(accountIdentifier: "1120260001")
+        let settings = AppSettingsStore(defaults: defaults, session: { session })
+        defaults.set("zhongguancun", forKey: "map.selectedCampus")
+        defaults.set("satellite", forKey: "map.displayMode")
+        defaults.set("linear", forKey: "schedule.calendar.axisMode")
+        session = AppStorageSession(accountIdentifier: "1120260002")
+        settings.reloadForCurrentAccount()
+        #expect(defaults.string(forKey: "map.selectedCampus") == nil)
+        #expect(defaults.string(forKey: "map.displayMode") == nil)
+        #expect(defaults.string(forKey: "schedule.calendar.axisMode") == nil)
+        session = AppStorageSession(accountIdentifier: "1120260001")
+        settings.reloadForCurrentAccount()
+        #expect(defaults.string(forKey: "map.selectedCampus") == "zhongguancun")
+        #expect(defaults.string(forKey: "map.displayMode") == "satellite")
+        #expect(defaults.string(forKey: "schedule.calendar.axisMode") == "linear")
+        settings.resetToDefaults()
+        #expect(defaults.string(forKey: "map.selectedCampus") == nil)
+        #expect(defaults.string(forKey: "map.displayMode") == nil)
+        #expect(defaults.string(forKey: "schedule.calendar.axisMode") == nil)
+    }
+
 }

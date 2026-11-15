@@ -65,8 +65,13 @@ struct LoginBootstrapTests {
 
     @Test("Only an explicit signed-out response dismisses the app shell", .timeLimit(.minutes(1)))
     func explicitSignOutDismissesSession() async {
-        let viewModel = LoginViewModel(service: LoginServiceStub(checkResult: .signedOut))
+        var invalidatedCount = 0
+        let viewModel = LoginViewModel(
+            service: LoginServiceStub(checkResult: .signedOut),
+            onSessionInvalidated: { invalidatedCount += 1 }
+        )
         await viewModel.bootstrapIfNeeded()
         #expect(viewModel.screenState == .signedOut)
+        #expect(invalidatedCount == 1)
     }
 }

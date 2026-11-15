@@ -281,7 +281,13 @@ private nonisolated struct DDLPersistenceFailure: Error {}
             if deliveredGroups.isEmpty {
                 try await applySyncPayload(payload, generation: generation)
             }
-            if showSuccessNotice {
+            if !payload.warnings.isEmpty {
+                notice = .informational(
+                    title: "DDL 部分更新",
+                    message: (["已同步 \(payload.events.count) 条学校日程。"] + payload.warnings).joined(
+                        separator: "\n")
+                )
+            } else if showSuccessNotice {
                 func schoolContent(_ events: [DDLEventRecord]) -> Set<DDLEventRecord> {
                     Set(
                         events.filter {
@@ -292,23 +298,11 @@ private nonisolated struct DDLPersistenceFailure: Error {}
                             return event
                         })
                 }
-                if payload.warnings.isEmpty, !payload.syncedGroups.isEmpty,
+                if !payload.syncedGroups.isEmpty,
                     schoolContent(previousEvents) == schoolContent(cache.ddlEvents)
                 {
                     notice = .informational(title: "DDL 已是最新", message: "本次获取结果与学校原始日程完全一致。")
-                } else {
-                    notice = .informational(
-                        title: payload.warnings.isEmpty ? "DDL 同步成功" : "DDL 部分更新",
-                        message: (["已同步 \(payload.events.count) 条学校日程。"] + payload.warnings).joined(
-                            separator: "\n")
-                    )
                 }
-            } else if !payload.warnings.isEmpty {
-                notice = .informational(
-                    title: "DDL 部分更新",
-                    message: (["已同步 \(payload.events.count) 条学校日程。"] + payload.warnings).joined(
-                        separator: "\n")
-                )
             }
             return payload.warnings.isEmpty
         } catch is DDLPersistenceFailure {

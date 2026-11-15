@@ -341,7 +341,11 @@ private struct GalleryComposerScene: View {
                     .accessibilityIdentifier("gallery.editor.discard.cancel")
             }
         }
-        .interactiveDismissDisabled()
+        .interactiveDismissDisabled(viewModel.isBusy || hasUnsavedChanges)
+    }
+
+    private var hasUnsavedChanges: Bool {
+        editingPoster != nil ? viewModel.hasUnsavedEdits : viewModel.hasDraftContent
     }
 
     private func existingImage(_ image: CommunityImage) -> some View {

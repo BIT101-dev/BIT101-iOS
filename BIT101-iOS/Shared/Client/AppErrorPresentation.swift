@@ -586,6 +586,13 @@ private struct AppErrorReportSheet: View {
                 }
             }
         }
+        .interactiveDismissDisabled(viewModel.isSubmitting || hasUnsavedInput)
+    }
+
+    private var hasUnsavedInput: Bool {
+        !viewModel.comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !viewModel.contact.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || viewModel.mode != .sanitized
     }
 
     private var modePickerSection: some View {
