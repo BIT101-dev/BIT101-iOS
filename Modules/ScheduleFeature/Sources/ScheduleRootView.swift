@@ -56,24 +56,56 @@ public struct ScheduleRootView: View {
 
     private struct PagePresentation: View {
         @Environment(\.appPageIsVisible) private var isPageVisible
+        @Environment(\.appWindowLayout) private var layout
         let viewModel: ScheduleViewModel
         let section: ScheduleSection
-        private var isVisible: Bool { isPageVisible && section == viewModel.selectedSection }
+        private var isCoursesVisible: Bool {
+            isPageVisible && section != .classroom && (section == .courses || layout.isLandscape)
+        }
+        private var isDDLVisible: Bool {
+            isPageVisible && section != .classroom && (section == .ddl || layout.isLandscape)
+        }
+        private var isClassroomVisible: Bool {
+            isPageVisible && section == .classroom && viewModel.selectedSection == .classroom
+        }
+        private var isScheduleSurfaceActive: Bool {
+            isCoursesVisible || isDDLVisible || isClassroomVisible
+        }
+        private var automaticSyncTaskID: String {
+            [
+                "\(isCoursesVisible)", "\(isDDLVisible)", "\(viewModel.hasLoaded)",
+                "\(viewModel.isLoadingCache)", "\(viewModel.isCacheWritable)",
+                "\(viewModel.accountGeneration)", "\(viewModel.repository.recoveryGeneration)",
+                "\(viewModel.activeCourseSchedule.isPrimary)",
+                "\(viewModel.verificationChallenge == nil)",
+            ].joined(separator: "|")
+        }
 
         var body: some View {
             Color.clear
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
-                .task(id: isVisible && section == .classroom && !viewModel.isLoadingCache) {
-                    guard isVisible, section == .classroom, !viewModel.isLoadingCache
-                    else { return }
+                .task(id: isClassroomVisible && !viewModel.isLoadingCache) {
+                    guard isClassroomVisible, !viewModel.isLoadingCache else { return }
                     viewModel.classroom.startClassroomPageRefresh()
+                }
+                .task(id: automaticSyncTaskID) {
+                    guard !viewModel.isLoadingCache else { return }
+                    if isCoursesVisible {
+                        await viewModel.syncInitialCoursesIfNeeded()
+                    }
+                    guard !Task.isCancelled, viewModel.verificationChallenge == nil else { return }
+                    if isDDLVisible {
+                        await viewModel.ddl.syncInitialDDLIfNeeded()
+                    }
                 }
                 .sheet(
                     item: Binding(
-                        get: { isVisible ? viewModel.verificationChallenge : nil },
+                        get: { isScheduleSurfaceActive ? viewModel.verificationChallenge : nil },
                         set: { challenge in
-                            if isVisible, challenge == nil { viewModel.dismissChallenge() }
+                            if isScheduleSurfaceActive, challenge == nil {
+                                viewModel.dismissChallenge()
+                            }
                         })
                 ) { challenge in
                     AppVerificationSheet(
@@ -86,7 +118,7 @@ public struct ScheduleRootView: View {
                         isCaptcha: challenge.isCaptcha, captchaImage: challenge.captchaImageData)
                 }
                 .verifySchoolChallengeStep(
-                    viewModel: viewModel.ddl, isEnabled: isVisible && section != .classroom)
+                    viewModel: viewModel.ddl, isEnabled: isCoursesVisible || isDDLVisible)
         }
     }
 
@@ -149,22 +181,23 @@ public struct ScheduleRootView: View {
     }
 
     private func content(showingClassroom: Bool) -> some View {
-        GeometryReader { proxy in
-            ZStack {
-                if showingClassroom {
-                    FreeClassroomTabView(viewModel: viewModel.classroom)
-                        .appBrowserHeader(isPresented: !expandedNavigation) { sectionTabs }
-                } else {
+        Group {
+            if showingClassroom {
+                FreeClassroomTabView(viewModel: viewModel.classroom)
+                    .appBrowserHeader(isPresented: !expandedNavigation) { sectionTabs }
+            } else {
+                GeometryReader { proxy in
                     pairedPages
                         .padding(.bottom, missingBottomTabBarInset(for: proxy))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .contentShape(Rectangle())
-            .appPageSwitch(onStep: switchSection)
-            .appAccessibilitySurface()
-            .accessibilityIdentifier("schedule.section-surface")
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .contentShape(Rectangle())
+        .appPageSwitch(onStep: switchSection)
+        .appAccessibilitySurface()
+        .accessibilityIdentifier("schedule.section-surface")
         .background(AppDesignSystem.Palette.Background.grouped)
         .safeAreaInset(edge: .top, spacing: AppDesignSystem.Spacing.none) {
             if !expandedNavigation && !showingClassroom {

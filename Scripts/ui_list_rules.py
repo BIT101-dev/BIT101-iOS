@@ -327,8 +327,54 @@ def check_interactive_list_colors(errors: list[str], syntax: dict[str, dict]) ->
     errors.extend(list_semantics_findings(syntax))
     errors.extend(button_contrast_findings(syntax))
     errors.extend(list_row_size_findings(syntax))
+    errors.extend(page_surface_continuity_findings(syntax))
     for path in swift_files():
         errors.extend(interactive_list_row_findings(path, syntax[str(path)], syntax))
+
+
+def page_surface_continuity_findings(syntax: dict[str, dict]) -> list[str]:
+    findings: list[str] = []
+    system_bg = re.compile(r"(?:\bPalette\.Background\.system\b|\.\s*systemBackground\b)")
+    for path, facts in syntax.items():
+        source = facts.get("source", "")
+        masked = mask_literals_and_comments(source)
+        for match in system_bg.finditer(masked):
+            line = source.encode()[: len(masked[: match.start()].encode())].count(b"\n") + 1
+            findings.append(
+                f"{path}:{line}: 页面与卡片底色统一使用 grouped / secondaryGrouped 层级，避免出现冷暖底色断层"
+            )
+        calls = facts.get("invocations", [])
+        geometries = [
+            call for call in calls if call_name(call["calledExpression"]) == "GeometryReader"
+        ]
+        for call in calls:
+            name = call_name(call["calledExpression"])
+            scope = call.get("scope", [])
+            line = source.encode()[: call["start"]].count(b"\n") + 1
+            if "AppPairedPages" in scope and name == "GeometryReader":
+                findings.append(
+                    f"{path}:{line}: AppPairedPages 禁止包裹 GeometryReader，避免吞噬顶部安全区导致导航栏出现半透明条带"
+                )
+            if name == "NavigationStack" and any(
+                geo["scope"] == scope
+                and geo["start"] < call["start"] < geo["start"] + len(geo["value"].encode())
+                for geo in geometries
+            ):
+                findings.append(
+                    f"{path}:{line}: NavigationStack 禁止嵌入 GeometryReader，避免导航栏在安全区交界处产生白条"
+                )
+            compact = re.sub(r"\s+", "", mask_literals_and_comments(call["value"]))
+            if "AppPageColumnClip" in scope and name == "CGRect":
+                if "y:rect.minY-topInset" not in compact:
+                    findings.append(
+                        f"{path}:{line}: AppPageColumnClip 需向上延伸 topInset，避免裁切状态栏背景"
+                    )
+            if "AppFeedCardStyleModifier" in scope and name == "AppSelectableRowBackground":
+                if "color:.clear" not in compact:
+                    findings.append(
+                        f"{path}:{line}: 信息流行样式需使用透明底色承接页面 grouped 背景，保持顶栏与详情页色彩一致"
+                    )
+    return findings
 
 
 def list_row_size_findings(syntax: dict[str, dict]) -> list[str]:

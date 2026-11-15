@@ -353,7 +353,7 @@ final class UITestSchoolService: ScheduleServicing {
         let image =
             needsCaptcha
             ? UIGraphicsImageRenderer(size: CGSize(width: 160, height: 48)).pngData { context in
-                UIColor.systemBackground.setFill()
+                UIColor(AppDesignSystem.Palette.Background.secondaryGrouped).setFill()
                 context.fill(CGRect(x: 0, y: 0, width: 160, height: 48))
                 ("aB12" as NSString).draw(
                     at: CGPoint(x: 8, y: 8),

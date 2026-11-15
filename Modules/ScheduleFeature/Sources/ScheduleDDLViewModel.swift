@@ -27,6 +27,7 @@ private nonisolated struct DDLPersistenceFailure: Error {}
     var schoolSMSCodeRequest: SchoolSMSCodeRequest?
     @ObservationIgnored private var schoolSMSContinuation: CheckedContinuation<String, Error>?
     @ObservationIgnored private(set) var schoolSMSWaitID: UUID?
+    @ObservationIgnored private var attemptedAutomaticDDLSyncToken: (Int, Int)?
 
     public init(
         service: any ScheduleDDLServicing, repository: ScheduleRepository,
@@ -50,9 +51,31 @@ private nonisolated struct DDLPersistenceFailure: Error {}
         _ = await syncDDL()
     }
 
+    var needsAutomaticDDLSync: Bool {
+        !repository.isLoading && isCacheWritable && cache.ddlUpdatedAt == nil
+    }
+
+    /// 初次登录尚未同步 DDL 时，在可见页面自动尝试同步一次。
+    func syncInitialDDLIfNeeded() async {
+        await loadIfNeeded()
+        let token = (accountGeneration, repository.recoveryGeneration)
+        guard needsAutomaticDDLSync, !isSyncingDDL, schoolSMSCodeRequest == nil,
+            attemptedAutomaticDDLSyncToken?.0 != token.0
+                || attemptedAutomaticDDLSyncToken?.1 != token.1
+        else { return }
+        attemptedAutomaticDDLSyncToken = token
+        let generation = accountGeneration
+        await beforeSchoolRequest()
+        guard !Task.isCancelled, accountGeneration == generation, needsAutomaticDDLSync else {
+            return
+        }
+        _ = await syncDDL(showSuccessNotice: false, showErrorNotice: true)
+    }
+
     func reset() {
         isSyncingDDL = false
         notice = nil
+        attemptedAutomaticDDLSyncToken = nil
         cancelSchoolSMSWait()
     }
 
@@ -200,6 +223,12 @@ private nonisolated struct DDLPersistenceFailure: Error {}
                             separator: "\n")
                     )
                 }
+            } else if !payload.warnings.isEmpty {
+                notice = .informational(
+                    title: "DDL 部分更新",
+                    message: (["已同步 \(payload.events.count) 条学校日程。"] + payload.warnings).joined(
+                        separator: "\n")
+                )
             }
             return payload.warnings.isEmpty
         } catch is DDLPersistenceFailure {

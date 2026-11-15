@@ -72,7 +72,7 @@ extension LandscapeLayoutUITests {
                 var green: CGFloat = 0
                 var blue: CGFloat = 0
                 var alpha: CGFloat = 0
-                let background = UIColor.systemBackground.resolvedColor(
+                let background = UIColor.secondarySystemGroupedBackground.resolvedColor(
                     with: UITraitCollection(userInterfaceStyle: style == "Dark" ? .dark : .light))
                 assertUI(
                     background.getRed(&red, green: &green, blue: &blue, alpha: &alpha),

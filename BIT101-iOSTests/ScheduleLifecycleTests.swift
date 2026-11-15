@@ -402,8 +402,10 @@ struct ScheduleCourseSyncCoordinatorTests {
         let (coordinator, service, challenge) = context()
         service.authenticationChallenge = challenge
         await coordinator.syncCourses(
-            term: "2025-2026-2", selectTerm: { _ in }, applyPayload: { _ in })
-        #expect(coordinator.continuation == .courseSync(term: "2025-2026-2"))
+            term: "2025-2026-2", selectTerm: { _ in }, applyPayload: { _, _ in })
+        #expect(
+            coordinator.continuation
+                == .courseSync(term: "2025-2026-2", showUnchangedNotice: true))
         await coordinator.loadAvailableTerms()
         #expect(coordinator.courseSyncTerm == "2025-2026-2")
         coordinator.dismissChallenge()

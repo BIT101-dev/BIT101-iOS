@@ -133,42 +133,41 @@ public struct AppPairedPages<First: View, Second: View>: View {
     }
     public var body: some View {
         let isPaired = pairsInLandscape && layout.isLandscape
-        let firstVisible = isPaired || showsFirst
-        let secondVisible = isPaired || !showsFirst
-        GeometryReader { proxy in
-            let firstWidth =
-                isPaired
-                ? (layout.hasLandscapeDivision ? layout.sidebarWidth : nil)
-                : proxy.size.width
-            let arrangement =
-                isPaired
-                ? AnyLayout(HStackLayout(spacing: AppDesignSystem.Spacing.none))
-                : AnyLayout(ZStackLayout(alignment: .leading))
-            arrangement {
-                pane(first, visible: firstVisible)
-                    .frame(width: firstWidth)
-                    .environment(\.appContentColumn, isPaired ? .leading : nil)
-                if isPaired { Divider() }
-                pane(second, visible: secondVisible)
-                    .frame(width: isPaired ? nil : proxy.size.width)
-                    .environment(\.appContentColumn, isPaired ? .trailing : nil)
+        if isPaired {
+            HStack(spacing: AppDesignSystem.Spacing.none) {
+                pane(first, visible: true, clipsColumn: true)
+                    .frame(width: layout.hasLandscapeDivision ? layout.sidebarWidth : nil)
+                    .environment(\.appContentColumn, .leading)
+                Divider()
+                pane(second, visible: true, clipsColumn: true)
+                    .environment(\.appContentColumn, .trailing)
             }
             .clipShape(pageColumnClip)
+        } else {
+            ZStack(alignment: .leading) {
+                pane(first, visible: showsFirst, clipsColumn: false)
+                pane(second, visible: !showsFirst, clipsColumn: false)
+            }
         }
     }
     private func pane<Content: View>(
-        _ content: @escaping () -> Content, visible: Bool
+        _ content: @escaping () -> Content, visible: Bool, clipsColumn: Bool
     ) -> some View {
         AppRetainedPage(isVisible: visible) {
-            content().environment(
+            let page = content().environment(
                 \.appWindowLayout, pairsInLandscape ? layout.singleColumn : layout
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipShape(pageColumnClip)
+            if clipsColumn {
+                page.clipShape(pageColumnClip)
+            } else {
+                page
+            }
         }
     }
     private var pageColumnClip: AppPageColumnClip {
         AppPageColumnClip(
+            topInset: layout.safeAreaInsets.top,
             windowHeight: (layout.availableHeight ?? 0) + layout.safeAreaInsets.top
                 + layout.safeAreaInsets.bottom)
     }
@@ -218,14 +217,15 @@ extension View {
     }
 }
 
-/// 保留分栏宽度，并允许底部绘制延伸至当前窗口。
+/// 保留分栏宽度，并允许顶部与底部绘制延伸至当前窗口。
 private nonisolated struct AppPageColumnClip: Shape {
+    let topInset: CGFloat
     let windowHeight: CGFloat
     func path(in rect: CGRect) -> Path {
         Path(
             CGRect(
-                x: rect.minX, y: rect.minY, width: rect.width,
-                height: max(rect.height, windowHeight)))
+                x: rect.minX, y: rect.minY - topInset, width: rect.width,
+                height: max(rect.height, windowHeight) + topInset))
     }
 }
 
@@ -959,7 +959,7 @@ extension View {
 
     public func appCommentSectionStyle() -> some View {
         background(
-            AppDesignSystem.Palette.Background.system,
+            AppDesignSystem.Palette.Background.secondaryGrouped,
             in: AppDesignSystem.roundedRectangle(AppDesignSystem.Radius.grouped)
         )
         .overlay {
@@ -979,8 +979,7 @@ private struct AppFeedCardStyleModifier: ViewModifier {
         content.padding(AppDesignSystem.Spacing.content)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                AppSelectableRowBackground(
-                    isSelected: isSelected, color: AppDesignSystem.Palette.Background.system)
+                AppSelectableRowBackground(isSelected: isSelected, color: .clear)
             )
             .contentShape(Rectangle())
     }

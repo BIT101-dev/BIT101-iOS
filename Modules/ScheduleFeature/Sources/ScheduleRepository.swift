@@ -34,6 +34,7 @@ import TransportCore
     @ObservationIgnored private var loadedCache: ScheduleCache?
     @ObservationIgnored private var loadedRevision = 0
     private(set) var accountGeneration = 0
+    private(set) var recoveryGeneration = 0
     @ObservationIgnored private(set) var revision = 0
     @ObservationIgnored private var loadGeneration = 0
     @ObservationIgnored private var hasLoaded = false
@@ -93,6 +94,7 @@ import TransportCore
         loadedCache = nil
         ownerSession = session()
         accountGeneration &+= 1
+        recoveryGeneration &+= 1
         loadGeneration &+= 1
         hasLoaded = false
         requiresRecoveryConfirmation = false
@@ -192,7 +194,9 @@ import TransportCore
         isConfirmingRecovery = true
         loadGeneration &+= 1
         defer { if generation == accountGeneration { isConfirmingRecovery = false } }
-        _ = await persistAndWait(source: .recovery)
+        if await persistAndWait(source: .recovery), generation == accountGeneration {
+            recoveryGeneration &+= 1
+        }
     }
 
     func rebuildCache(expectedGeneration: Int) async {
@@ -203,7 +207,9 @@ import TransportCore
         isConfirmingRecovery = true
         loadGeneration &+= 1
         defer { if generation == accountGeneration { isConfirmingRecovery = false } }
-        _ = await persistAndWait(source: .rebuild)
+        if await persistAndWait(source: .rebuild), generation == accountGeneration {
+            recoveryGeneration &+= 1
+        }
     }
 
     @discardableResult

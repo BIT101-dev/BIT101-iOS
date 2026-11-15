@@ -308,7 +308,7 @@ struct AppShellView: View {
                 if settings.galleryUseWebView {
                     GalleryWebPreparationHost(dependencies: community.gallery)
                 }
-                AppDesignSystem.Palette.Background.system
+                AppDesignSystem.Palette.Background.grouped
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)

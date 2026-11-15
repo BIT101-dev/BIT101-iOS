@@ -295,6 +295,10 @@ struct CourseScheduleTabView: View {
                 )
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("schedule.calendar")
+            } else if activeSchedule.isPrimary && viewModel.isSyncingCourses {
+                AppLoadingState(title: "正在获取学校课表")
+                    .padding(.horizontal, AppDesignSystem.Spacing.content)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 AppEmptyState(
                     title: activeSchedule.isPrimary ? "暂无课表" : "分享课表缺少起始日期",

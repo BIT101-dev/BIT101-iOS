@@ -143,7 +143,9 @@ nonisolated final class CommunityInteractionUITests: UIAutomationTestCase {
         cleaning.tapBriefly()
         assertUI(
             waitUntil(
-                NSPredicate(format: "value == %@", original == "全部显示" ? "隐藏疑似补考" : "全部显示"),
+                NSPredicate(
+                    format: "value == %@",
+                    original == "现在是全部显示" ? "隐藏了疑似补考" : "现在是全部显示"),
                 on: cleaning, timeout: 5), "数据清洗应改变历史成绩展示策略。")
         cleaning.tapBriefly()
         tap("评论课程")

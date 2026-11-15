@@ -7,7 +7,7 @@ import SchedulePorts
 import TransportCore
 
 enum ScheduleAuthenticationContinuation: Equatable {
-    case courseSync(term: String?)
+    case courseSync(term: String?, showUnchangedNotice: Bool)
     case availableTerms
     case classroomRefresh
 }
@@ -73,7 +73,7 @@ enum ScheduleAuthenticationContinuation: Equatable {
         }
     }
     var courseSyncTerm: String? {
-        guard case .courseSync(let term) = continuation else { return nil }
+        guard case .courseSync(let term, _) = continuation else { return nil }
         return term
     }
 
@@ -95,8 +95,8 @@ enum ScheduleAuthenticationContinuation: Equatable {
     }
 
     func syncCourses(
-        term: String?, selectTerm: (String) -> Void,
-        applyPayload: @escaping (CourseSyncPayload) async -> Void
+        term: String?, showUnchangedNotice: Bool = true, selectTerm: (String) -> Void,
+        applyPayload: @escaping (CourseSyncPayload, Bool) async -> Void
     ) async {
         guard case .idle = phase, !Task.isCancelled else { return }
         let requested = term?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -106,12 +106,14 @@ enum ScheduleAuthenticationContinuation: Equatable {
             do {
                 let payload = try await service.syncCourses(term: term)
                 guard accepts(request, account: account) else { return }
-                await applyPayload(payload)
+                await applyPayload(payload, showUnchangedNotice)
                 guard accepts(request, account: account) else { return }
                 phase = .idle
             } catch {
                 guard accepts(request, account: account) else { return }
-                handle(error, continuing: .courseSync(term: term))
+                handle(
+                    error,
+                    continuing: .courseSync(term: term, showUnchangedNotice: showUnchangedNotice))
             }
         }
     }
@@ -133,7 +135,7 @@ enum ScheduleAuthenticationContinuation: Equatable {
     }
 
     func submitVerificationCode(
-        _ code: String, applyPayload: @escaping (CourseSyncPayload) async -> Void,
+        _ code: String, applyPayload: @escaping (CourseSyncPayload, Bool) async -> Void,
         refreshClassrooms: @escaping () async -> Void
     ) async {
         guard case .awaitingVerification(let continuation, let challenge) = phase else { return }
@@ -157,11 +159,11 @@ enum ScheduleAuthenticationContinuation: Equatable {
                     } else {
                         await loadAvailableTerms()
                     }
-                case .courseSync(let term):
+                case .courseSync(let term, let showUnchangedNotice):
                     phase = .syncing(term: term)
                     let payload = try await service.syncCourses(term: term)
                     guard accepts(request, account: account) else { return }
-                    await applyPayload(payload)
+                    await applyPayload(payload, showUnchangedNotice)
                     guard accepts(request, account: account) else { return }
                     phase = .idle
                 }

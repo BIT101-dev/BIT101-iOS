@@ -27,6 +27,7 @@ public struct ScoreRefreshStatusRow: View {
 }
 
 public struct ScoreListPage: View {
+    @Environment(\.appPageIsVisible) private var isPageVisible
     @Bindable var viewModel: ScoreViewModel
     let onSearchCourse: (String) -> Void
     let transcriptService: any TrustedTranscriptServicing
@@ -173,8 +174,10 @@ public struct ScoreListPage: View {
                 loadedScoreList(visibleRows: visibleRows, selectedRowID: selectedRowID)
             }
         }
-        .task {
+        .task(id: "\(isPageVisible)|\(viewModel.accountSequence)") {
             await viewModel.restoreCachedDataIfNeeded()
+            guard isPageVisible, !Task.isCancelled else { return }
+            await viewModel.syncInitialScoresIfNeeded()
         }
         .alert("恢复成绩存储", isPresented: $viewModel.isStorageRecoveryPresented) {
             Button("取消", role: .cancel, action: viewModel.cancelStorageRecovery)

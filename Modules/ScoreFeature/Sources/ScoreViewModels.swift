@@ -82,11 +82,14 @@ private nonisolated enum ScorePersistenceError: LocalizedError {
     private var hasContent: Bool { !rows.isEmpty || state == .loaded }
     /// 账号切换时递增，页面与缓存写入前核对请求所属代际。
     @ObservationIgnored private(set) var accountGeneration = 0
+    private(set) var accountSequence = 0
     @ObservationIgnored private var presentationGeneration = 0
     @ObservationIgnored private var scheduleReadGeneration = 0
     @ObservationIgnored private var activeRequestID: UUID?
     @ObservationIgnored private var cancelActiveRequest: (() -> Void)?
     @ObservationIgnored private var didRestoreCachedRows = false
+    @ObservationIgnored private var hasCachedSnapshot = false
+    @ObservationIgnored private var attemptedInitialSyncGeneration: Int?
     @ObservationIgnored var didInitializeTermSelection = false
     @ObservationIgnored var didInitializeCourseTypeSelection = false
     @ObservationIgnored var isSynchronizingScoreFields = false
@@ -154,6 +157,7 @@ private nonisolated enum ScorePersistenceError: LocalizedError {
         isRecoveringStorage = false
         needsStorageRecovery = false
         accountGeneration &+= 1
+        accountSequence &+= 1
         presentationGeneration &+= 1
         scheduleReadGeneration &+= 1
         cancelActiveRequest?()
@@ -175,6 +179,8 @@ private nonisolated enum ScorePersistenceError: LocalizedError {
         syncStatusText = "同步中"
         lastUpdatedAt = nil
         didRestoreCachedRows = false
+        hasCachedSnapshot = false
+        attemptedInitialSyncGeneration = nil
         didInitializeTermSelection = false
         didInitializeCourseTypeSelection = false
         cachedCoursesByTerm = [:]
@@ -184,9 +190,7 @@ private nonisolated enum ScorePersistenceError: LocalizedError {
         updateFilterRecovery()
     }
 
-    /// 进入成绩页时恢复本地缓存；学校请求由用户操作触发。
-    ///
-    /// “查询成绩”和刷新按钮触发真实成绩查询，验证码在当前操作链路中展示。
+    /// 进入成绩页时恢复本地缓存；初次登录尚未同步成绩时在可见页面自动查询一次。
     func restoreCachedDataIfNeeded() async {
         guard state == .idle || !didRestoreCachedRows,
             !isRefreshing, !isSubmittingVerificationCode, verificationChallenge == nil
@@ -200,6 +204,18 @@ private nonisolated enum ScorePersistenceError: LocalizedError {
         await restoreCachedRows(for: session, generation: generation)
         guard isCurrent(session, generation: generation) else { return }
         if state == .idle { applyRows(rows) }
+    }
+
+    func syncInitialScoresIfNeeded() async {
+        if !didRestoreCachedRows {
+            await restoreCachedDataIfNeeded()
+        }
+        guard didRestoreCachedRows, !hasCachedSnapshot, !needsStorageRecovery,
+            !isRefreshing, !isSubmittingVerificationCode, verificationChallenge == nil,
+            !isRecoveringStorage, attemptedInitialSyncGeneration != accountGeneration
+        else { return }
+        attemptedInitialSyncGeneration = accountGeneration
+        await refresh()
     }
 
     private func refreshCachedCourses(
@@ -426,7 +442,7 @@ private nonisolated enum ScorePersistenceError: LocalizedError {
         }
         guard isCurrent(session, generation: generation) else { return }
         let cachedRows = cachedSnapshot?.rows
-        let comparisonRows = cachedRows ?? (hasContent ? rows : nil)
+        let comparisonRows = cachedRows ?? (hasCachedSnapshot ? rows : nil)
         let previousRows = rows.isEmpty ? cachedRows ?? [] : rows
         let briefTask = Task { @MainActor [service = self.service] in
             try await service.fetchScores(detail: false, authenticatedBy: challenge)
@@ -459,6 +475,7 @@ private nonisolated enum ScorePersistenceError: LocalizedError {
                 throw ScorePersistenceError.saveFailed
             }
             lastUpdatedAt = updatedAt
+            hasCachedSnapshot = true
             if scoresAreIdentical {
                 presentUnchangedNotice()
             }
@@ -481,6 +498,7 @@ private nonisolated enum ScorePersistenceError: LocalizedError {
                     throw ScorePersistenceError.saveFailed
                 }
                 lastUpdatedAt = updatedAt
+                hasCachedSnapshot = true
                 throw partial
             }
             if let cachedRows,
@@ -489,6 +507,7 @@ private nonisolated enum ScorePersistenceError: LocalizedError {
                 // 简略成绩保持一致时，详细刷新失败会继续使用缓存中的完整字段。
                 applyRows(cachedRows)
                 lastUpdatedAt = cachedSnapshot?.updatedAt
+                hasCachedSnapshot = true
             } else {
                 let updatedAt = try await saveCurrentRows(
                     availableRows, detail: false, session: session, generation: generation)
@@ -498,6 +517,7 @@ private nonisolated enum ScorePersistenceError: LocalizedError {
                     throw ScorePersistenceError.saveFailed
                 }
                 lastUpdatedAt = updatedAt
+                hasCachedSnapshot = true
             }
             throw error
         }
@@ -705,9 +725,11 @@ private nonisolated enum ScorePersistenceError: LocalizedError {
         else { return }
         didRestoreCachedRows = true
         guard let snapshot, let rows = snapshot.rows else {
+            hasCachedSnapshot = false
             state = .idle
             return
         }
+        hasCachedSnapshot = true
         lastUpdatedAt = snapshot.updatedAt
         applyRows(rows)
     }
@@ -737,6 +759,7 @@ private nonisolated enum ScorePersistenceError: LocalizedError {
             let cachedRows = snapshot.rows
         else { return }
         didRestoreCachedRows = true
+        hasCachedSnapshot = true
         lastUpdatedAt = snapshot.updatedAt
         applyRows(cachedRows)
     }
@@ -812,6 +835,7 @@ private nonisolated enum ScorePersistenceError: LocalizedError {
         restoreSortPreferences()
         needsStorageRecovery = false
         lastUpdatedAt = saved
+        hasCachedSnapshot = true
         didRestoreCachedRows = true
         applyRows(availableRows)
     }

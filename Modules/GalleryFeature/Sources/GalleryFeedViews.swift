@@ -230,8 +230,9 @@ struct GalleryFeedView: View {
         visiblePosters: [CommunityPoster],
         prefetchTriggerPosterID: Int?
     ) -> some View {
+        let bottomRowCount = layout.isLandscape && visiblePosters.count.isMultiple(of: 2) ? 2 : 1
         AppFeedRow(
-            isLast: layout.isLandscape || index == visiblePosters.count - 1,
+            isLast: index >= visiblePosters.count - bottomRowCount,
             isSelected: selectedPosterID == poster.id
         ) {
             posterCard(for: poster)

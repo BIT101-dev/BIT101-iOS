@@ -314,7 +314,7 @@ private struct UserProfileRootViewScene: View {
         }
         .listRowInsets(EdgeInsets())
         .listRowSeparator(.hidden)
-        .listRowBackground(Color.clear)
+        .appGroupedSectionStyle()
     }
 
     @ViewBuilder
@@ -455,7 +455,7 @@ private struct UserProfileRootViewScene: View {
                 if viewModel.posterState.isLoadingMore {
                     AppInlineLoadingState()
                         .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
+                        .appGroupedSectionStyle()
                 }
             }
         }

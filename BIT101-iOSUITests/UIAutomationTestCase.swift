@@ -582,6 +582,7 @@ nonisolated class UIAutomationTestCase: XCTestCase {
         content: Bool = false,
         animations: Bool = false,
         nativeInteraction: Bool = true,
+        firstLogin: Bool = false,
         school: Bool = false,
         media: Bool = false,
         portraitMedia: Bool = false,
@@ -701,6 +702,7 @@ nonisolated class UIAutomationTestCase: XCTestCase {
         application.launchEnvironment["BIT101_UI_TEST_ANIMATIONS"] = animations ? "1" : "0"
         application.launchEnvironment["BIT101_UI_TEST_PERSISTENT_FAILURES"] =
             persistentFailurePaths.joined(separator: ",")
+        application.launchEnvironment["BIT101_UI_TEST_FIRST_LOGIN"] = firstLogin ? "1" : "0"
         application.launchEnvironment["BIT101_UI_TEST_SCHOOL"] = school ? "1" : "0"
         application.launchEnvironment["BIT101_UI_TEST_MEDIA"] = media ? "1" : "0"
         application.launchEnvironment["BIT101_UI_TEST_PORTRAIT_MEDIA"] = portraitMedia ? "1" : "0"

@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import ScheduleDomain
+import ScorePorts
 
 protocol LoginServicing {
     var savedStudentID: String { get }
@@ -75,23 +76,27 @@ struct UITestLoginService: LoginServicing, AccountRegistrationServicing {
         try storage.saveLoginState(
             studentID: account, password: password, fakeCookie: "ui-test-cookie")
         var seededAccounts = defaults.stringArray(forKey: Key.seededScheduleAccounts) ?? []
-        if !seededAccounts.contains(account) {
+        if AppUITestBootstrap.environment["BIT101_UI_TEST_FIRST_LOGIN"] != "1",
+            !seededAccounts.contains(account)
+        {
+            let seedDate = Date(timeIntervalSince1970: 1_700_000_000)
             var cache = ScheduleCache()
             cache.currentTerm = "ui-test-term"
             cache.iCloudSyncEnabled = false
+            cache.ddlUpdatedAt = seedDate
             let firstDayString = ScheduleDateCodec.formatDate(
                 ScheduleDateCodec.monday(containing: Date()))
             cache.courseData.store(
                 TermScheduleSnapshot(
                     term: cache.currentTerm, firstDayString: firstDayString,
-                    courses: [], exams: [], updatedAt: .distantPast))
+                    courses: [], exams: [], updatedAt: seedDate))
             if AppUITestBootstrap.environment["BIT101_UI_TEST_SCHOOL"] == "1" {
                 let payload = UITestSchoolService.payload
                 cache.courseData.store(
                     TermScheduleSnapshot(
                         term: cache.currentTerm, firstDayString: firstDayString,
                         courses: payload.courses, exams: payload.exams ?? [],
-                        updatedAt: .distantPast))
+                        updatedAt: seedDate))
                 cache.cachedClassroomBuildingsByCampusCode["1"] = UITestSchoolService.buildings(
                     campusCode: "1")
             }
@@ -121,7 +126,7 @@ struct UITestLoginService: LoginServicing, AccountRegistrationServicing {
                 cache.courseData.store(
                     TermScheduleSnapshot(
                         term: cache.currentTerm, firstDayString: firstDayString,
-                        courses: courses, exams: [], updatedAt: .distantPast))
+                        courses: courses, exams: [], updatedAt: seedDate))
             }
             if let fixture = AppUITestBootstrap.environment["BIT101_UI_TEST_DDL_FIXTURE"] {
                 let now = Date()
@@ -142,7 +147,10 @@ struct UITestLoginService: LoginServicing, AccountRegistrationServicing {
                             dueAt: now.addingTimeInterval(48 * 3600), done: false))
                 }
             }
-            guard await ScheduleCacheStore.saveAndWait(cache) else {
+            guard await ScheduleCacheStore.saveAndWait(cache),
+                await AppAccountStores.shared.scoreCache.save(
+                    rows: [], for: AppFileDirectories.scoreCacheSession) != nil
+            else {
                 throw URLError(.cannotWriteToFile)
             }
             seededAccounts.append(account)

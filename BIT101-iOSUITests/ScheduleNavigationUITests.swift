@@ -345,7 +345,8 @@ nonisolated final class AccountRecoveryUITests: UIAutomationTestCase {
     @MainActor
     @objc func testLoginSubmitButton() {
         app = configureApp(
-            resetStorage: true, account: nil, animations: true, nativeInteraction: true)
+            resetStorage: true, account: nil, animations: true, nativeInteraction: true,
+            firstLogin: true, school: true)
         assertUI(app.secureTextFields["login.password"].exists, "登录页应展示密码字段。")
         app.buttons["login.submit"].assertDisabled("空凭据应禁用登录。")
         replaceTextWithKeyboard("ui-test-student", in: app.textFields["login.student-id"])
@@ -361,6 +362,14 @@ nonisolated final class AccountRecoveryUITests: UIAutomationTestCase {
         assertUI(submit.isEnabled, "完整填写凭据应启用登录按钮。")
         submit.tapBriefly()
         assertUI(app.mainTab("日程").appears(timeout: 10), "点击登录按钮应进入主界面。")
+        assertUI(app.buttons["学校测试课程"].appears(timeout: 5), "初次登录应自动获取学校课表。")
+        tapHeader(app.sectionTab("DDL"))
+        assertUI(textElement("课程中心测试作业").appears(timeout: 5), "初次登录切换至 DDL 应自动获取待办。")
+        app.mainTab("成绩").tapBriefly()
+        let code = app.textFields["verification.code"]
+        assertUI(code.appears(timeout: 5), "初次登录进入成绩页应自动发起学校查询。")
+        fillVerificationCode("123456", in: code)
+        assertUI(textElement("加权平均分、92.00").appears(timeout: 5), "初次登录验证后应展示成绩。")
     }
 
 }

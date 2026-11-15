@@ -677,6 +677,17 @@ class _SchoolRequestAnalysis:
                 "fetchClassrooms",
                 "prefetchClassrooms",
             },
+            ("ScheduleRootView", "syncInitialCoursesIfNeeded"): {
+                "syncCourses",
+            },
+            ("ScheduleRootView", "syncInitialDDLIfNeeded"): {
+                "syncDDLEvents",
+                "fetchEclassDDLEvents",
+            },
+            ("ScoreListPage", "syncInitialScoresIfNeeded"): {
+                "startScoreChallenge",
+                "fetchScores",
+            },
             ("TrustedTranscriptPage", "applyIfNeeded"): {"fetchTrustedPages"},
         }
         for call in self.roots:

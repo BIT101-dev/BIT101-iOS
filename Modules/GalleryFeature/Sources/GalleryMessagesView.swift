@@ -347,7 +347,7 @@ private struct GalleryMessageRow: View {
             .background(
                 isUnread
                     ? AppDesignSystem.Palette.Accent.surface
-                    : AppDesignSystem.Palette.Background.system
+                    : Color.clear
             )
             .contentShape(Rectangle())
         }

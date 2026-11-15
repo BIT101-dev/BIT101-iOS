@@ -306,7 +306,7 @@ private struct CourseDetailViewScene: View {
     }
 
     private var dataCleaningStatusText: String {
-        appSettings.hidesCourseHistoryMakeupOutliers ? "隐藏疑似补考" : "全部显示"
+        appSettings.hidesCourseHistoryMakeupOutliers ? "隐藏了疑似补考" : "现在是全部显示"
     }
 
     @ViewBuilder

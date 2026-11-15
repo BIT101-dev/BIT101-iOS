@@ -643,6 +643,61 @@ struct ScoreFeatureTests {
         #expect(model.pendingCourseCount == nil)
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func initialScoreSyncRunsOnce() async throws {
+        let domain = "BIT101ModulesTests.score-initial-sync"
+        let defaults = try #require(UserDefaults(suiteName: domain))
+        defaults.removePersistentDomain(forName: domain)
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let account = ScoreCacheSessionHolder(
+            session: AppStorageSession(accountIdentifier: "score-initial-empty"))
+        let cache = ScoreCacheStore(
+            files: ModuleScoreFiles(), storageRoot: URL(fileURLWithPath: "/score-initial-sync"),
+            defaults: defaults, session: { account.session })
+        let service = ScoreServiceSpy()
+        service.briefRowsOverride = []
+        let emptyService = ScoreServiceSpy(detailedRows: [])
+        emptyService.briefRowsOverride = []
+        let model = ScoreViewModel(
+            service: emptyService, cacheStore: cache,
+            preferenceStore: ScoreFilterPreferenceStore(
+                defaults: defaults, session: { account.session }),
+            currentScoreCacheSession: { account.session },
+            scheduleCoursesChanges: Empty().eraseToAnyPublisher(),
+            loadScheduleCourses: { _ in [:] })
+        await model.syncInitialScoresIfNeeded()
+        #expect(emptyService.requestedDetailValues == [false, true])
+        #expect(model.alert == nil)
+        #expect(model.lastUpdatedAt != nil)
+        await model.syncInitialScoresIfNeeded()
+        #expect(emptyService.requestedDetailValues.count == 2)
+
+        let seededModel = ScoreViewModel(
+            service: service, cacheStore: cache,
+            preferenceStore: ScoreFilterPreferenceStore(
+                defaults: defaults, session: { account.session }),
+            currentScoreCacheSession: { account.session },
+            scheduleCoursesChanges: Empty().eraseToAnyPublisher(),
+            loadScheduleCourses: { _ in [:] })
+        await seededModel.syncInitialScoresIfNeeded()
+        #expect(service.requestedDetailValues.isEmpty)
+
+        account.session = AppStorageSession(accountIdentifier: "score-initial-sms")
+        let smsService = ScoreServiceSpy(requiresSMS: true)
+        let smsModel = ScoreViewModel(
+            service: smsService, cacheStore: cache,
+            preferenceStore: ScoreFilterPreferenceStore(
+                defaults: defaults, session: { account.session }),
+            currentScoreCacheSession: { account.session },
+            scheduleCoursesChanges: Empty().eraseToAnyPublisher(),
+            loadScheduleCourses: { _ in [:] })
+        await smsModel.syncInitialScoresIfNeeded()
+        #expect(smsModel.verificationChallenge != nil)
+        smsModel.dismissChallenge()
+        await smsModel.syncInitialScoresIfNeeded()
+        #expect(smsModel.verificationChallenge == nil)
+    }
+
     final class SuspendedSnapshotCache: ScoreCaching {
         var suspendRecovery = false
         var pendingRecovery: CheckedContinuation<Date?, Never>?

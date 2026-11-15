@@ -116,6 +116,7 @@ extension Int {
         set { repository.courseState = newValue }
     }
 
+    let beforeSchoolRequest: @MainActor () async -> Void
     let virtualNetworkLikely: @MainActor () -> Bool
     let repository: ScheduleRepository
     public let ddl: ScheduleDDLViewModel
@@ -123,6 +124,7 @@ extension Int {
     let courseSyncCoordinator: ScheduleCourseSyncCoordinator
     let platformActions: any SchedulePlatformActions
     let newCustomScheduleDraft: () -> CustomScheduleDraft
+    @ObservationIgnored var attemptedAutomaticCourseSyncToken: (Int, Int)?
     @ObservationIgnored private var initialLoadTask: Task<Void, Never>?
     @ObservationIgnored private var initialLoadID: UUID?
     @ObservationIgnored private var hasAccountResetLoad = false
@@ -130,7 +132,7 @@ extension Int {
         [:]
     @ObservationIgnored var cloudSyncEnableTask: Task<Void, Never>?
     @ObservationIgnored var activityReminderEnableTask: Task<Void, Never>?
-    private var hasLoaded = false
+    private(set) var hasLoaded = false
 
     public init(
         service: any ScheduleCourseServicing,
@@ -143,6 +145,7 @@ extension Int {
         newCustomScheduleDraft: @escaping () -> CustomScheduleDraft
     ) {
         self.repository = repository
+        self.beforeSchoolRequest = beforeSchoolRequest
         self.virtualNetworkLikely = virtualNetworkLikely
         courseSyncCoordinator = ScheduleCourseSyncCoordinator(
             service: service, repository: repository, virtualNetworkLikely: virtualNetworkLikely)
@@ -189,6 +192,7 @@ extension Int {
         selectedWeek = 1
         classroom.reset()
         ddl.reset()
+        attemptedAutomaticCourseSyncToken = nil
         hasLoaded = false
         requestedSystemCalendarEvent = nil
         courseSyncCoordinator.reset()

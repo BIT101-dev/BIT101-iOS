@@ -74,7 +74,7 @@ struct LinearScheduleCalendarView: View {
                 )
                 .frame(height: max(proxy.size.height - headerHeight, 1))
             }
-            .background(AppDesignSystem.Palette.Background.system)
+            .background(AppDesignSystem.Palette.Background.secondaryGrouped)
             .clipShape(AppDesignSystem.roundedRectangle(AppDesignSystem.Radius.grouped))
         }
     }

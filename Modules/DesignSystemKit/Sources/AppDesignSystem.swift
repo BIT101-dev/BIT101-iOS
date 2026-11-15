@@ -87,7 +87,6 @@ extension AppDesignSystem {
             public static let neutral = Color.gray
         }
         public enum Background {
-            public static let system = Color(uiColor: .systemBackground)
             public static let grouped = Color(uiColor: .systemGroupedBackground)
             public static let secondary = Color(uiColor: .secondarySystemBackground)
             public static let secondaryGrouped = Color(

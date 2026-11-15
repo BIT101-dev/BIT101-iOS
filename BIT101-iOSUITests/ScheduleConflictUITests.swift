@@ -152,6 +152,47 @@ nonisolated final class LandscapeLayoutUITests: UIAutomationTestCase {
             let search = surface == "话题" ? "搜索话廊" : "搜索文章"
             assertUI(app.native.buttons[search].isHittable, "切换内容应保留当前页面的操作入口。")
         }
+        let window = app.windows.firstMatch.frame
+        let available = app.windows.firstMatch.scrollGestureFrame(in: window) ?? window
+        let sampleX = available.minX + 8
+        let safeTop = CGFloat(windowTraits()["safeTop"] ?? 0)
+        let paperCard = app.descendants(matching: .any)["paper.summary.1"]
+        assertUI(paperCard.appears(timeout: 5), "文章列表应加载首条内容。")
+        let headerY = app.native.segmentedControls.firstMatch.frame.midY
+        let headerSurface = backgroundColor(at: CGPoint(x: sampleX, y: headerY))
+        let paperSurface = backgroundColor(at: CGPoint(x: sampleX, y: paperCard.frame.minY + 6))
+        assertUI(
+            zip(headerSurface, paperSurface).allSatisfy { abs($0 - $1) <= 2 },
+            "文章列表与顶部分区栏应共享页面分组底色：列表 \(paperSurface)，分区栏 \(headerSurface)。")
+        visibleSegment("话题").native.press(forDuration: 0.01)
+        let posterCard = app.descendants(matching: .any)["community.poster.card.1"]
+        assertUI(posterCard.appears(timeout: 5), "话题列表应加载首条内容。")
+        let posterSurface = backgroundColor(at: CGPoint(x: sampleX, y: posterCard.frame.minY + 6))
+        assertUI(
+            zip(headerSurface, posterSurface).allSatisfy { abs($0 - $1) <= 2 },
+            "话题列表与顶部分区栏应共享页面分组底色：列表 \(posterSurface)，分区栏 \(headerSurface)。")
+        if safeTop >= 48 {
+            let statusSurface = backgroundColor(at: CGPoint(x: sampleX, y: safeTop - 4))
+            assertUI(
+                zip(statusSurface, posterSurface).allSatisfy { abs($0 - $1) <= 2 },
+                "话廊状态栏与列表应呈现连续底色：状态栏 \(statusSurface)，列表 \(posterSurface)。")
+        }
+        posterCard.tapBriefly()
+        let detailBar = app.navigationBars["帖子详情"]
+        assertUI(detailBar.appears(timeout: 5), "话题卡片应打开帖子详情。")
+        let detailSurface = backgroundColor(at: CGPoint(x: sampleX, y: detailBar.frame.maxY + 4))
+        assertUI(
+            zip(detailSurface, posterSurface).allSatisfy { abs($0 - $1) <= 2 },
+            "话廊列表与帖子详情应共享同一底色：详情 \(detailSurface)，列表 \(posterSurface)。")
+        if safeTop >= 48 {
+            let aboveSeam = backgroundColor(at: CGPoint(x: sampleX, y: safeTop - 4))
+            let belowSeam = backgroundColor(at: CGPoint(x: sampleX, y: safeTop + 4))
+            assertUI(
+                zip(aboveSeam, belowSeam).allSatisfy { abs($0 - $1) <= 2 },
+                "帖子详情顶部安全区应连续过渡：上方 \(aboveSeam)，下方 \(belowSeam)。")
+        }
+        back()
+        assertUI(posterCard.appears(timeout: 5), "返回应恢复话题列表。")
         captureBrowserScreenshot("话廊顶部间距")
     }
     @MainActor
@@ -162,6 +203,31 @@ nonisolated final class LandscapeLayoutUITests: UIAutomationTestCase {
         app = configureApp(
             resetStorage: true, content: true, animations: true, school: true, initialTab: "home")
         checkCompactWindowBounds()
+        app.mainTab("成绩").tapBriefly()
+        if app.segmentedControls.buttons["课程"].exists {
+            tapHeader(app.segmentedControls.buttons["课程"])
+        } else {
+            app.mainTab("课程").tapBriefly()
+        }
+        let courseItem = app.buttons["ui.course-page-content.course"]
+        assertUI(courseItem.appears(timeout: 5), "紧凑窗口课程页应展示可选课程。")
+        courseItem.tapBriefly()
+        let courseBar = app.navigationBars["课程详情"]
+        assertUI(courseBar.appears(timeout: 5), "点按课程应打开课程详情。")
+        scrollingContent(in: app.native.descendants(matching: .any)["browser.detail"]).swipeUp()
+        let safeTop = CGFloat(windowTraits()["safeTop"] ?? 0)
+        if safeTop >= 48 {
+            let window = app.windows.firstMatch.frame
+            let available = app.windows.firstMatch.scrollGestureFrame(in: window) ?? window
+            let sampleX = available.minX + 8
+            let aboveSeam = backgroundColor(at: CGPoint(x: sampleX, y: safeTop - 4))
+            let belowSeam = backgroundColor(at: CGPoint(x: sampleX, y: safeTop + 4))
+            assertUI(
+                zip(aboveSeam, belowSeam).allSatisfy { abs($0 - $1) <= 2 },
+                "课程详情滚动时顶部导航背景应连续铺满安全区：上方 \(aboveSeam)，下方 \(belowSeam)。")
+        }
+        back()
+        assertUI(courseBar.disappears(timeout: 5), "课程详情返回应恢复课程列表。")
         app.mainTab("日程").tapBriefly()
         let headerFrame = app.native.segmentedControls.firstMatch.frame
         for section in ["课表", "DDL", "空教室"] {

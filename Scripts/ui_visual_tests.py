@@ -297,6 +297,7 @@ def visual_contract_boundary_findings() -> list[str]:
     navigation_layer_self_test()
     list_semantics_boundary_self_test()
     text_loading_state_boundary_self_test()
+    page_surface_continuity_self_test()
     from ui_rules import visual_contract_present, rendered_component_counts
 
     marker = "StrokeStyle(lineWidth: 2, dash: [5, 4])"
@@ -476,3 +477,64 @@ def list_semantics_boundary_self_test() -> None:
     for source, expected in cases:
         syntax = swift_syntax_index_sources({str(path): source})
         assert len(list_semantics_findings(syntax)) == expected, source
+
+
+def page_surface_continuity_self_test() -> None:
+    from swift_source_index import swift_syntax_index_sources
+    from ui_list_rules import page_surface_continuity_findings
+
+    path = str(ROOT / ".build/static-audit/page-surface-self-test.swift")
+    cases = [
+        (
+            "struct Screen: View { var body: some View { "
+            "Color(uiColor: .systemGroupedBackground) } }",
+            0,
+        ),
+        (
+            "struct Screen: View { var body: some View { "
+            "Color(uiColor: .systemBackground) } }",
+            1,
+        ),
+        (
+            "struct AppPairedPages: View { var body: some View { "
+            'GeometryReader { _ in Text("x") } } }',
+            1,
+        ),
+        (
+            "struct AppPairedPages: View { var body: some View { "
+            'ZStack { Text("x") } } }',
+            0,
+        ),
+        (
+            "struct Host: View { var body: some View { "
+            'GeometryReader { _ in NavigationStack { Text("x") } } } }',
+            1,
+        ),
+        (
+            "struct AppPageColumnClip: Shape { let topInset: CGFloat; "
+            "func path(in rect: CGRect) -> Path { "
+            "Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height)) } }",
+            1,
+        ),
+        (
+            "struct AppPageColumnClip: Shape { let topInset: CGFloat; "
+            "func path(in rect: CGRect) -> Path { Path(CGRect("
+            "x: rect.minX, y: rect.minY - topInset, width: rect.width, height: rect.height)) } }",
+            0,
+        ),
+        (
+            "struct AppFeedCardStyleModifier: ViewModifier { "
+            "func body(content: Content) -> some View { "
+            "content.background(AppSelectableRowBackground(isSelected: false, color: .white)) } }",
+            1,
+        ),
+        (
+            "struct AppFeedCardStyleModifier: ViewModifier { "
+            "func body(content: Content) -> some View { "
+            "content.background(AppSelectableRowBackground(isSelected: false, color: .clear)) } }",
+            0,
+        ),
+    ]
+    for source, expected in cases:
+        findings = page_surface_continuity_findings(swift_syntax_index_sources({path: source}))
+        assert len(findings) == expected, (source, findings)

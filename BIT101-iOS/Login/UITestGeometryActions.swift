@@ -1,9 +1,11 @@
 #if DEBUG
+import DesignSystemKit
 import Foundation
 import MapKit
 import PhotosUI
 import QuickLook
 import StorageCore
+import SwiftUI
 import UIKit
 
 nonisolated enum UITestControlIdentity {
@@ -293,7 +295,7 @@ extension UITestAccessibilityActions {
         let overlay = UIButton(type: .system)
         overlay.frame = controller.view.convert(
             target.accessibilityFrame, from: window.screen.coordinateSpace)
-        overlay.backgroundColor = .systemBackground
+        overlay.backgroundColor = UIColor(AppDesignSystem.Palette.Background.secondaryGrouped)
         overlay.isAccessibilityElement = true
         overlay.accessibilityIdentifier = "ui-test.occlusion"
         overlay.accessibilityLabel = "遮挡测试覆盖层"

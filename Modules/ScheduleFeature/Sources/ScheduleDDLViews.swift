@@ -114,12 +114,16 @@ struct DDLScheduleTabView: View {
 
             if visibleEvents.isEmpty {
                 Section {
-                    AppEmptyState(
-                        title: "暂无 DDL",
-                        systemImage: "list.bullet.clipboard",
-                        message: viewModel.ddlEmptyStateMessage
-                    )
-                    .frame(maxWidth: .infinity)
+                    if viewModel.isSyncingDDL && viewModel.cache.ddlEvents.isEmpty {
+                        AppInlineLoadingState("正在获取学校 DDL")
+                    } else {
+                        AppEmptyState(
+                            title: "暂无 DDL",
+                            systemImage: "list.bullet.clipboard",
+                            message: viewModel.ddlEmptyStateMessage
+                        )
+                        .frame(maxWidth: .infinity)
+                    }
                 }
             } else {
                 ForEach(visibleEvents) { event in

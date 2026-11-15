@@ -368,6 +368,49 @@ struct EclassDDLSyncTests {
         #expect(model.schoolSMSCodeRequest == nil)
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func initialDDLSyncRunsOnce() async throws {
+        var disk: ScheduleCache?
+        let repository = ScheduleRepository(
+            session: { AppStorageSession(accountIdentifier: "initial-ddl") },
+            load: { _ in disk.map { .loaded($0) } ?? .missing },
+            save: { cache, _, _ in disk = cache })
+        let service = Service(
+            payload: DDLSyncPayload(
+                url: "https://lexue.bit.edu.cn/test.ics",
+                events: [event("eclass:1", group: "eclass")],
+                syncedGroups: ["eclass", "lexue"]))
+        let model = ScheduleDDLViewModel(service: service, repository: repository)
+        await model.syncInitialDDLIfNeeded()
+        #expect(service.syncCalls == 1)
+        #expect(model.notice == nil)
+        #expect(model.cache.ddlEvents.map(\.id) == ["eclass:1"])
+        #expect(!model.needsAutomaticDDLSync)
+        await model.syncInitialDDLIfNeeded()
+        #expect(service.syncCalls == 1)
+
+        let failedRepository = ScheduleRepository(
+            session: { AppStorageSession(accountIdentifier: "initial-ddl-fail") },
+            load: { _ in .missing }, save: { _, _, _ in })
+        service.error = URLError(.notConnectedToInternet)
+        let failedModel = ScheduleDDLViewModel(service: service, repository: failedRepository)
+        await failedModel.syncInitialDDLIfNeeded()
+        #expect(service.syncCalls == 2)
+        await failedModel.syncInitialDDLIfNeeded()
+        #expect(service.syncCalls == 2)
+
+        let warningRepository = ScheduleRepository(
+            session: { AppStorageSession(accountIdentifier: "initial-ddl-warn") },
+            load: { _ in .missing }, save: { _, _, _ in })
+        service.error = nil
+        service.payload = DDLSyncPayload(
+            url: "", events: [event("eclass:2", group: "eclass")],
+            syncedGroups: ["eclass"], warnings: ["乐学：暂时不可用"])
+        let warningModel = ScheduleDDLViewModel(service: service, repository: warningRepository)
+        await warningModel.syncInitialDDLIfNeeded()
+        #expect(warningModel.notice?.title == "DDL 部分更新")
+    }
+
     private func event(_ id: String, group: String, done: Bool = false) -> DDLEventRecord {
         DDLEventRecord(
             id: id, group: group, title: "作业", text: "课名", dueAt: Date(timeIntervalSince1970: 200),

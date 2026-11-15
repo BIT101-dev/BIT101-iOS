@@ -3,9 +3,42 @@ import ScheduleDomain
 import SchedulePorts
 
 extension ScheduleViewModel {
-    public func syncCourses(term: String? = nil) async {
+    public func syncCourses(term: String? = nil, showUnchangedNotice: Bool = true) async {
         await courseSyncCoordinator.syncCourses(
-            term: term, selectTerm: selectTermForSync, applyPayload: applyCourseSyncPayload)
+            term: term, showUnchangedNotice: showUnchangedNotice, selectTerm: selectTermForSync,
+            applyPayload: applyCourseSyncPayload)
+    }
+
+    var needsAutomaticCourseSync: Bool {
+        guard hasLoaded, !isLoadingCache, isCacheWritable, activeCourseSchedule.isPrimary else {
+            return false
+        }
+        let term = courseState.currentTerm.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty, let snapshot = courseState.data.schedulesByTerm[term] else {
+            return true
+        }
+        return activeCourseSchedule.firstDay == nil || snapshot.updatedAt <= .distantPast
+    }
+
+    /// 初次登录或主课表严重失效无法展示时，在可见页面自动尝试同步一次课表。
+    func syncInitialCoursesIfNeeded() async {
+        await loadIfNeeded()
+        let token = (accountGeneration, repository.recoveryGeneration)
+        guard needsAutomaticCourseSync, !isSyncingCourses, verificationChallenge == nil,
+            ddl.schoolSMSCodeRequest == nil,
+            attemptedAutomaticCourseSyncToken?.0 != token.0
+                || attemptedAutomaticCourseSyncToken?.1 != token.1
+        else { return }
+        attemptedAutomaticCourseSyncToken = token
+        let generation = accountGeneration
+        await beforeSchoolRequest()
+        guard !Task.isCancelled, accountGeneration == generation, needsAutomaticCourseSync else {
+            return
+        }
+        let term = courseState.currentTerm.trimmingCharacters(in: .whitespacesAndNewlines)
+        let targetTerm =
+            !term.isEmpty && courseState.data.schedulesByTerm[term] != nil ? term : nil
+        await syncCourses(term: targetTerm, showUnchangedNotice: false)
     }
 
     public func loadAvailableTerms() async { await courseSyncCoordinator.loadAvailableTerms() }
@@ -50,7 +83,9 @@ extension ScheduleViewModel {
             """
     }
 
-    private func applyCourseSyncPayload(_ payload: CourseSyncPayload) async {
+    private func applyCourseSyncPayload(
+        _ payload: CourseSyncPayload, showUnchangedNotice: Bool
+    ) async {
         let generation = accountGeneration
         let incomingCourses = payload.courses
         let now = Date()
@@ -92,7 +127,7 @@ extension ScheduleViewModel {
             )
         } else if !warnings.isEmpty {
             notice = ScheduleNotice(title: "课表已更新", message: warnings)
-        } else if coursesAreIdentical {
+        } else if showUnchangedNotice && coursesAreIdentical {
             notice = ScheduleNotice.informational(
                 title: "课表已是最新",
                 message: "本次获取结果与学校原始课表完全一致。"

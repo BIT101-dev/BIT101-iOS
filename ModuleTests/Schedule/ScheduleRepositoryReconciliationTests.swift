@@ -323,4 +323,68 @@ struct ScheduleRepositoryReconciliationTests {
         #expect(
             edited.courses.isEmpty && edited.customSchedules.isEmpty && edited.ddlEvents.isEmpty)
     }
+
+    @Test(.timeLimit(.minutes(1)))
+    func initialCourseSyncRunsOnce() async throws {
+        var disk: ScheduleCache?
+        var syncCalls = 0
+        var shouldFail = false
+        let account = AppStorageSession(accountIdentifier: "auto-course-sync")
+        let repository = ScheduleRepository(
+            session: { account },
+            load: { _ in disk.map { .loaded($0) } ?? .missing },
+            save: { cache, _, _ in disk = cache })
+        let service = ModuleScheduleService()
+        service.onSync = { term in
+            syncCalls += 1
+            if shouldFail { throw URLError(.notConnectedToInternet) }
+            let target = term ?? "2026-2027-1"
+            return CourseSyncPayload(
+                term: target, firstDayString: "2026-09-07", sourceFirstDayString: "2026-09-07",
+                normalizationOffset: 0, rawWeeksByCourse: [[1, 2]],
+                courses: [
+                    CourseRecord(
+                        id: "synced", term: target, name: "自动获取课程", teacher: "教师",
+                        classroom: "教室", description: "", weeks: [1, 2], weekday: 1,
+                        startSection: 1, endSection: 2, campus: "", number: "C1", credit: 2,
+                        hour: 32, type: "", category: "", department: "")
+                ],
+                exams: [])
+        }
+        let model = ScheduleViewModel(
+            service: service, repository: repository, ddlService: service,
+            classroomService: service, platformActions: ModuleSchedulePlatformActions(),
+            newCustomScheduleDraft: { .init() })
+        await model.syncInitialCoursesIfNeeded()
+        #expect(syncCalls == 1)
+        #expect(model.notice == nil)
+        #expect(model.activeCourseSchedule.courses.map(\.name) == ["自动获取课程"])
+        #expect(!model.needsAutomaticCourseSync)
+        await model.syncInitialCoursesIfNeeded()
+        #expect(syncCalls == 1)
+
+        var damaged = repository.courseState
+        damaged.schedulesByTerm["2026-2027-1"] = TermScheduleSnapshot(
+            term: "2026-2027-1", firstDayString: "", courses: [], exams: [], updatedAt: Date())
+        repository.courseState = damaged
+        #expect(model.needsAutomaticCourseSync)
+        shouldFail = true
+        let failedModel = ScheduleViewModel(
+            service: service, repository: repository, ddlService: service,
+            classroomService: service, platformActions: ModuleSchedulePlatformActions(),
+            newCustomScheduleDraft: { .init() })
+        await failedModel.syncInitialCoursesIfNeeded()
+        #expect(syncCalls == 2)
+        await failedModel.syncInitialCoursesIfNeeded()
+        #expect(syncCalls == 2)
+
+        shouldFail = false
+        let recoveredModel = ScheduleViewModel(
+            service: service, repository: repository, ddlService: service,
+            classroomService: service, platformActions: ModuleSchedulePlatformActions(),
+            newCustomScheduleDraft: { .init() })
+        await recoveredModel.syncInitialCoursesIfNeeded()
+        #expect(syncCalls == 3)
+        #expect(!recoveredModel.needsAutomaticCourseSync)
+    }
 }
