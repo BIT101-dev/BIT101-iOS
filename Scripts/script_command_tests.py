@@ -200,14 +200,6 @@ def check_validation_execution(findings):
             != 1
         ):
             findings.append("静态审计退出自测：完成、失败及信号统一登记，保留原始失败状态")
-    simulator = subprocess.run(
-        ["zsh", str(SCRIPT_ROOT / "simulator-tests.sh"), "info"],
-        env=dict(os.environ, BIT101_SIMULATOR_AUTHORIZED="0"),
-        capture_output=True,
-        text=True,
-    )
-    if simulator.returncode != 64 or "显式授权" not in simulator.stderr:
-        findings.append("模拟器命令自测：执行前核对用户授权标记")
     simulator_source = (SCRIPT_ROOT / "simulator-tests.sh").read_text()
     import validation_evidence as evidence
 

@@ -58,4 +58,26 @@ public struct AppCourseEvaluationRow: View {
     }
 }
 
+extension View {
+    @ViewBuilder public func appTopScrollEdgeHidden() -> some View {
+        if #available(iOS 26.0, macCatalyst 26.0, *) {
+            scrollEdgeEffectHidden(true, for: .top)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder public func appNavigationSurface(hideTopScrollEdge: Bool = false) -> some View {
+        let base = background(AppDesignSystem.Palette.Background.grouped)
+        if #available(iOS 26.0, macCatalyst 26.0, *) {
+            base.containerBackground(AppDesignSystem.Palette.Background.grouped, for: .navigation)
+                .scrollEdgeEffectHidden(hideTopScrollEdge, for: .top)
+        } else if #available(iOS 18.0, macCatalyst 18.0, *) {
+            base.containerBackground(AppDesignSystem.Palette.Background.grouped, for: .navigation)
+        } else {
+            base
+        }
+    }
+}
+
 #endif

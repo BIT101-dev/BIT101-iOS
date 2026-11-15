@@ -7,14 +7,14 @@ if [[ "${1:-}" == -h || "${1:-}" == --help ]]; then
   echo "Scripts/run-extended-tests.sh                    自动选机、运行完整行为测试"
   echo "Scripts/run-extended-tests.sh modules            本机模块测试"
   echo \
-    "Scripts/run-extended-tests.sh simulator 操作 [用例]  授权后的模拟器验收
+    "Scripts/run-extended-tests.sh simulator 操作 [用例]  模拟器验收
 操作：info、prepare、build-ui、preview、inspect、app、ui、merge"
   echo "Scripts/run-extended-tests.sh simulator runtime 平台 版本或构建号  下载并安装 Apple silicon 运行时"
   echo \
     "Scripts/run-extended-tests.sh simulator runtime info
 运行时迁移：simulator runtime upgrade [平台] 版本 设备UDID...
 运行时回收：simulator runtime prune [平台] 版本；平台默认 iOS"
-  echo "Scripts/run-extended-tests.sh simulator devices remove 目标设备UDID...  移除已授权的指定设备"
+  echo "Scripts/run-extended-tests.sh simulator devices remove 目标设备UDID...  移除指定模拟器设备"
   echo "Scripts/run-extended-tests.sh simulator devices clean 设备UDID...  保留登录与设置，清理缓存和临时文件"
   echo "Scripts/run-extended-tests.sh ui [用例关键词]...  真机 UI 测试，多个筛选合并执行"
   echo "Scripts/run-extended-tests.sh build [宿主]        编译测试宿主，默认 all"

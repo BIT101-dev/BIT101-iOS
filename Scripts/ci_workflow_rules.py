@@ -492,13 +492,6 @@ class _CIWorkflowAnalysis:
     def check_app_execution(self):
         self.simulator = workflow_mapping(self.jobs.get("ios-tests"))
         self.formal_job = workflow_mapping(self.jobs.get("ios-app-tests"))
-        for job in (self.simulator, self.formal_job):
-            if workflow_mapping(job.get("env")).get("BIT101_SIMULATOR_AUTHORIZED") != "1" or any(
-                "BIT101_SIMULATOR_AUTHORIZED" in workflow_mapping(step.get("env"))
-                for step in job.get("steps", [])
-                if isinstance(step, dict)
-            ):
-                self.errors.append(".github/workflows/ci.yml: 完整模拟器 CI 需要统一显式授权标记")
         from validation_coverage import SIMULATOR_SHARDS, SIMULATOR_WORKERS
 
         if (

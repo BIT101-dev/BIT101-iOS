@@ -154,20 +154,21 @@ nonisolated final class LandscapeLayoutUITests: UIAutomationTestCase {
         }
         let window = app.windows.firstMatch.frame
         let available = app.windows.firstMatch.scrollGestureFrame(in: window) ?? window
-        let sampleX = available.minX + 8
+        let sampleX = available.minX + 3
         let safeTop = CGFloat(windowTraits()["safeTop"] ?? 0)
         let paperCard = app.descendants(matching: .any)["paper.summary.1"]
         assertUI(paperCard.appears(timeout: 5), "文章列表应加载首条内容。")
         let headerY = app.native.segmentedControls.firstMatch.frame.midY
         let headerSurface = backgroundColor(at: CGPoint(x: sampleX, y: headerY))
-        let paperSurface = backgroundColor(at: CGPoint(x: sampleX, y: paperCard.frame.minY + 6))
+        let paperSurface = backgroundColor(at: CGPoint(x: sampleX, y: paperCard.frame.midY))
         assertUI(
             zip(headerSurface, paperSurface).allSatisfy { abs($0 - $1) <= 2 },
             "文章列表与顶部分区栏应共享页面分组底色：列表 \(paperSurface)，分区栏 \(headerSurface)。")
         visibleSegment("话题").native.press(forDuration: 0.01)
+        assertUI(app.native.buttons["搜索话廊"].isHittable, "切换回话题应恢复页面操作入口。")
         let posterCard = app.descendants(matching: .any)["community.poster.card.1"]
         assertUI(posterCard.appears(timeout: 5), "话题列表应加载首条内容。")
-        let posterSurface = backgroundColor(at: CGPoint(x: sampleX, y: posterCard.frame.minY + 6))
+        let posterSurface = backgroundColor(at: CGPoint(x: sampleX, y: posterCard.frame.midY))
         assertUI(
             zip(headerSurface, posterSurface).allSatisfy { abs($0 - $1) <= 2 },
             "话题列表与顶部分区栏应共享页面分组底色：列表 \(posterSurface)，分区栏 \(headerSurface)。")
@@ -180,6 +181,7 @@ nonisolated final class LandscapeLayoutUITests: UIAutomationTestCase {
         posterCard.tapBriefly()
         let detailBar = app.navigationBars["帖子详情"]
         assertUI(detailBar.appears(timeout: 5), "话题卡片应打开帖子详情。")
+        assertUI(app.native.navigationBars["帖子详情"].isHittable, "帖子详情导航栏应完成转场。")
         let detailSurface = backgroundColor(at: CGPoint(x: sampleX, y: detailBar.frame.maxY + 4))
         assertUI(
             zip(detailSurface, posterSurface).allSatisfy { abs($0 - $1) <= 2 },
@@ -214,12 +216,12 @@ nonisolated final class LandscapeLayoutUITests: UIAutomationTestCase {
         courseItem.tapBriefly()
         let courseBar = app.navigationBars["课程详情"]
         assertUI(courseBar.appears(timeout: 5), "点按课程应打开课程详情。")
-        scrollingContent(in: app.native.descendants(matching: .any)["browser.detail"]).swipeUp()
+        app.windows.firstMatch.swipeUp()
         let safeTop = CGFloat(windowTraits()["safeTop"] ?? 0)
         if safeTop >= 48 {
             let window = app.windows.firstMatch.frame
             let available = app.windows.firstMatch.scrollGestureFrame(in: window) ?? window
-            let sampleX = available.minX + 8
+            let sampleX = available.minX + 3
             let aboveSeam = backgroundColor(at: CGPoint(x: sampleX, y: safeTop - 4))
             let belowSeam = backgroundColor(at: CGPoint(x: sampleX, y: safeTop + 4))
             assertUI(

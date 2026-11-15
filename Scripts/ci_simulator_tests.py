@@ -458,19 +458,14 @@ def runtime_maintenance_self_test() -> None:
 def maintenance_self_test() -> None:
     from validation_simulator import clean_device_caches, remove_devices
 
-    environment = dict(os.environ)
-    environment.pop("BIT101_SIMULATOR_AUTHORIZED", None)
     help_result = subprocess.run(
         ["zsh", str(Path(__file__).with_name("simulator-tests.sh")), "--help"],
-        env=environment,
         capture_output=True,
         text=True,
     )
     assert help_result.returncode == 0 and "devices remove" in help_result.stdout
-    environment["BIT101_SIMULATOR_AUTHORIZED"] = "1"
     rejected = subprocess.run(
         ["zsh", str(Path(__file__).with_name("simulator-tests.sh")), "runtime", "invalid"],
-        env=environment,
         capture_output=True,
         text=True,
     )

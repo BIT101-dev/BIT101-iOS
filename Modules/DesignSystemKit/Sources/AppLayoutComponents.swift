@@ -148,6 +148,7 @@ public struct AppPairedPages<First: View, Second: View>: View {
                 pane(first, visible: showsFirst, clipsColumn: false)
                 pane(second, visible: !showsFirst, clipsColumn: false)
             }
+            .background(AppDesignSystem.Palette.Background.grouped)
         }
     }
     private func pane<Content: View>(
@@ -329,7 +330,7 @@ public struct AppBrowserLayout<
         master.environment(\.appWindowLayout, layout.singleColumn)
             .ignoresSafeArea(.container, edges: layout.isLandscape ? .trailing : [])
             .scrollContentBackground(.hidden)
-            .background(AppDesignSystem.Palette.Background.grouped)
+            .appNavigationSurface(hideTopScrollEdge: true)
             .focusEffectDisabled()
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .top, spacing: AppDesignSystem.Spacing.none) {
@@ -344,7 +345,7 @@ public struct AppBrowserLayout<
 
     private func detailContent(_ selected: Selection) -> some View {
         detail(selected)
-            .background(AppDesignSystem.Palette.Background.grouped)
+            .appNavigationSurface()
             .toolbar(.visible, for: .navigationBar)
             .appNativeNavigationBarBackground(isPresented: layout.usesOpaqueNavigation)
             .appPaneBackButton(isPresented: layout.isLandscapeWindow) {
@@ -475,6 +476,7 @@ extension View {
             toolbarBackground(AppDesignSystem.Palette.Background.grouped, for: .navigationBar)
                 .toolbarBackground(.visible, for: .navigationBar)
                 .navigationBarTitleDisplayMode(.inline)
+                .appTopScrollEdgeHidden()
         } else {
             self
         }

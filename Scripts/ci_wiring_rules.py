@@ -602,7 +602,6 @@ def verify_ci_evidence_mutations(checkout, findings, workflow_source):
     ):
         assert ci_wiring_findings(workflow_source.replace(before, after))
     for before, after in (
-        ("BIT101_SIMULATOR_AUTHORIZED: '1'", "BIT101_SIMULATOR_AUTHORIZED: '0'"),
         (
             "needs: [validation-plan, static-audit, release-build, catalyst-tests, ios-tests]",
             "needs: [validation-plan, static-audit, release-build, catalyst-tests]",

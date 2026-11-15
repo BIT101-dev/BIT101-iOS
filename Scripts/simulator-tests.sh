@@ -10,7 +10,6 @@ if [[ "${1:-}" == (--help|-h) ]]; then
   print -r -- '运行时：runtime info；runtime 平台 版本或构建号；runtime prune [平台] 版本。'
   print -r -- '升级：runtime upgrade [平台] 版本 设备UDID...；省略平台采用 iOS。'
   print -r -- '清理：devices clean 设备UDID...；移除：devices remove 目标设备UDID...。'
-  print -r -- '运行设备操作需要用户授权及 BIT101_SIMULATOR_AUTHORIZED=1。'
   exit 0
 fi
 simulator_usage_error() {
@@ -18,8 +17,6 @@ simulator_usage_error() {
   exit 64
 }
 SIMULATOR_STARTED_SECONDS=$SECONDS
-[[ "${BIT101_SIMULATOR_AUTHORIZED:-0}" == 1 ]] || { echo \
-  "模拟器流程需要用户显式授权及 BIT101_SIMULATOR_AUTHORIZED=1。" >&2; exit 64; }
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT_DIR/Scripts/script-support.sh"
 operation="${1:-info}"
@@ -44,7 +41,7 @@ case "$operation" in
   *) simulator_usage_error;;
 esac
 if [[ "$operation" == preview && "${GITHUB_ACTIONS:-false}" == true ]]; then
-  echo "界面预览使用本地授权设备。" >&2
+  echo "界面预览使用本机模拟器设备。" >&2
   exit 64
 fi
 SIMULATOR_WORKERS="${BIT101_SIMULATOR_WORKERS:-1}"

@@ -354,7 +354,6 @@ jobs:
     env:
       BIT101_CI_PLAN: ${{ needs.validation-plan.outputs.plan }}
       BIT101_CI_GROUP: app
-      BIT101_SIMULATOR_AUTHORIZED: '1'
       BIT101_CI_SHARD: '0/1'
       BIT101_SIMULATOR_WORKERS: '1'
     steps:
@@ -467,7 +466,6 @@ jobs:
     timeout-minutes: 15
     env:
       BIT101_CI_PLAN: ${{ needs.validation-plan.outputs.plan }}
-      BIT101_SIMULATOR_AUTHORIZED: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

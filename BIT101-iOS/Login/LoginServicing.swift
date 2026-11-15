@@ -70,15 +70,13 @@ struct UITestLoginService: LoginServicing, AccountRegistrationServicing {
 
     func login(studentID: String, password: String) async throws -> String {
         let account = studentID.trimmingCharacters(in: .whitespacesAndNewlines)
-        defaults.set(account, forKey: Key.studentID)
-        defaults.set(true, forKey: Key.hasSession)
         let storage = AppAccountSession.storage
-        try storage.saveLoginState(
-            studentID: account, password: password, fakeCookie: "ui-test-cookie")
         var seededAccounts = defaults.stringArray(forKey: Key.seededScheduleAccounts) ?? []
         if AppUITestBootstrap.environment["BIT101_UI_TEST_FIRST_LOGIN"] != "1",
             !seededAccounts.contains(account)
         {
+            try storage.saveLoginState(
+                studentID: account, password: password, fakeCookie: "ui-test-cookie")
             let seedDate = Date(timeIntervalSince1970: 1_700_000_000)
             var cache = ScheduleCache()
             cache.currentTerm = "ui-test-term"
@@ -156,6 +154,10 @@ struct UITestLoginService: LoginServicing, AccountRegistrationServicing {
             seededAccounts.append(account)
             defaults.set(seededAccounts, forKey: Key.seededScheduleAccounts)
         }
+        defaults.set(account, forKey: Key.studentID)
+        defaults.set(true, forKey: Key.hasSession)
+        try storage.saveLoginState(
+            studentID: account, password: password, fakeCookie: "ui-test-cookie")
         return account
     }
 

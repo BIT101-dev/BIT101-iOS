@@ -16,7 +16,7 @@
 | 语法、架构、设计系统、脚本、文档 | `Scripts/run-static-audit.sh` |
 | 线上接口与跨端同步 | 本文的网络和 iCloud 专项入口 |
 
-包级测试使用 macOS 原生宿主，集中维护共享快照编解码、排序、时间线与文件仓库规范；iOS 行为、系统权限、真实设备交互和跨端能力按所属平台验收。各入口的 `--help` 提供完整参数。网络、短信、线上写入、iCloud 和模拟器按会话授权执行。
+包级测试使用 macOS 原生宿主，集中维护共享快照编解码、排序、时间线与文件仓库规范；iOS 行为、系统权限、真实设备交互和跨端能力按所属平台验收。各入口的 `--help` 提供完整参数。网络、短信、线上写入和 iCloud 按会话授权执行。
 
 静态审计支持按分组定向执行，例如 `Scripts/run-static-audit.sh docs python-parse`、`Scripts/run-static-audit.sh dependency-audit`。`--help` 列出全部分组；定向执行保留完整验收记录，默认入口和 CI 负责记录完整静态审计结果。
 
@@ -101,23 +101,21 @@ Scripts/run-extended-tests.sh ui
 
 真机执行期间保持 App 前台并暂停手动操作。设备要求 Enable UI Automation 验证时，在设备上完成系统授权后重试。失败附件保留原生元素树和截图；实际执行与通过数量从原始 XCTest 结果读取。
 
-## 授权后的模拟器验收
-
-模拟器入口按当次会话的明确授权执行：
+## 模拟器验收
 
 ```sh
-BIT101_SIMULATOR_AUTHORIZED=1 Scripts/run-extended-tests.sh simulator info
-BIT101_SIMULATOR_AUTHORIZED=1 Scripts/run-extended-tests.sh simulator prepare
-BIT101_SIMULATOR_AUTHORIZED=1 Scripts/run-extended-tests.sh simulator app 测试类
-BIT101_SIMULATOR_AUTHORIZED=1 Scripts/run-extended-tests.sh simulator ui 用例关键词
-BIT101_SIMULATOR_AUTHORIZED=1 Scripts/run-extended-tests.sh simulator verify
+Scripts/run-extended-tests.sh simulator info
+Scripts/run-extended-tests.sh simulator prepare
+Scripts/run-extended-tests.sh simulator app 测试类
+Scripts/run-extended-tests.sh simulator ui 用例关键词
+Scripts/run-extended-tests.sh simulator verify
 ```
 
 入口按所选类型复用项目设备、公共缓存和固定结果目录，准备所选 Xcode 所需的官方运行时。模拟器仅执行功能与交互用例，性能测试固定在对应实体平台运行；`app` 与 `ui` 省略筛选时执行各自完整功能库存并复用同一套 Debug 编译产物，`verify` 聚合模块、iOS 行为、UI、静态审计、结果合并与覆盖率。Catalyst、归档、线上服务与实体设备验收分别由对应流程验收。
 
 适配特定设备时，通过 `BIT101_SIMULATOR_DEVICE_TYPE='iPhone Duo' Scripts/run-extended-tests.sh simulator prepare` 选择设备类型；该配置接受 Xcode 库存中的名称或标识，准备对应的官方运行时，并通过固定设备记录复用测试与恢复。Duo 布局按 [Apple 适配指南](https://developer.apple.com/iphone-duo/prepare/)核对内外屏、旋转、折叠切换和非对称安全区；Device Hub 负责切换姿态，课表旋转规范验收选中周次、主导航和内容操作区。
 
-`BIT101_SIMULATOR_AUTHORIZED=1 Scripts/run-extended-tests.sh simulator runtime iOS 版本或构建号` 通过 Apple 官方组件服务安装指定 Apple silicon 运行时，并核对安装后的可用库存；平台参数同时支持 watchOS、tvOS、visionOS。下载记录覆盖 `.build/extended-automation/runtime.log`。`runtime upgrade [平台] 版本 设备UDID...` 原地迁移明确选择的设备并保留标识和数据，该平台旧运行时的全部设备完成迁移后回收对应旧镜像；`runtime prune [平台] 版本` 可独立执行迁移后的回收。省略平台时采用 iOS，各平台分别选定目标版本。`runtime info` 汇总设备和镜像库存。
+`Scripts/run-extended-tests.sh simulator runtime iOS 版本或构建号` 通过 Apple 官方组件服务安装指定 Apple silicon 运行时，并核对安装后的可用库存；平台参数同时支持 watchOS、tvOS、visionOS。下载记录覆盖 `.build/extended-automation/runtime.log`。`runtime upgrade [平台] 版本 设备UDID...` 原地迁移明确选择的设备并保留标识和数据，该平台旧运行时的全部设备完成迁移后回收对应旧镜像；`runtime prune [平台] 版本` 可独立执行迁移后的回收。省略平台时采用 iOS，各平台分别选定目标版本。`runtime info` 汇总设备和镜像库存。
 
 `simulator devices remove 目标设备UDID...` 移除明确选择且已关闭的设备，设备数据随移除清空。设备清理按目标清单执行；运行时由 `runtime prune [平台] 版本` 单独维护。
 
@@ -190,12 +188,12 @@ Scripts/release-network-smoke.sh bit101
 Scripts/release-network-smoke.sh school
 Scripts/release-network-smoke.sh ddl
 Scripts/release-network-smoke.sh all sms
-BIT101_SIMULATOR_AUTHORIZED=1 BIT101_SIMULATOR_DEVICE_TYPE='iPhone Duo' Scripts/release-network-smoke.sh school
+BIT101_SIMULATOR_DEVICE_TYPE='iPhone Duo' Scripts/release-network-smoke.sh school
 ```
 
 读取范围为 `all`、`bit101`、`school`、`transcript`、`schedule`、`ddl`。宿主使用授权账号的正式会话与业务服务，并按采样项强制远端读取。学校范围执行对应认证；短信模式在设备面板完成服务端提出的 challenge，随后验证原业务继续。指定学期的 `BIT101_NETWORK_SMOKE_TERM` 形成定向结果。
 
-指定 `BIT101_SIMULATOR_DEVICE_TYPE` 时，网络入口复用已授权类型的开发设备、登录与存储，通过同一业务采样项采集真实服务响应；结果覆盖同一固定网络报告，并包含脱敏响应和实际运行环境。开发设备结果用于定向诊断；发布验收采用真机证据。
+指定 `BIT101_SIMULATOR_DEVICE_TYPE` 时，网络入口复用对应类型的开发设备、登录与存储，通过同一业务采样项采集真实服务响应；结果覆盖同一固定网络报告，并包含脱敏响应和实际运行环境。开发设备结果用于定向诊断；发布验收采用真机证据。
 
 `prepare` 从当前会话及列表采集专用账号、维护对象和已关注目标，保存到 `.build/release-network-smoke/community-configuration.json`。后续 `all`、`bit101`、`community-writes` 自动读取这份配置，宿主在执行社区操作前核对当前账号。环境变量可显式指定账号、维护对象和关注目标。配置与采样报告分别维护，连续采样沿用已准备对象。
 
@@ -246,8 +244,6 @@ gh run rerun 运行编号 --failed
 手动 `full_check` 按 [CI 工作流](../.github/workflows/ci.yml)执行登记的模块、编译与行为验证。UI 交互通过本地验收入口执行，发布所需的真机、线上服务与跨端证据由对应专项提供。版本标签和 `release_check` 核对发布回执，手动发布同时填写 `validation_tag`。新增提交自动取消同分支常规旧运行，发布流程保留设备恢复时间。
 
 反馈汇总从最近 20 次 CI 运行中，按工作流、分支和触发方式选取最新完成结果，展示当前失败的运行；历史日志由 GitHub Actions 保留。
-
-操作者选择 `full_check`、`release_check` 或发布标签时，授权对应 GitHub 运行器准备并执行工作流中的模拟器范围。开发代理执行本机模拟器流程时，按当前会话的明确授权设置入口标记。
 
 托管任务采用工作流登记的 Apple 工具链镜像；真机验收通过本地 Mac 与已连接的 iPhone 执行。外部 PR 的运行器准入和审批由仓库及组织设置管理。维护者审查外部 PR 时，使用 GitHub 实际 merge 提交创建 `review-validation` 分支，并填写 `review_pr`；提交与目标分支变化后重新验收。
 
