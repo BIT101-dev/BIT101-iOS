@@ -120,7 +120,7 @@ enum ScheduleAuthenticationContinuation: Equatable {
 
     func loadAvailableTerms() async {
         guard case .idle = phase else { return }
-        await perform(phase: .loadingTerms) { [self] request, account in
+        await perform(phase: .loadingTerms, cancelsWithCaller: true) { [self] request, account in
             do {
                 let terms = try await service.fetchAvailableTerms()
                 guard accepts(request, account: account) else { return }
@@ -185,26 +185,37 @@ enum ScheduleAuthenticationContinuation: Equatable {
         revision == request && accountGeneration == account && !Task.isCancelled
     }
 
-    private func perform(phase: Phase, operation: @escaping (Int, Int) async -> Void) async {
+    private func perform(
+        phase: Phase, cancelsWithCaller: Bool = false,
+        operation: @escaping (Int, Int) async -> Void
+    ) async {
         guard !Task.isCancelled else { return }
         revision &+= 1
         let request = revision
         let account = accountGeneration
         self.phase = phase
-        let task = Task { await operation(request, account) }
-        requestTask = task
-        await withTaskCancellationHandler {
-            await task.value
-        } onCancel: {
-            task.cancel()
+        let task = Task { [weak self] in
+            await operation(request, account)
+            guard let self, self.revision == request, self.accountGeneration == account else {
+                return
+            }
+            self.requestTask = nil
+            switch self.phase {
+            case .syncing, .loadingTerms: self.phase = .idle
+            case .submittingVerification(let continuation, let challenge):
+                self.phase = .awaitingVerification(continuation, challenge)
+            case .idle, .awaitingVerification: break
+            }
         }
-        guard revision == request, accountGeneration == account else { return }
-        requestTask = nil
-        switch self.phase {
-        case .syncing, .loadingTerms: self.phase = .idle
-        case .submittingVerification(let continuation, let challenge):
-            self.phase = .awaitingVerification(continuation, challenge)
-        case .idle, .awaitingVerification: break
+        requestTask = task
+        if cancelsWithCaller {
+            await withTaskCancellationHandler {
+                await task.value
+            } onCancel: {
+                task.cancel()
+            }
+        } else {
+            await task.value
         }
     }
 

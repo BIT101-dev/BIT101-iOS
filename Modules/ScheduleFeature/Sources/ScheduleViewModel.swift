@@ -125,6 +125,8 @@ extension Int {
     let platformActions: any SchedulePlatformActions
     let newCustomScheduleDraft: () -> CustomScheduleDraft
     @ObservationIgnored var attemptedAutomaticCourseSyncToken: (Int, Int)?
+    @ObservationIgnored var initialCourseSyncTask: Task<Void, Never>?
+    @ObservationIgnored var initialCourseSyncID: UUID?
     @ObservationIgnored private var initialLoadTask: Task<Void, Never>?
     @ObservationIgnored private var initialLoadID: UUID?
     @ObservationIgnored private var hasAccountResetLoad = false
@@ -169,6 +171,7 @@ extension Int {
     }
 
     deinit {
+        initialCourseSyncTask?.cancel()
         initialLoadTask?.cancel()
         cloudSyncEnableTask?.cancel()
         activityReminderEnableTask?.cancel()
@@ -177,6 +180,9 @@ extension Int {
     public func dismissNotice() { notice = nil }
 
     public func resetForCurrentAccount() {
+        initialCourseSyncTask?.cancel()
+        initialCourseSyncTask = nil
+        initialCourseSyncID = nil
         initialLoadTask?.cancel()
         initialLoadTask = nil
         initialLoadID = nil

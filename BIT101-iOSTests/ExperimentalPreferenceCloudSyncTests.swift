@@ -22,6 +22,21 @@ import os
 @testable import ScoreInfrastructure
 
 @MainActor
+private final class LogoutServiceStub: LoginServicing {
+    var savedStudentID = "1120250001"
+    var hasCachedSession = true
+    let subject = PassthroughSubject<Void, Never>()
+    var sessionChanges: AnyPublisher<Void, Never> { subject.eraseToAnyPublisher() }
+    func checkLogin() async throws -> String? { hasCachedSession ? savedStudentID : nil }
+    func login(studentID: String, password: String) async throws -> String {
+        savedStudentID = studentID
+        hasCachedSession = true
+        return studentID
+    }
+    func logout() { hasCachedSession = false }
+}
+
+@MainActor
 final class PreferenceMemoryScoreKeys: LoginCredentialsStoring {
     var values: [String: String] = [:]
     var allowsDeletion = true
@@ -499,6 +514,48 @@ struct ExperimentalPreferenceCloudSyncTests {
         changes.send(account.session)
         try await displays[1].waitForRefreshes(1)
         #expect(displays[0].refreshes.isEmpty)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func logoutRebuildsProductionLifecycle() async throws {
+        let (sync, defaults, _, account) = try context()
+        defer {
+            defaults.removePersistentDomain(forName: preferenceDomain)
+            AppDeepLinkCoordinator.shared.reset()
+        }
+        let changes = PassthroughSubject<AppStorageSession, Never>()
+        var displays: [ExternalDisplays] = []
+        let scene = ProductionSceneState { onRebuild in
+            let display = ExternalDisplays()
+            displays.append(display)
+            return self.lifecycle(
+                sync: sync, account: account, displays: display,
+                changes: changes.eraseToAnyPublisher(),
+                prompts: AppPromptCoordinator(advanceDelay: .zero),
+                rebuildLifecycle: onRebuild)
+        }
+        let service = LogoutServiceStub()
+        let loginViewModel = LoginViewModel(service: service)
+        #expect(loginViewModel.screenState == .signedIn(studentID: "1120250001"))
+        let original = scene.lifecycle
+        let originalSchedule = original.scheduleViewModel
+        let originalScores = original.scoreViewModel
+        let originalPrompts = original.prompts
+        originalSchedule.selectedSection = .ddl
+        originalPrompts.enqueue(
+            AppPrompt(
+                id: "logout-check", title: "fixture", message: "fixture", actions: [],
+                account: account.identity))
+        AppDeepLinkCoordinator.shared.receive(AppURL.required("bit101://schedule/courses"))
+        original.localData.logoutAndRebuild(onLogout: loginViewModel.logout)
+        #expect(scene.revision == 1 && !service.hasCachedSession)
+        #expect(scene.lifecycle !== original)
+        #expect(scene.lifecycle.scheduleViewModel !== originalSchedule)
+        #expect(scene.lifecycle.scheduleViewModel.selectedSection == .courses)
+        #expect(scene.lifecycle.scoreViewModel !== originalScores)
+        #expect(originalPrompts.activePrompt == nil)
+        #expect(AppDeepLinkCoordinator.shared.pendingURL == nil)
+        let rebuiltLogin = LoginViewModel(service: service)
+        #expect(rebuiltLogin.screenState == .signedOut && rebuiltLogin.studentID == "1120250001")
     }
 
     @Test(.timeLimit(.minutes(1))) func lifecycleForwardsCourseSourceScores() async throws {

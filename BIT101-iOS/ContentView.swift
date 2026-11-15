@@ -30,7 +30,7 @@ struct ContentView: View {
                 case .signedIn(let studentID):
                     AppShellView(
                         transcriptService: transcriptService, studentID: studentID,
-                        onLogout: loginViewModel.logout
+                        onLogout: { localData.logoutAndRebuild(onLogout: loginViewModel.logout) }
                     )
                     .id(studentID)
                 }

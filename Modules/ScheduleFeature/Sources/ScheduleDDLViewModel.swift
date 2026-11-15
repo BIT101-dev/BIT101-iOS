@@ -28,6 +28,14 @@ private nonisolated struct DDLPersistenceFailure: Error {}
     @ObservationIgnored private var schoolSMSContinuation: CheckedContinuation<String, Error>?
     @ObservationIgnored private(set) var schoolSMSWaitID: UUID?
     @ObservationIgnored private var attemptedAutomaticDDLSyncToken: (Int, Int)?
+    @ObservationIgnored private var initialSyncTask: Task<Void, Never>?
+    @ObservationIgnored private var initialSyncID: UUID?
+    @ObservationIgnored private var requestTask: Task<Void, Never>?
+    @ObservationIgnored private var requestID: UUID?
+    @ObservationIgnored private var syncTask: Task<Bool, Never>?
+    @ObservationIgnored private var syncID: UUID?
+    @ObservationIgnored private var lexueURLTask: Task<Void, Never>?
+    @ObservationIgnored private var lexueURLID: UUID?
 
     public init(
         service: any ScheduleDDLServicing, repository: ScheduleRepository,
@@ -41,14 +49,32 @@ private nonisolated struct DDLPersistenceFailure: Error {}
     }
 
     deinit {
+        initialSyncTask?.cancel()
+        requestTask?.cancel()
+        syncTask?.cancel()
+        lexueURLTask?.cancel()
         schoolSMSContinuation?.resume(throwing: CancellationError())
     }
 
     public func refreshFromUser() async {
-        guard !isSyncingDDL else { return }
-        await beforeSchoolRequest()
-        guard !Task.isCancelled else { return }
-        _ = await syncDDL()
+        guard !Task.isCancelled, !isSyncingDDL, requestTask == nil else { return }
+        let id = UUID()
+        let generation = accountGeneration
+        let task = Task { @MainActor [weak self] in
+            defer {
+                if self?.requestID == id {
+                    self?.requestTask = nil
+                    self?.requestID = nil
+                }
+            }
+            guard let self else { return }
+            await self.beforeSchoolRequest()
+            guard !Task.isCancelled, self.accountGeneration == generation else { return }
+            _ = await self.syncDDL()
+        }
+        requestID = id
+        requestTask = task
+        await task.value
     }
 
     var needsAutomaticDDLSync: Bool {
@@ -57,6 +83,27 @@ private nonisolated struct DDLPersistenceFailure: Error {}
 
     /// 初次登录尚未同步 DDL 时，在可见页面自动尝试同步一次。
     func syncInitialDDLIfNeeded() async {
+        guard !Task.isCancelled else { return }
+        if let task = initialSyncTask {
+            await task.value
+            return
+        }
+        let id = UUID()
+        let task = Task { @MainActor [weak self] in
+            defer {
+                if self?.initialSyncID == id {
+                    self?.initialSyncTask = nil
+                    self?.initialSyncID = nil
+                }
+            }
+            await self?.runInitialDDLSyncIfNeeded()
+        }
+        initialSyncID = id
+        initialSyncTask = task
+        await task.value
+    }
+
+    private func runInitialDDLSyncIfNeeded() async {
         await loadIfNeeded()
         let token = (accountGeneration, repository.recoveryGeneration)
         guard needsAutomaticDDLSync, !isSyncingDDL, schoolSMSCodeRequest == nil,
@@ -73,6 +120,18 @@ private nonisolated struct DDLPersistenceFailure: Error {}
     }
 
     func reset() {
+        initialSyncTask?.cancel()
+        initialSyncTask = nil
+        initialSyncID = nil
+        requestTask?.cancel()
+        requestTask = nil
+        requestID = nil
+        syncTask?.cancel()
+        syncTask = nil
+        syncID = nil
+        lexueURLTask?.cancel()
+        lexueURLTask = nil
+        lexueURLID = nil
         isSyncingDDL = false
         notice = nil
         attemptedAutomaticDDLSyncToken = nil
@@ -174,6 +233,27 @@ private nonisolated struct DDLPersistenceFailure: Error {}
     @discardableResult
     public func syncDDL(showSuccessNotice: Bool = true, showErrorNotice: Bool = true) async -> Bool
     {
+        guard !Task.isCancelled, !isSyncingDDL, syncTask == nil else { return false }
+        let id = UUID()
+        let task = Task { @MainActor [weak self] in
+            defer {
+                if self?.syncID == id {
+                    self?.syncTask = nil
+                    self?.syncID = nil
+                }
+            }
+            guard let self else { return false }
+            return await self.performSyncDDL(
+                showSuccessNotice: showSuccessNotice, showErrorNotice: showErrorNotice)
+        }
+        syncID = id
+        syncTask = task
+        return await task.value
+    }
+
+    private func performSyncDDL(
+        showSuccessNotice: Bool, showErrorNotice: Bool
+    ) async -> Bool {
         guard !isSyncingDDL else { return false }
         let generation = accountGeneration
         notice = nil
@@ -279,6 +359,23 @@ private nonisolated struct DDLPersistenceFailure: Error {}
     ///
     /// 主要用在订阅链接失效或用户主动要求重置时。
     public func refreshLexueCalendarURL(showSuccessNotice: Bool = true) async {
+        guard !Task.isCancelled, !isSyncingDDL, lexueURLTask == nil else { return }
+        let id = UUID()
+        let task = Task { @MainActor [weak self] in
+            defer {
+                if self?.lexueURLID == id {
+                    self?.lexueURLTask = nil
+                    self?.lexueURLID = nil
+                }
+            }
+            await self?.performRefreshLexueCalendarURL(showSuccessNotice: showSuccessNotice)
+        }
+        lexueURLID = id
+        lexueURLTask = task
+        await task.value
+    }
+
+    private func performRefreshLexueCalendarURL(showSuccessNotice: Bool) async {
         guard !isSyncingDDL else { return }
         let generation = accountGeneration
         notice = nil

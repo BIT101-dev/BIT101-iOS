@@ -93,6 +93,7 @@ enum AppUITestBootstrap {
         UITestSceneConfiguration.shared.snapshot.environment
     }
     private static var injectedScheduleConflictScene: Int?
+    private static var preparedSessionScene: Int?
     static var pendingRequests: [String: [CheckedContinuation<Void, Never>]] = [:]
     static var failingRequests: [String: [String: String]] = [:]
     static var persistentFailures: Set<String> = []
@@ -164,7 +165,10 @@ enum AppUITestBootstrap {
     }
 
     static func prepareSessionIfNeeded() async {
-        let environment = Self.environment
+        let scene = UITestSceneConfiguration.shared.snapshot
+        guard preparedSessionScene != scene.revision else { return }
+        preparedSessionScene = scene.revision
+        let environment = scene.environment
         defer {
             if environment["BIT101_UI_TEST_SCORE_RECOVERY"] == "1" {
                 AppFileDirectories.defaults.set(
@@ -257,6 +261,7 @@ enum AppUITestBootstrap {
     }
 
     static func prepareForLaunch() {
+        preparedSessionScene = nil
         let environment = Self.environment
         configureFailures(environment)
         guard AppFileDirectories.isRunningUITest else {

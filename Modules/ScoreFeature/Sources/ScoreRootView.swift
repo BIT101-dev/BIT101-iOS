@@ -175,9 +175,11 @@ public struct ScoreListPage: View {
             }
         }
         .task(id: "\(isPageVisible)|\(viewModel.accountSequence)") {
-            await viewModel.restoreCachedDataIfNeeded()
-            guard isPageVisible, !Task.isCancelled else { return }
-            await viewModel.syncInitialScoresIfNeeded()
+            if isPageVisible {
+                await viewModel.syncInitialScoresIfNeeded()
+            } else {
+                await viewModel.restoreCachedDataIfNeeded()
+            }
         }
         .alert("恢复成绩存储", isPresented: $viewModel.isStorageRecoveryPresented) {
             Button("取消", role: .cancel, action: viewModel.cancelStorageRecovery)
@@ -188,9 +190,9 @@ public struct ScoreListPage: View {
         .diagnosticAlert(item: $viewModel.alert)
         .sheet(
             item: Binding(
-                get: { viewModel.verificationChallenge },
+                get: { isPageVisible ? viewModel.verificationChallenge : nil },
                 set: { challenge in
-                    if challenge == nil {
+                    if isPageVisible, challenge == nil {
                         viewModel.dismissChallenge()
                     }
                 }

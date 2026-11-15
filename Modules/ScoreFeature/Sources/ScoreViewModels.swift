@@ -86,7 +86,11 @@ private nonisolated enum ScorePersistenceError: LocalizedError {
     @ObservationIgnored private var presentationGeneration = 0
     @ObservationIgnored private var scheduleReadGeneration = 0
     @ObservationIgnored private var activeRequestID: UUID?
-    @ObservationIgnored private var cancelActiveRequest: (() -> Void)?
+    @ObservationIgnored private var cancelActiveRequest: (@Sendable () -> Void)?
+    @ObservationIgnored private var initialSyncTask: Task<Void, Never>?
+    @ObservationIgnored private var initialSyncID: UUID?
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var refreshTaskID: UUID?
     @ObservationIgnored private var didRestoreCachedRows = false
     @ObservationIgnored private var hasCachedSnapshot = false
     @ObservationIgnored private var attemptedInitialSyncGeneration: Int?
@@ -149,6 +153,12 @@ private nonisolated enum ScorePersistenceError: LocalizedError {
         updateFilterRecovery()
     }
 
+    deinit {
+        initialSyncTask?.cancel()
+        refreshTask?.cancel()
+        cancelActiveRequest?()
+    }
+
     /// 切换账号后重置内存状态；下一次启动按新学号恢复磁盘缓存。
     public func resetForCurrentAccount() {
         isSynchronizingScoreFields = false
@@ -160,6 +170,12 @@ private nonisolated enum ScorePersistenceError: LocalizedError {
         accountSequence &+= 1
         presentationGeneration &+= 1
         scheduleReadGeneration &+= 1
+        initialSyncTask?.cancel()
+        initialSyncTask = nil
+        initialSyncID = nil
+        refreshTask?.cancel()
+        refreshTask = nil
+        refreshTaskID = nil
         cancelActiveRequest?()
         cancelActiveRequest = nil
         activeRequestID = nil
@@ -207,10 +223,31 @@ private nonisolated enum ScorePersistenceError: LocalizedError {
     }
 
     func syncInitialScoresIfNeeded() async {
+        guard !Task.isCancelled else { return }
+        if let task = initialSyncTask {
+            await task.value
+            return
+        }
+        let syncID = UUID()
+        let task = Task { @MainActor [weak self] in
+            defer {
+                if self?.initialSyncID == syncID {
+                    self?.initialSyncTask = nil
+                    self?.initialSyncID = nil
+                }
+            }
+            await self?.runInitialScoreSyncIfNeeded()
+        }
+        initialSyncID = syncID
+        initialSyncTask = task
+        await task.value
+    }
+
+    private func runInitialScoreSyncIfNeeded() async {
         if !didRestoreCachedRows {
             await restoreCachedDataIfNeeded()
         }
-        guard didRestoreCachedRows, !hasCachedSnapshot, !needsStorageRecovery,
+        guard !Task.isCancelled, didRestoreCachedRows, !hasCachedSnapshot, !needsStorageRecovery,
             !isRefreshing, !isSubmittingVerificationCode, verificationChallenge == nil,
             !isRecoveringStorage, attemptedInitialSyncGeneration != accountGeneration
         else { return }
@@ -248,6 +285,25 @@ private nonisolated enum ScorePersistenceError: LocalizedError {
     ///
     /// 页面已有内容时在原列表上刷新数据。
     func refresh(showErrors: Bool = true) async {
+        guard !Task.isCancelled, !isRefreshing, !isSubmittingVerificationCode,
+            verificationChallenge == nil, !isRecoveringStorage, refreshTask == nil
+        else { return }
+        let id = UUID()
+        let task = Task { @MainActor [weak self] in
+            defer {
+                if self?.refreshTaskID == id {
+                    self?.refreshTask = nil
+                    self?.refreshTaskID = nil
+                }
+            }
+            await self?.performRefresh(showErrors: showErrors)
+        }
+        refreshTaskID = id
+        refreshTask = task
+        await task.value
+    }
+
+    private func performRefresh(showErrors: Bool) async {
         guard !isRefreshing, !isSubmittingVerificationCode, verificationChallenge == nil,
             !isRecoveringStorage
         else { return }
@@ -344,16 +400,36 @@ private nonisolated enum ScorePersistenceError: LocalizedError {
 
     /// 提交原生验证码输入框中的一次性代码，并在认证成功后完成成绩刷新。
     func submitVerificationCode(_ code: String) async {
-        guard let challenge = verificationChallenge, !isSubmittingVerificationCode else { return }
-        let session = currentScoreCacheSession()
-        let generation = accountGeneration
-
+        guard !Task.isCancelled, let challenge = verificationChallenge,
+            !isSubmittingVerificationCode, refreshTask == nil
+        else { return }
         let normalizedCode = AppVerificationCode.normalize(code, isCaptcha: challenge.isCaptcha)
         guard AppVerificationCode.isValid(normalizedCode, isCaptcha: challenge.isCaptcha) else {
             verificationError = AppVerificationCode.validationMessage(
                 isCaptcha: challenge.isCaptcha)
             return
         }
+        let id = UUID()
+        let task = Task { @MainActor [weak self] in
+            defer {
+                if self?.refreshTaskID == id {
+                    self?.refreshTask = nil
+                    self?.refreshTaskID = nil
+                }
+            }
+            await self?.performVerificationSubmission(normalizedCode, for: challenge)
+        }
+        refreshTaskID = id
+        refreshTask = task
+        await task.value
+    }
+
+    private func performVerificationSubmission(
+        _ normalizedCode: String, for challenge: BITLoginAuthenticationChallenge
+    ) async {
+        guard !isSubmittingVerificationCode else { return }
+        let session = currentScoreCacheSession()
+        let generation = accountGeneration
 
         isSubmittingVerificationCode = true
         verificationError = nil

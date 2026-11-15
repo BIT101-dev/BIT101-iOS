@@ -93,8 +93,23 @@ final class SemesterStartDateService: ScheduleServicing {
     var authenticationChallenge: BITLoginAuthenticationChallenge?
     var firstDayString = "2026-09-07"
     var courses: [CourseRecord] = []
+    var holdsCourse = false
+    var holdsDDL = false
+    var courseContinuation: CheckedContinuation<Void, Error>?
+    var ddlContinuation: CheckedContinuation<Void, Error>?
+    var ddlEvents: [DDLEventRecord] = []
 
     func syncCourses(term: String?) async throws -> CourseSyncPayload {
+        if holdsCourse {
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { courseContinuation = $0 }
+            } onCancel: {
+                Task { @MainActor [weak self] in
+                    self?.courseContinuation?.resume(throwing: CancellationError())
+                    self?.courseContinuation = nil
+                }
+            }
+        }
         if let authenticationChallenge {
             throw ScheduleServiceError.secondFactorRequired(authenticationChallenge)
         }
@@ -134,7 +149,22 @@ final class SemesterStartDateService: ScheduleServicing {
     func syncDDLEvents(
         existingEvents: [DDLEventRecord], storedURL: String,
         schoolSMSCodeHandler: SchoolSMSCodeHandler?, onSource: DDLSyncSourceDelivery?
-    ) async throws -> DDLSyncPayload { throw ScheduleServiceError.invalidResponse }
+    ) async throws -> DDLSyncPayload {
+        if holdsDDL {
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { ddlContinuation = $0 }
+            } onCancel: {
+                Task { @MainActor [weak self] in
+                    self?.ddlContinuation?.resume(throwing: CancellationError())
+                    self?.ddlContinuation = nil
+                }
+            }
+        }
+        guard !ddlEvents.isEmpty else { throw ScheduleServiceError.invalidResponse }
+        return DDLSyncPayload(
+            url: "https://lexue.bit.edu.cn/calendar.ics", events: ddlEvents,
+            syncedGroups: ["lexue"], warnings: [])
+    }
     func refreshLexueCalendarURL(schoolSMSCodeHandler: SchoolSMSCodeHandler?) async throws -> String
     {
         throw ScheduleServiceError.invalidResponse
@@ -392,6 +422,52 @@ struct ScheduleModuleBoundaryTests {
             await model.loadIfNeeded()
             #expect(model.selectedSection == .courses)
         }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func courseAndDDLSyncSurvivePageExit() async throws {
+        let gated = SemesterStartDateService()
+        let course = CourseRecord(
+            id: "bg-course", term: "2026-2027-1", name: "编译原理", teacher: "",
+            classroom: "信息楼1001", description: "1-16周 星期一 1-2节 信息楼1001",
+            weeks: Array(1...16), weekday: 1, startSection: 1, endSection: 2,
+            campus: "", number: "1001", credit: 3, hour: 48, type: "", category: "",
+            department: "")
+        gated.courses = [course]
+        gated.ddlEvents = [
+            DDLEventRecord(
+                id: "bg-ddl", group: "lexue", title: "编译原理作业", text: "作业",
+                dueAt: Date(timeIntervalSince1970: 1_800_000_000), done: false)
+        ]
+        gated.holdsCourse = true
+        gated.holdsDDL = true
+        let repository = makeRepository(load: { _ in .missing }, save: { _, _, _ in })
+        let model = makeViewModel(service: gated, repository: repository)
+        await model.loadIfNeeded()
+        let courseCaller = Task { await model.syncInitialCoursesIfNeeded() }
+        let ddlCaller = Task { await model.ddl.syncInitialDDLIfNeeded() }
+        try await waitForTestEvent {
+            gated.courseContinuation != nil && gated.ddlContinuation != nil
+        }
+        #expect(model.isSyncingCourses && model.ddl.isSyncingDDL)
+        courseCaller.cancel()
+        ddlCaller.cancel()
+        await Task.yield()
+        #expect(model.isSyncingCourses && model.ddl.isSyncingDDL)
+        gated.courseContinuation?.resume()
+        gated.courseContinuation = nil
+        gated.ddlContinuation?.resume()
+        gated.ddlContinuation = nil
+        try await waitForTestEvent { !model.isSyncingCourses && !model.ddl.isSyncingDDL }
+        #expect(model.persistenceSnapshot.courses == [course])
+        let now = Date(timeIntervalSince1970: 1_799_000_000)
+        #expect(model.ddl.visibleDDLEvents(at: now).count == 1)
+
+        gated.holdsCourse = true
+        let resetCaller = Task { await model.syncCourses(term: "2026-2027-1") }
+        try await waitForTestEvent { gated.courseContinuation != nil }
+        model.resetForCurrentAccount()
+        _ = await resetCaller.result
+        #expect(!model.isSyncingCourses)
     }
 
     @Test(.timeLimit(.minutes(1))) func semesterStartDatePreservesRefresh() async throws {

@@ -44,6 +44,13 @@ struct AppLocalDataActions {
         self.cacheDirectories = cacheDirectories
     }
 
+    func logoutAndRebuild(onLogout: () -> Void) {
+        onLogout()
+        if !isResetting {
+            actions.rebuildLifecycle()
+        }
+    }
+
     func resetAllLocalData(onLogout: () -> Void) async -> Bool {
         guard !isCleaning else { return false }
         resetFailureMessage = nil

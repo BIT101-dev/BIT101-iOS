@@ -1,10 +1,15 @@
+import ClientCore
+import Combine
 import Foundation
 import ScoreDomain
+import ScorePorts
 import StorageCore
 import Testing
+import TransportCore
 import os
 
 @testable import BIT101_iOS
+@testable import ScoreFeature
 @testable import ScoreInfrastructure
 
 @Suite("Score cache file safety")
@@ -52,6 +57,95 @@ struct ScoreCacheDiskRepositoryTests {
         #expect(replacement.isUnreadable)
         #expect(try files.readData(at: fileURL) == corruptData)
     }
+
+    @Test(.timeLimit(.minutes(1))) @MainActor func scoreSyncSurvivesPageExit() async throws {
+        let session = AppStorageSession(accountIdentifier: "score-page-exit")
+        let cache = GatedScoreCacheStore()
+        let service = GatedScoreService()
+        let model = ScoreViewModel(
+            service: service, cacheStore: cache, preferenceStore: EmptyScorePreferences(),
+            currentScoreCacheSession: { session },
+            scheduleCoursesChanges: Empty().eraseToAnyPublisher(),
+            loadScheduleCourses: { _ in [:] })
+        let caller = Task { await model.syncInitialScoresIfNeeded() }
+        try await waitForTestEvent { service.detailContinuation != nil }
+        #expect(model.isSyncing)
+        caller.cancel()
+        await Task.yield()
+        #expect(model.isSyncing)
+        service.detailContinuation?.resume()
+        service.detailContinuation = nil
+        try await waitForTestEvent { !model.isSyncing }
+        #expect(model.rows.count == 1 && cache.savedDetailedCount == 1)
+
+        service.holdsDetail = true
+        let resetCaller = Task { await model.refresh() }
+        try await waitForTestEvent { service.detailContinuation != nil }
+        model.resetForCurrentAccount()
+        _ = await resetCaller.result
+        #expect(!model.isSyncing && model.rows.isEmpty)
+    }
+}
+
+@MainActor
+private final class GatedScoreCacheStore: ScoreCaching {
+    var snapshot: ScoreCacheSnapshot?
+    var savedDetailedCount = 0
+    var changes: AnyPublisher<AppStorageSession, Never> { Empty().eraseToAnyPublisher() }
+    func loadSnapshot(for session: AppStorageSession?) async -> ScoreCacheSnapshot? { snapshot }
+    func save(rows: [ScoreRow], for session: AppStorageSession?) async -> Date? { Date() }
+    func saveDetailed(rows: [ScoreRow], for session: AppStorageSession?) async -> Date? {
+        savedDetailedCount += 1
+        let now = Date()
+        snapshot = ScoreCacheSnapshot(rows: rows, updatedAt: now, detailedUpdatedAt: now)
+        return now
+    }
+    func recover(rows: [ScoreRow], for session: AppStorageSession) async -> Date? { Date() }
+}
+
+@MainActor
+private final class EmptyScorePreferences: ScoreFilterPreferencesStoring {
+    var changes: AnyPublisher<AppStorageSession, Never> { Empty().eraseToAnyPublisher() }
+    var hasUnreadableSnapshot: Bool { false }
+    func reset() {}
+    func load() -> ScoreFilterPreferenceSnapshot? { nil }
+    func save(
+        selectedTerms: Set<String>, selectedCourseTypes: Set<String>, sortIndex: ScoreSortIndex,
+        sortOrder: ScoreSortOrder
+    ) -> Bool { true }
+}
+
+@MainActor
+private final class GatedScoreService: ScoreListServicing {
+    var holdsDetail = true
+    var detailContinuation: CheckedContinuation<Void, Error>?
+    func startScoreChallenge() async throws -> BITLoginAuthenticationChallenge {
+        BITLoginAuthenticationChallenge(
+            challengeID: "ok", accessToken: "token", status: "authenticated", maskedPhone: nil,
+            expiresIn: 300)
+    }
+    func fetchScores(detail: Bool, authenticatedBy challenge: BITLoginAuthenticationChallenge)
+        async throws -> [ScoreRow]
+    {
+        if detail, holdsDetail {
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { detailContinuation = $0 }
+            } onCancel: {
+                Task { @MainActor [weak self] in
+                    self?.detailContinuation?.resume(throwing: CancellationError())
+                    self?.detailContinuation = nil
+                }
+            }
+        }
+        return [
+            ScoreRow(
+                index: 0, headers: ["课程名称", "成绩", "开课学期", "课程性质"],
+                values: ["编译原理", "95", "2026-2027-1", "专业教育"])
+        ]
+    }
+    func submitScoreCode(_ code: String, for challenge: BITLoginAuthenticationChallenge)
+        async throws -> BITLoginAuthenticationChallenge
+    { challenge }
 }
 
 nonisolated final class PreferenceMemoryFiles: AppFileService, Sendable {

@@ -22,6 +22,27 @@ extension ScheduleViewModel {
 
     /// 初次登录或主课表严重失效无法展示时，在可见页面自动尝试同步一次课表。
     func syncInitialCoursesIfNeeded() async {
+        guard !Task.isCancelled else { return }
+        if let task = initialCourseSyncTask {
+            await task.value
+            return
+        }
+        let syncID = UUID()
+        let task = Task { @MainActor [weak self] in
+            defer {
+                if self?.initialCourseSyncID == syncID {
+                    self?.initialCourseSyncTask = nil
+                    self?.initialCourseSyncID = nil
+                }
+            }
+            await self?.runInitialCourseSyncIfNeeded()
+        }
+        initialCourseSyncID = syncID
+        initialCourseSyncTask = task
+        await task.value
+    }
+
+    private func runInitialCourseSyncIfNeeded() async {
         await loadIfNeeded()
         let token = (accountGeneration, repository.recoveryGeneration)
         guard needsAutomaticCourseSync, !isSyncingCourses, verificationChallenge == nil,
