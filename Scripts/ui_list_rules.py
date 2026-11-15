@@ -374,6 +374,35 @@ def page_surface_continuity_findings(syntax: dict[str, dict]) -> list[str]:
                     findings.append(
                         f"{path}:{line}: 信息流行样式需使用透明底色承接页面 grouped 背景，保持顶栏与详情页色彩一致"
                     )
+        findings.extend(feed_card_typography_findings(path, source, calls))
+    return findings
+
+
+def feed_card_typography_findings(path: str, source: str, calls: list[dict]) -> list[str]:
+    card_types = {
+        call["scope"][0]
+        for call in calls
+        if call.get("scope") and call_name(call["calledExpression"]) == "appFeedCardStyle"
+    }
+    if not card_types:
+        return []
+    findings: list[str] = []
+    for call in calls:
+        scope = call.get("scope", [])
+        if not scope or scope[0] not in card_types or call_name(call["calledExpression"]) != "font":
+            continue
+        args = " ".join(call.get("arguments", []))
+        chain = [item for item in calls if item["start"] == call["start"]]
+        styles = [
+            " ".join(item.get("arguments", []))
+            for item in chain
+            if call_name(item["calledExpression"]) == "foregroundStyle"
+        ]
+        line = source.encode()[: call["start"]].count(b"\n") + 1
+        if "Typography.title" in args and not any("Palette.Accent.primary" in s for s in styles):
+            findings.append(f"{path}:{line}: 信息流预览卡片标题统一使用 Palette.Accent.primary")
+        if "Typography.body" in args and any("Foreground.secondary" in s for s in styles):
+            findings.append(f"{path}:{line}: 信息流预览卡片正文预览统一使用主文字色")
     return findings
 
 

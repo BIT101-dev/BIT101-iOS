@@ -87,4 +87,8 @@ enum AppDeepLinkRoute: Equatable {
         guard pendingURL == url else { return }
         pendingURL = nil
     }
+
+    func reset() {
+        pendingURL = nil
+    }
 }

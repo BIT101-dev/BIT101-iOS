@@ -435,6 +435,9 @@ nonisolated final class InteractionCoverageUITests: UIAutomationTestCase {
         reveal(limit)
         waitForValue("64", of: limit)
         back()
+        app.mainTab("日程").tapBriefly()
+        tapHeader(app.segmentedControls.buttons["DDL"])
+        assertUI(app.segmentedControls.buttons["DDL"].isSelected, "重置前可切换到 DDL。")
         openSettings("about")
         tap("清理缓存")
         assertUI(app.alerts["清理完成"].appears(timeout: 5), "缓存清理应展示结果。")
@@ -443,6 +446,7 @@ nonisolated final class InteractionCoverageUITests: UIAutomationTestCase {
         app.alerts.buttons["删除"].tapBriefly()
         assertUI(app.textFields["login.student-id"].appears(timeout: 10), "确认重置应返回登录页。")
         signIn(app)
+        assertUI(app.segmentedControls.buttons["课表"].isSelected, "重置后重新登录应默认前置课表。")
         assertUI(!textElement("重置测试日程").exists, "重置应移除隔离账号日程。")
     }
 

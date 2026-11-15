@@ -404,7 +404,8 @@ struct ExperimentalPreferenceCloudSyncTests {
         loadCourses:
             @escaping @MainActor (AppStorageSession) async -> [String: [ScoreCourseSummary]] = {
                 _ in [:]
-            }, refreshCloud: @escaping @MainActor () async -> Void = {}
+            }, refreshCloud: @escaping @MainActor () async -> Void = {},
+        rebuildLifecycle: @escaping () -> Void = {}
     ) -> AppAccountLifecycle {
         let repository = ScheduleRepository(
             session: { account.session },
@@ -432,6 +433,8 @@ struct ExperimentalPreferenceCloudSyncTests {
             settings: sync.settings, session: session, checkLogin: { true },
             messages: sync.stores.communityMessages, drafts: sync.stores.composerDrafts,
             submitSuggestion: { _ in }, loadCourseCredits: { [] })
+        var localActions = LocalDataActionsSpy().actions
+        localActions.rebuildLifecycle = rebuildLifecycle
         return AppAccountLifecycle(
             scheduleViewModel: schedule, community: community, scoreService: OfflineScoreService(),
             transcriptService: OfflineScoreService(),
@@ -451,8 +454,51 @@ struct ExperimentalPreferenceCloudSyncTests {
             isNotificationPermissionDenied: { false }, loadScheduleCourses: loadCourses,
             media: media,
             localData: AppLocalDataService(
-                files: PreferenceMemoryFiles(), actions: LocalDataActionsSpy().actions),
+                files: PreferenceMemoryFiles(), actions: localActions),
             externalDisplays: displays, prompts: prompts)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func localResetRebuildsProductionLifecycle() async throws {
+        let (sync, defaults, _, account) = try context()
+        defer {
+            defaults.removePersistentDomain(forName: preferenceDomain)
+            AppDeepLinkCoordinator.shared.reset()
+        }
+        let changes = PassthroughSubject<AppStorageSession, Never>()
+        var displays: [ExternalDisplays] = []
+        let scene = ProductionSceneState { onRebuild in
+            let display = ExternalDisplays()
+            displays.append(display)
+            return self.lifecycle(
+                sync: sync, account: account, displays: display,
+                changes: changes.eraseToAnyPublisher(),
+                prompts: AppPromptCoordinator(advanceDelay: .zero),
+                rebuildLifecycle: onRebuild)
+        }
+        let original = scene.lifecycle
+        let originalSchedule = original.scheduleViewModel
+        let originalScores = original.scoreViewModel
+        let originalPrompts = original.prompts
+        originalSchedule.selectedSection = .classroom
+        originalPrompts.enqueue(
+            AppPrompt(
+                id: "reset-check", title: "fixture", message: "fixture", actions: [],
+                account: account.identity))
+        AppDeepLinkCoordinator.shared.receive(AppURL.required("bit101://schedule/courses"))
+        #expect(AppDeepLinkCoordinator.shared.pendingURL != nil)
+        var loggedOut = false
+        #expect(await original.localData.resetAllLocalData { loggedOut = true })
+        #expect(loggedOut && scene.revision == 1)
+        #expect(scene.lifecycle !== original)
+        #expect(scene.lifecycle.scheduleViewModel !== originalSchedule)
+        #expect(scene.lifecycle.scheduleViewModel.selectedSection == .courses)
+        #expect(scene.lifecycle.scoreViewModel !== originalScores)
+        #expect(scene.lifecycle.prompts !== originalPrompts)
+        #expect(originalPrompts.activePrompt == nil)
+        #expect(AppDeepLinkCoordinator.shared.pendingURL == nil)
+        changes.send(account.session)
+        try await displays[1].waitForRefreshes(1)
+        #expect(displays[0].refreshes.isEmpty)
     }
 
     @Test(.timeLimit(.minutes(1))) func lifecycleForwardsCourseSourceScores() async throws {

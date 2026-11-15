@@ -534,6 +534,22 @@ def page_surface_continuity_self_test() -> None:
             "content.background(AppSelectableRowBackground(isSelected: false, color: .clear)) } }",
             0,
         ),
+        (
+            "struct BadFeedCard: View { var body: some View { VStack { "
+            'Text("标题").font(AppDesignSystem.Typography.title)'
+            ".foregroundStyle(AppDesignSystem.Foreground.primary); "
+            'Text("摘要").font(AppDesignSystem.Typography.body)'
+            ".foregroundStyle(AppDesignSystem.Foreground.secondary) }.appFeedCardStyle() } }",
+            2,
+        ),
+        (
+            "struct GoodFeedCard: View { var body: some View { VStack { "
+            'Text("标题").font(AppDesignSystem.Typography.title)'
+            ".foregroundStyle(AppDesignSystem.Palette.Accent.primary); "
+            'Text("摘要").font(AppDesignSystem.Typography.body)'
+            ".foregroundStyle(AppDesignSystem.Foreground.primary) }.appFeedCardStyle() } }",
+            0,
+        ),
     ]
     for source, expected in cases:
         findings = page_surface_continuity_findings(swift_syntax_index_sources({path: source}))

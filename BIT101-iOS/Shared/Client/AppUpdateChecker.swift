@@ -416,6 +416,23 @@ struct AppPrompt: Identifiable {
         }
     }
 
+    func invalidate() {
+        advanceTask?.cancel()
+        advanceTask = nil
+        let pending = queue
+        queue.removeAll()
+        queuedIDs.removeAll()
+        for prompt in pending {
+            prompt.onCancel()
+            resumeWaiters(for: prompt.id)
+        }
+        if let activePrompt {
+            activePrompt.onCancel()
+            self.activePrompt = nil
+            resumeWaiters(for: activePrompt.id)
+        }
+    }
+
     /// 系统手势或其它系统级关闭路径同样必须推进队列。
     func alertPresentationChanged(isPresented: Bool, promptID: String?) {
         if !isPresented, let promptID, activePrompt?.id == promptID {

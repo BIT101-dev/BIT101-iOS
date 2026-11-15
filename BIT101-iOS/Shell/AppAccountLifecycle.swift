@@ -120,6 +120,17 @@ import StorageCore
         scheduleCloudRefreshTask?.cancel()
     }
 
+    func invalidate() {
+        subscriptions.removeAll()
+        externalRefreshTask?.cancel()
+        externalRefreshTask = nil
+        scheduleCloudRefreshTask?.cancel()
+        scheduleCloudRefreshTask = nil
+        scheduleViewModel.resetForCurrentAccount()
+        scoreViewModel.resetForCurrentAccount()
+        prompts.invalidate()
+    }
+
     func start() {
         #if DEBUG
         guard

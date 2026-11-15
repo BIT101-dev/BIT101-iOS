@@ -23,7 +23,9 @@ extension UIAutomationTestCase {
         let scheduleTab = application.mainTab("日程")
         if !scheduleTab.isSelected { scheduleTab.tapBriefly() }
         let courses = application.segmentedControls.buttons["课表"]
-        if courses.exists && !courses.isSelected { courses.tapBriefly() }
+        if courses.exists {
+            assertUI(courses.isSelected, "登录后应默认前置课表。")
+        }
         let scheduleReady = application.buttons["schedule.add-content"]
         assertUI(
             waitUntil(

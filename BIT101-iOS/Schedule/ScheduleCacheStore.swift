@@ -41,6 +41,25 @@ enum ScheduleCacheStore {
         await writeQueue.readFailure(for: AppFileDirectories.currentSession)
     }
 
+    #if DEBUG
+    static func seedUITestCache(_ cache: ScheduleCache, for session: AppStorageSession) async
+        -> Bool
+    {
+        var cacheToSave = cache
+        cacheToSave.updatedAt = ScheduleCacheTimestamp.next(
+            after: max(cache.updatedAt, cache.cloudSyncBaselineAt), now: Date())
+        return await operations.perform(
+            isCurrent: { true },
+            operation: {
+                await writeQueue.write(
+                    cacheToSave, accountIdentifier: session.accountStorageIdentifier,
+                    legacyAccountIdentifier: session.legacyAccountDirectoryNameForMigration,
+                    source: .local, expectedUpdatedAt: nil
+                ) != nil
+            })
+    }
+    #endif
+
     /// 在独立任务中读取并解码缓存文件。
     static func loadAsync() async -> ScheduleCache {
         await loadResultAsync().cacheIfReadable ?? ScheduleCache()

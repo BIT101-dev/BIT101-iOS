@@ -186,12 +186,12 @@ struct BIT101_iOSApp: App {
         case networkSmoke
         case isolatedUnitTest
         case uiTest(UITestSceneState)
-        case production(AppAccountLifecycle)
+        case production(ProductionSceneState)
     }
     @State private var launchMode: LaunchMode
     @State private var networkSmokeSMS = ReleaseNetworkSmokeSMSPrompt()
     #else
-    @State private var lifecycle: AppAccountLifecycle
+    @State private var scene: ProductionSceneState
     #endif
 
     init() {
@@ -207,14 +207,15 @@ struct BIT101_iOSApp: App {
             _launchMode = State(
                 initialValue: .uiTest(UITestSceneState(makeLifecycle: Self.makeLifecycle)))
         } else {
-            _launchMode = State(initialValue: .production(Self.makeLifecycle()))
+            _launchMode = State(
+                initialValue: .production(ProductionSceneState(makeLifecycle: Self.makeLifecycle)))
         }
         #else
-        _lifecycle = State(initialValue: Self.makeLifecycle())
+        _scene = State(initialValue: ProductionSceneState(makeLifecycle: Self.makeLifecycle))
         #endif
     }
 
-    private static func makeLifecycle() -> AppAccountLifecycle {
+    private static func makeLifecycle(onRebuild: @escaping () -> Void = {}) -> AppAccountLifecycle {
         let settings = AppSettingsStore.shared
         let stores = AppAccountStores.shared
         let preferenceCloudSync: ExperimentalPreferenceCloudSync
@@ -290,7 +291,7 @@ struct BIT101_iOSApp: App {
             loadScheduleCourses: AppAccountStores.loadScheduleCourses,
             media: AppMedia.environment,
             localData: AppLocalDataComposition.appService(
-                settings: settings, media: AppMedia.environment),
+                settings: settings, media: AppMedia.environment, rebuildLifecycle: onRebuild),
             externalDisplays: AppExternalDisplayCoordinator(
                 currentSession: stores.currentSession,
                 isSessionResolved: { AppAccountSession.storage.hasResolvedSession },
@@ -308,7 +309,8 @@ struct BIT101_iOSApp: App {
                     await ScheduleLiveActivityManager.shared.refreshFromCurrentCache(
                         trigger: $0)
                 }
-            )
+            ),
+            prompts: AppPromptCoordinator()
         )
     }
 
@@ -365,7 +367,7 @@ struct BIT101_iOSApp: App {
             #if DEBUG
             debugSceneRoot
             #else
-            productionSceneRoot(lifecycle: lifecycle)
+            productionSceneRoot(scene: scene)
             #endif
         }
         .onChange(of: scenePhase) { _, newPhase in
@@ -374,8 +376,9 @@ struct BIT101_iOSApp: App {
         }
     }
 
-    private func productionSceneRoot(lifecycle: AppAccountLifecycle) -> some View {
-        ContentView(
+    private func productionSceneRoot(scene: ProductionSceneState) -> some View {
+        let lifecycle = scene.lifecycle
+        return ContentView(
             transcriptService: lifecycle.transcriptService, localData: lifecycle.localData
         )
         .modifier(AppAccountEnvironment(lifecycle: lifecycle))
@@ -395,6 +398,7 @@ struct BIT101_iOSApp: App {
         ) { _ in
             AppRestoreReadiness.recordIfReady()
         }
+        .id(scene.revision)
     }
 
     private func activateProductionScene(lifecycle: AppAccountLifecycle) {
@@ -412,11 +416,11 @@ struct BIT101_iOSApp: App {
         case .uiTest(let uiTestScene):
             guard AppUITestBootstrap.usesProductionComposition else { return }
             activateProductionScene(lifecycle: uiTestScene.lifecycle)
-        case .production(let lifecycle):
-            activateProductionScene(lifecycle: lifecycle)
+        case .production(let scene):
+            activateProductionScene(lifecycle: scene.lifecycle)
         }
         #else
-        activateProductionScene(lifecycle: lifecycle)
+        activateProductionScene(lifecycle: scene.lifecycle)
         #endif
     }
 
@@ -432,8 +436,8 @@ struct BIT101_iOSApp: App {
             Color.clear.accessibilityIdentifier("behavior-test-host")
         case .uiTest(let uiTestScene):
             uiTestSceneRoot(uiTestScene)
-        case .production(let lifecycle):
-            productionSceneRoot(lifecycle: lifecycle)
+        case .production(let scene):
+            productionSceneRoot(scene: scene)
         }
     }
 
@@ -490,6 +494,7 @@ struct BIT101_iOSApp: App {
 
     private func uiTestSceneRoot(_ uiTestScene: UITestSceneState) -> some View {
         let lifecycle = uiTestScene.lifecycle
+        let sceneIdentity = "\(uiTestScene.revision)-\(uiTestScene.resetRevision)"
         return ContentView(
             transcriptService: lifecycle.transcriptService, localData: lifecycle.localData
         )
@@ -500,7 +505,7 @@ struct BIT101_iOSApp: App {
             UITestAccessibilityActions.recordCallback(identifier, action: action)
         }
         .appPromptHost(updates: lifecycle.updates, prompts: lifecycle.prompts)
-        .id(uiTestScene.revision)
+        .id(sceneIdentity)
         .environment(\.sizeCategory, uiTestScene.largeText ? .accessibilityLarge : .large)
         .preferredColorScheme(uiTestScene.colorScheme)
         .overlay(alignment: .topLeading) {
@@ -524,7 +529,7 @@ struct BIT101_iOSApp: App {
         .onOpenURL { url in
             AppDeepLinkCoordinator.shared.receive(url)
         }
-        .task {
+        .task(id: sceneIdentity) {
             lifecycle.start()
             AppRestoreReadiness.initializedScene()
             await AppFileDirectories.preparePersistentBackups()
@@ -539,19 +544,55 @@ struct BIT101_iOSApp: App {
     #endif
 }
 
+@MainActor
+@Observable final class ProductionSceneState {
+    private final class RebuildTarget {
+        weak var owner: ProductionSceneState?
+    }
+
+    private(set) var lifecycle: AppAccountLifecycle
+    private(set) var revision = 0
+    @ObservationIgnored private let target = RebuildTarget()
+    @ObservationIgnored private let makeLifecycle: (@escaping () -> Void) -> AppAccountLifecycle
+
+    init(makeLifecycle: @escaping (@escaping () -> Void) -> AppAccountLifecycle) {
+        self.makeLifecycle = makeLifecycle
+        let target = self.target
+        lifecycle = makeLifecycle { target.owner?.rebuild() }
+        target.owner = self
+    }
+
+    func rebuild() {
+        lifecycle.invalidate()
+        AppErrorPresenter.shared.reset()
+        AppDeepLinkCoordinator.shared.reset()
+        let target = self.target
+        lifecycle = makeLifecycle { target.owner?.rebuild() }
+        revision &+= 1
+    }
+}
+
 #if DEBUG
 @MainActor
 @Observable final class UITestSceneState {
+    private final class RebuildTarget {
+        weak var owner: UITestSceneState?
+    }
+
     private(set) var lifecycle: AppAccountLifecycle
     private(set) var revision = 0
+    private(set) var resetRevision = 0
     @ObservationIgnored var largeText = false
     @ObservationIgnored var colorScheme: ColorScheme?
-    private let makeLifecycle: () -> AppAccountLifecycle
+    @ObservationIgnored private let target = RebuildTarget()
+    private let makeLifecycle: (@escaping () -> Void) -> AppAccountLifecycle
     @ObservationIgnored private var control: UITestControlServer?
 
-    init(makeLifecycle: @escaping () -> AppAccountLifecycle) {
+    init(makeLifecycle: @escaping (@escaping () -> Void) -> AppAccountLifecycle) {
         self.makeLifecycle = makeLifecycle
-        lifecycle = makeLifecycle()
+        let target = self.target
+        lifecycle = makeLifecycle { target.owner?.rebuildAfterLocalReset() }
+        target.owner = self
         largeText = AppUITestBootstrap.environment["BIT101_UI_TEST_LARGE_TEXT"] == "1"
         colorScheme = AppUITestBootstrap.environment["BIT101_UI_TEST_STYLE"].flatMap {
             $0 == "Dark" ? .dark : .light
@@ -749,9 +790,11 @@ struct BIT101_iOSApp: App {
     }
 
     private func configure(_ environment: [String: String]) {
+        lifecycle.invalidate()
         UITestAccessibilityActions.invalidate()
         UITestAccessibilityActions.openedExternalURL = nil
         AppErrorPresenter.shared.reset()
+        AppDeepLinkCoordinator.shared.reset()
         UITestSceneConfiguration.shared.replace(with: environment)
         largeText = environment["BIT101_UI_TEST_LARGE_TEXT"] == "1"
         colorScheme = environment["BIT101_UI_TEST_STYLE"].flatMap {
@@ -759,8 +802,20 @@ struct BIT101_iOSApp: App {
         }
         AppUITestBootstrap.prepareForLaunch()
         AppSettingsStore.shared.reloadForCurrentAccount()
-        lifecycle = makeLifecycle()
+        let target = self.target
+        lifecycle = makeLifecycle { target.owner?.rebuildAfterLocalReset() }
         revision += 1
+    }
+
+    func rebuildAfterLocalReset() {
+        lifecycle.invalidate()
+        UITestSceneConfiguration.shared.clearInitialRoute()
+        UITestAccessibilityActions.invalidate()
+        AppErrorPresenter.shared.reset()
+        AppDeepLinkCoordinator.shared.reset()
+        let target = self.target
+        lifecycle = makeLifecycle { target.owner?.rebuildAfterLocalReset() }
+        resetRevision &+= 1
     }
 
     private static func requestState(for key: String) -> String {

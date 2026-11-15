@@ -230,6 +230,7 @@ nonisolated final class ScheduleEditingUITests: UIAutomationTestCase {
     func testCustomSchedulesAreIsolatedAccounts() throws {
         app = configureApp(resetStorage: true, account: "ui-test-account-a", content: true)
         addCustomSchedule("A 账户专属日程", in: app)
+        tapHeader(app.segmentedControls.buttons["DDL"])
 
         app.mainTab("我的").tapBriefly()
         let accountRoute = app.buttons["settings.route.account"]

@@ -19,15 +19,21 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            switch loginViewModel.screenState {
-            case .signedOut:
-                LoginRootView(viewModel: loginViewModel)
-            case .signedIn(let studentID):
-                AppShellView(
-                    transcriptService: transcriptService, studentID: studentID,
-                    onLogout: loginViewModel.logout
-                )
-                .id(studentID)
+            if localData.isResetting {
+                AppLoadingState(title: "正在清理本机数据")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(AppDesignSystem.Palette.Background.grouped)
+            } else {
+                switch loginViewModel.screenState {
+                case .signedOut:
+                    LoginRootView(viewModel: loginViewModel)
+                case .signedIn(let studentID):
+                    AppShellView(
+                        transcriptService: transcriptService, studentID: studentID,
+                        onLogout: loginViewModel.logout
+                    )
+                    .id(studentID)
+                }
             }
         }
         .appWindowLayout()
@@ -35,7 +41,7 @@ struct ContentView: View {
         .disabled(localData.isCleaning)
         .allowsHitTesting(!localData.isCleaning)
         .overlay {
-            if localData.isCleaning {
+            if localData.isCleaning && !localData.isResetting {
                 AppLoadingState(title: "正在清理本机数据")
                     .background(.regularMaterial)
             }

@@ -37,7 +37,6 @@ struct PaperSummaryCard: View {
             AppAvatarView(
                 imageURL: previewMetadata?.avatarURL,
                 fallbackImageURL: previewMetadata?.avatarFallbackURL,
-                tint: AppDesignSystem.Palette.Status.neutral,
                 anonymous: previewMetadata?.isAnonymous == true
             )
 
@@ -61,7 +60,7 @@ struct PaperSummaryCard: View {
             VStack(alignment: .leading, spacing: AppDesignSystem.Spacing.regular) {
                 Text(paper.title)
                     .font(AppDesignSystem.Typography.title)
-                    .foregroundStyle(AppDesignSystem.Foreground.primary)
+                    .foregroundStyle(AppDesignSystem.Palette.Accent.primary)
                     .lineLimit(2)
 
                 authorHeader
@@ -69,13 +68,13 @@ struct PaperSummaryCard: View {
                 if !paper.intro.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Text(paper.intro)
                         .font(AppDesignSystem.Typography.body)
-                        .foregroundStyle(AppDesignSystem.Foreground.secondary)
+                        .foregroundStyle(AppDesignSystem.Foreground.primary)
                         .lineLimit(3)
                 }
 
                 HStack(spacing: AppDesignSystem.Spacing.content) {
                     Label("\(paper.likeNum)", systemImage: "hand.thumbsup")
-                    Label("\(paper.commentNum)", systemImage: "text.bubble")
+                    Label("\(paper.commentNum)", systemImage: "bubble.right")
                     Spacer(minLength: AppDesignSystem.Spacing.content)
                 }
                 .font(AppDesignSystem.Typography.caption)

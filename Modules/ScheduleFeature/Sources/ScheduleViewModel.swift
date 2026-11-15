@@ -188,6 +188,7 @@ extension Int {
         activityReminderEnableTask = nil
         repository.resetForCurrentAccount()
         courseScheduleProjection = nil
+        selectedSection = .courses
         selectedCourseScheduleID = "__primary__"
         selectedWeek = 1
         classroom.reset()

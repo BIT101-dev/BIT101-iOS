@@ -21,13 +21,17 @@ struct ScheduleCourseSectionTracking: ViewModifier {
     @Binding var selection: ScheduleSection
 
     func body(content: Content) -> some View {
-        content.onChange(
-            of: showingClassrooms == true ? nil : viewModel.selectedSection, initial: true
-        ) { _, section in
-            guard let section else { return }
-            let next = showingClassrooms == false && section == .classroom ? .courses : section
-            if next != .classroom, selection != next { selection = next }
-        }
+        content
+            .onChange(of: viewModel.accountGeneration) { _, _ in
+                if selection != .courses { selection = .courses }
+            }
+            .onChange(
+                of: showingClassrooms == true ? nil : viewModel.selectedSection, initial: true
+            ) { _, section in
+                guard let section else { return }
+                let next = showingClassrooms == false && section == .classroom ? .courses : section
+                if next != .classroom, selection != next { selection = next }
+            }
     }
 }
 

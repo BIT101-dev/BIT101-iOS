@@ -447,7 +447,8 @@ enum AppLocalDataComposition {
         settings: AppSettingsStore, media: MediaEnvironment,
         webDataStore: @escaping () -> WKWebsiteDataStore = {
             AppLocalDataComposition.websiteDataStore
-        }
+        },
+        rebuildLifecycle: @escaping () -> Void = {}
     )
         -> AppLocalDataService
     {
@@ -501,7 +502,8 @@ enum AppLocalDataComposition {
                     }
                 },
                 clearMedia: { await media.clearCaches() },
-                resetSettings: { settings.resetToDefaults() }
+                resetSettings: { settings.resetToDefaults() },
+                rebuildLifecycle: rebuildLifecycle
             ), cacheDirectories: media.cacheDirectories)
     }
 }

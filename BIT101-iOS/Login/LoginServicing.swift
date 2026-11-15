@@ -2,6 +2,7 @@ import Combine
 import Foundation
 import ScheduleDomain
 import ScorePorts
+import StorageCore
 
 protocol LoginServicing {
     var savedStudentID: String { get }
@@ -75,8 +76,6 @@ struct UITestLoginService: LoginServicing, AccountRegistrationServicing {
         if AppUITestBootstrap.environment["BIT101_UI_TEST_FIRST_LOGIN"] != "1",
             !seededAccounts.contains(account)
         {
-            try storage.saveLoginState(
-                studentID: account, password: password, fakeCookie: "ui-test-cookie")
             let seedDate = Date(timeIntervalSince1970: 1_700_000_000)
             var cache = ScheduleCache()
             cache.currentTerm = "ui-test-term"
@@ -145,9 +144,11 @@ struct UITestLoginService: LoginServicing, AccountRegistrationServicing {
                             dueAt: now.addingTimeInterval(48 * 3600), done: false))
                 }
             }
-            guard await ScheduleCacheStore.saveAndWait(cache),
-                await AppAccountStores.shared.scoreCache.save(
-                    rows: [], for: AppFileDirectories.scoreCacheSession) != nil
+            let accountSession = AppStorageSession(
+                accountIdentifier:
+                    "__ui_tests__.\(AppFileDirectories.uiTestRunIdentifier).\(account)")
+            guard await ScheduleCacheStore.seedUITestCache(cache, for: accountSession),
+                await AppAccountStores.shared.scoreCache.save(rows: [], for: accountSession) != nil
             else {
                 throw URLError(.cannotWriteToFile)
             }

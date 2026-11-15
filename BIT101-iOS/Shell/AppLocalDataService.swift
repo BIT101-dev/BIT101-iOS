@@ -24,6 +24,7 @@ struct AppLocalDataActions {
     let clearWebData: () async -> Void
     let clearMedia: () async -> Bool
     let resetSettings: () -> Void
+    var rebuildLifecycle: () -> Void = {}
 }
 
 /// 应用本地数据清理由操作服务承接，页面绑定进度与结果。
@@ -31,6 +32,7 @@ struct AppLocalDataActions {
 @Observable final class AppLocalDataService {
     private static let logger = Logger(subsystem: "BIT101", category: "LocalDataCleanup")
     private(set) var isCleaning = false
+    private(set) var isResetting = false
     @ObservationIgnored private(set) var resetFailureMessage: String?
     private let files: any AppFileService
     private let actions: AppLocalDataActions
@@ -50,7 +52,11 @@ struct AppLocalDataActions {
             return false
         }
         isCleaning = true
-        defer { isCleaning = false }
+        isResetting = true
+        defer {
+            isResetting = false
+            isCleaning = false
+        }
         let didClearLoginData = actions.clearLogin()
         await actions.suspendStorageOperations()
         let didClearSchedule = await actions.clearSchedule()
@@ -65,6 +71,7 @@ struct AppLocalDataActions {
         actions.resetSettings()
         actions.resumeStorageOperations()
         onLogout()
+        actions.rebuildLifecycle()
         let failures = [
             (didClearLoginData, "登录凭据"),
             (didClearSchedule, "课表缓存"),

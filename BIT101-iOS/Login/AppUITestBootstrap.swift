@@ -79,6 +79,11 @@ final class UITestSceneConfiguration {
         UIView.setAnimationsEnabled(environment["BIT101_UI_TEST_ANIMATIONS"] == "1")
         revision += 1
     }
+
+    func clearInitialRoute() {
+        values.removeValue(forKey: "BIT101_UI_TEST_SETTINGS")
+        values.removeValue(forKey: "BIT101_UI_TEST_TAB")
+    }
 }
 
 enum AppUITestBootstrap {

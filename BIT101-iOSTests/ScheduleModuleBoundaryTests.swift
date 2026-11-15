@@ -381,6 +381,19 @@ struct ScheduleModuleBoundaryTests {
         #expect(loads == 2)
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func accountResetRestoresCoursesSection() async {
+        let repository = makeRepository(load: { _ in .missing }, save: { _, _, _ in })
+        let model = makeViewModel(service: SemesterStartDateService(), repository: repository)
+        for section in [ScheduleSection.classroom, .ddl] {
+            model.selectedSection = section
+            model.resetForCurrentAccount()
+            #expect(model.selectedSection == .courses)
+            await model.loadIfNeeded()
+            #expect(model.selectedSection == .courses)
+        }
+    }
+
     @Test(.timeLimit(.minutes(1))) func semesterStartDatePreservesRefresh() async throws {
         let bundle = Bundle(for: ErrorReportAndSchedulePolicyTests.self)
         let fixtureURL =
