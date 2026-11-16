@@ -280,7 +280,8 @@ struct ServiceContractTests {
             "probe": probe, "requests": rows, "expectedParameters": selectors,
         ])
         let result = try await Self.runSmokeContract(
-            payload, script: root.appendingPathComponent("Scripts/network_request_contracts.py")
+            payload,
+            script: root.appendingPathComponent("Scripts/checks/network_request_contracts.py")
         )
         #expect(result.status == 0, Comment(rawValue: result.error))
     }

@@ -34,13 +34,13 @@
   npx wrangler pages deploy ../PrivacyPolicy --project-name privacy-policy --branch main)
 
 # Universal Link 与网页中转
-python3 Scripts/validation_provenance.py deploy-worker OpenWorker
+python3 Scripts/validation_evidence.py deploy-worker OpenWorker
 
 # 紧急更新
-python3 Scripts/validation_provenance.py deploy-worker EmergencyUpdateWorker
+python3 Scripts/validation_evidence.py deploy-worker EmergencyUpdateWorker
 
 # 反馈 API
-python3 Scripts/validation_provenance.py deploy-worker ErrorReportWorker
+python3 Scripts/validation_evidence.py deploy-worker ErrorReportWorker
 ```
 
 部署前提交 Worker 代码、资产、Wrangler 配置及依赖锁。部署入口逐份比较工作树与提交内容，将源码提交标识写入版本消息。说明文档与紧急配置分别维护，紧急配置通过完整响应核对。网络 Smoke 核对活跃部署、全部流量版本及源码提交标识，结束时确认部署一致，并将部署信息保存到原始报告和发布摘要。

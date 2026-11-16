@@ -221,7 +221,7 @@ common_args=(
   -collect-test-diagnostics never
 )
 
-source "$ROOT_DIR/Scripts/icloud-smoke-support.sh"
+source "$ROOT_DIR/Scripts/workflow/icloud-smoke-support.sh"
 
 PHONE_TESTS_STARTED=false
 PHONE_CLEANED_UP=false
@@ -363,7 +363,7 @@ TEST_CLASS="$6"
 shift 6
 common_args=("$@")
 source "$ROOT_DIR/Scripts/script-support.sh"
-source "$ROOT_DIR/Scripts/icloud-smoke-support.sh"
+source "$ROOT_DIR/Scripts/workflow/icloud-smoke-support.sh"
 run_phone_test testPhoneRoundTrip
 """
 process = subprocess.Popen(

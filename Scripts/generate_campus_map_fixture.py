@@ -9,11 +9,19 @@ fixture 保存地点、人工确认的 expected 和审核状态。新地点沿�
 from __future__ import annotations
 
 import argparse
-import json
-import re
-import warnings
 from contextlib import closing
+import json
 from pathlib import Path
+import re
+import sys
+import warnings
+
+_SCRIPTS = Path(__file__).resolve().parent
+for _sub in ("", "syntax", "checks", "workflow"):
+    _dir = str(_SCRIPTS / _sub if _sub else _SCRIPTS)
+    if _dir not in sys.path:
+        sys.path.insert(0, _dir)
+
 from validation_provenance import report_lock
 
 SUPPORTED_CAMPUSES = {"中关村校区", "良乡校区"}

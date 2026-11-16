@@ -15,7 +15,7 @@ npm install
 npx wrangler login
 npx wrangler kv namespace create bit101-emergency-config \
   --binding EMERGENCY_CONFIG --update-config
-python3 ../../Scripts/validation_provenance.py deploy-worker EmergencyUpdateWorker
+python3 ../../Scripts/validation_evidence.py deploy-worker EmergencyUpdateWorker
 ```
 
 `npm run deploy` 共用上述源码绑定入口，部署前提交 Worker 输入，部署版本携带源码提交身份供网络 Smoke 核对。

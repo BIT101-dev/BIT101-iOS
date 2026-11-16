@@ -10,13 +10,19 @@ import re
 from pathlib import Path
 import subprocess
 import sys
-from swift_source_index import swift_code as mask_literals_and_comments
-from functools import cache
-from contextlib import contextmanager
-from collections import Counter
 
 sys.dont_write_bytecode = True
-from swift_source_index import swift_syntax_index_sources
+
+_SCRIPTS = Path(__file__).resolve().parent
+for _sub in ("", "syntax", "checks", "workflow", "selftests"):
+    _dir = str(_SCRIPTS / _sub if _sub else _SCRIPTS)
+    if _dir not in sys.path:
+        sys.path.insert(0, _dir)
+
+from collections import Counter
+from contextlib import contextmanager
+from functools import cache
+from swift_source_index import swift_code as mask_literals_and_comments, swift_syntax_index_sources
 from validation_inputs import PERFORMANCE_GROUPS, includes_input, repository_input_names
 from validation_policy import (
     TEST_GROUPS,
@@ -113,7 +119,7 @@ def complete_summary(group: str, summary: dict) -> bool:
         else:
             complete = complete and native_cases_complete(summary, group)
         if group == "ui":
-            from ui_inventory import has_action_evidence
+            from ui_interaction_rules import has_action_evidence
 
             inventory = summary.get("uiInventory")
             complete = complete and has_action_evidence(inventory)
@@ -283,10 +289,10 @@ def release_findings(report: dict, digest: str, *, recorded_environment: bool = 
         errors.append("最终分发签名需要对应已验证归档的源码摘要、运行标识与可执行文件 UUID。")
     if not baseline_matches_distribution(checks.get("minimum-platforms", {}), observation):
         errors.append("最低系统安装验收需要对应最终分发包的版本、build、摘要与可执行文件 UUID。")
-    if not catalyst_matches_runtime(
-        checks.get("catalyst-desktop", {}), groups.get("catalyst", {})
-    ):
-        errors.append("Catalyst 桌面专项需要对应 Catalyst 行为测试通过的应用摘要与可执行文件 UUID。")
+    if not catalyst_matches_runtime(checks.get("catalyst-desktop", {}), groups.get("catalyst", {})):
+        errors.append(
+            "Catalyst 桌面专项需要对应 Catalyst 行为测试通过的应用摘要与可执行文件 UUID。"
+        )
     return errors
 
 
@@ -313,8 +319,7 @@ def record_test_summary(group, status, row, started_digest, run_id):
 
         try:
             row["application"] = catalyst_application_identity(
-                ROOT
-                / ".build/extended-automation/Build/Products/Debug-maccatalyst/BIT101-iOS.app"
+                ROOT / ".build/extended-automation/Build/Products/Debug-maccatalyst/BIT101-iOS.app"
             )
         except (OSError, ValueError, KeyError, subprocess.CalledProcessError):
             row["summary"]["passed"] = False
@@ -579,6 +584,10 @@ def recover_community_smoke(
 
 
 def main() -> int:
+    if sys.argv[1:2] in (["deploy-worker"], ["worker-snapshot"], ["worker-attach"]):
+        from validation_provenance import worker_main
+
+        return worker_main(sys.argv[1:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
@@ -730,12 +739,15 @@ def main() -> int:
         print("\n".join(sorted({test.split("/", 1)[0] for test in test_inventory(args.group)})))
         return 0
     if args.action == "self-test":
+        from run_selftests import run_all_selftests
         from validation_artifacts import static_audit_lock
 
         with static_audit_lock(ROOT):
-            return subprocess.call(
-                [sys.executable, "-B", str(ROOT / "Scripts/validation_evidence_tests.py")]
-            )
+            findings = run_all_selftests()
+            if findings:
+                print("\n".join(findings), file=sys.stderr)
+                return 1
+            return 0
     if args.action == "record":
         return record(
             args.group, args.status, args.scope, os.getenv("BIT101_VALIDATION_INPUT_IDENTITY", "")
@@ -776,7 +788,7 @@ def inspect_report(args) -> int:
         write_report(report)
         return 0
     if args.action in {"bind-merge", "check-merge"}:
-        from validation_merge import findings as merge_findings
+        from validation_coverage import merge_acceptance_findings as merge_findings
 
         commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         candidate = dict(report, mergeCommit=commit) if args.action == "bind-merge" else report

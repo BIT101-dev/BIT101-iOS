@@ -5,7 +5,7 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "deploy": "python3 ../../Scripts/validation_provenance.py deploy-worker EmergencyUpdateWorker",
+    "deploy": "python3 ../../Scripts/validation_evidence.py deploy-worker EmergencyUpdateWorker",
     "dev": "wrangler dev",
     "publish": "./Scripts/publish-emergency-update.sh",
     "disable": "./Scripts/publish-emergency-update.sh --disable"

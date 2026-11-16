@@ -245,7 +245,7 @@ UIKit 控件按构造类型、继承或别名进入源码清单，运行检查�
 
 学校短信复用 `AppSchoolSMSVerificationSheet` 的原生输入规范；`LoginLogicTests` 验证 UIKit 认证入口的面板组合、等待既有提示、取消与整段输入续接。
 
-`Scripts/check-ui-consistency.py` 读取 `Scripts/ui-interactions.json`，核对源码控件数量及负责验证的测试。静态库存覆盖 App、Modules、Watch 和两种 Widget 中的 SwiftUI、UIKit 控件及回调；完整运行按独立实例核对点击、输入、选择、长按、滑动、刷新和键盘提交证据。动态文案使用稳定标识，禁用分支由页面断言与公共组件规范共同验收。
+`Scripts/checks/ui_consistency.py` 读取 `Scripts/ui-interactions.json`，核对源码控件数量及负责验证的测试。静态库存覆盖 App、Modules、Watch 和两种 Widget 中的 SwiftUI、UIKit 控件及回调；完整运行按独立实例核对点击、输入、选择、长按、滑动、刷新和键盘提交证据。动态文案使用稳定标识，禁用分支由页面断言与公共组件规范共同验收。
 
 页面流程使用原生 XCTest 触摸、滚动与手势，验证入口、参数绑定、业务结果和持久化重载。共享查询规范对照 App 渲染状态与 XCTest 原生状态，覆盖标识、类型、禁用状态、可触达性、布局及覆盖层遮挡。同一界面状态复用查询与快照；操作和状态等待刷新读取结果。导航按稳定控件身份定位，适配系统底栏和侧栏。
 

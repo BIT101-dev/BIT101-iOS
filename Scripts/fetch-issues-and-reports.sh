@@ -52,7 +52,7 @@ PYCLEAR
 fi
 if [[ "$ACTION" == prune-archive ]]; then
   prune_status=0
-  python3 "$ROOT_DIR/Scripts/report_inbox.py" prune "$OUTPUT_DIR" "$2" || prune_status=$?
+  python3 "$ROOT_DIR/Scripts/workflow/report_inbox.py" prune "$OUTPUT_DIR" "$2" || prune_status=$?
   rm -rf "$OUTPUT_DIR/.incoming"
   exit "$prune_status"
 fi
@@ -74,7 +74,7 @@ NODECONFIG
 }
 mkdir -p "$OUTPUT_DIR"
 export WRANGLER_LOG_PATH="$WRANGLER_LOG"
-remote() { python3 "$ROOT_DIR/Scripts/workflow_processes.py" capture "$@"; }
+remote() { python3 "$ROOT_DIR/Scripts/workflow/workflow_processes.py" capture "$@"; }
 rm -f "$WRANGLER_LOG"
 keys() {
   (cd "$WRANGLER_DIR" && remote "$WRANGLER" kv key list --remote --namespace-id "$NAMESPACE_ID" \
@@ -110,7 +110,7 @@ for attachment in item.get("report", {}).get("attachments", []):
             attachment["bytes"] = len(data) * 3 // 4 - (len(data) - len(data.rstrip("=")))
 text = json.dumps(item, ensure_ascii=False, indent=2)
 report.write_text(text + "\n", encoding="utf-8")' "$report_path"
-  python3 "$ROOT_DIR/Scripts/command_output.py" show-report "$report_path" 报告
+  python3 "$ROOT_DIR/Scripts/workflow/command_output.py" show-report "$report_path" 报告
 }
 
 if [[ "$ACTION" != fetch ]]; then load_worker_config; fi
@@ -231,7 +231,8 @@ CI_STATE=success
 if remote gh api \
   "repos/$REPO/issues?state=open&per_page=100" --paginate --slurp \
   > "$STAGING_DIR/github-issues.json" \
-  && python3 "$ROOT_DIR/Scripts/report_inbox.py" issues "$STAGING_DIR/github-issues.json"; then
+  && python3 "$ROOT_DIR/Scripts/workflow/report_inbox.py" issues \
+    "$STAGING_DIR/github-issues.json"; then
   mv "$STAGING_DIR/github-issues.json" "$OUTPUT_DIR/github-issues.json"
 else
   echo "GitHub Issues 拉取失败，保留缓存并继续拉取其余报告。" >&2
@@ -241,7 +242,8 @@ else
 fi
 
 if remote gh api "repos/$REPO/actions/runs?per_page=20" \
-  > "$CI_RUNS_PATH" && python3 "$ROOT_DIR/Scripts/report_inbox.py" ci-runs "$CI_RUNS_PATH"; then
+  > "$CI_RUNS_PATH" && python3 "$ROOT_DIR/Scripts/workflow/report_inbox.py" ci-runs \
+    "$CI_RUNS_PATH"; then
 
 if python3 - "$CI_RUNS_PATH" "$CI_REPORT_PATH" "$REPO" "$ROOT_DIR/Scripts" <<'PY'
 import json
@@ -335,7 +337,7 @@ if load_worker_config 2> "$WRANGLER_LOG" && (
   remote "$WRANGLER" kv key list --remote --prefix report: --namespace-id "$NAMESPACE_ID"
 ) > "$STAGING_DIR/error-report-keys.json" 2>> "$WRANGLER_LOG"; then
   mv "$STAGING_DIR/error-report-keys.json" "$OUTPUT_DIR/error-report-keys.json"
-if REPORT_COUNT="$(python3 "$ROOT_DIR/Scripts/report_inbox.py" archive \
+if REPORT_COUNT="$(python3 "$ROOT_DIR/Scripts/workflow/report_inbox.py" archive \
   "$OUTPUT_DIR/error-report-keys.json" "$STAGING_DIR" "$WRANGLER_DIR" "$NAMESPACE_ID" \
   "$OUTPUT_DIR/report-keys.txt")"; then
   :
@@ -349,7 +351,8 @@ else
   tail -20 "$WRANGLER_LOG" >&2
 fi
 
-python3 "$ROOT_DIR/Scripts/report_inbox.py" summary "$OUTPUT_DIR/github-issues.json" "$OUTPUT_DIR" \
+python3 "$ROOT_DIR/Scripts/workflow/report_inbox.py" summary "$OUTPUT_DIR/github-issues.json" \
+  "$OUTPUT_DIR" \
   "$OUTPUT_DIR/summary.txt" "${REPORT_COUNT:-0}" "$CI_REPORT_PATH" "$ISSUES_STATE" "$CI_STATE" \
   "$CLOUDFLARE_STATE"
 

@@ -101,7 +101,7 @@ if [[ "$ACTION" == install-archive ]]; then
   APP_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
     "$APP_PATH/Info.plist")"
   APP_BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")"
-  python3 "$ROOT_DIR/Scripts/validation_artifacts.py" --app-size "$APP_PATH"
+  python3 "$ROOT_DIR/Scripts/workflow/validation_artifacts.py" --app-size "$APP_PATH"
   bit101_require_device || exit 1
   bit101_invalidate_restore
   if [[ "${3:-}" == --clean ]]; then
@@ -143,30 +143,31 @@ if [[ "$ACTION" == mac ]]; then
     -configuration Release \
     -destination "platform=macOS,variant=Mac Catalyst" \
     -derivedDataPath "$DERIVED_DATA" \
+    ONLY_ACTIVE_ARCH=YES \
     SWIFT_ACTIVE_COMPILATION_CONDITIONS= \
     "BIT101_RESTORE_INPUT_DIGEST=$MAC_INPUT_DIGEST" \
     -allowProvisioningUpdates -allowProvisioningDeviceRegistration
 
   APP_PATH="$DERIVED_DATA/Build/Products/Release-maccatalyst/BIT101-iOS.app"
-  python3 "$ROOT_DIR/Scripts/validation_artifacts.py" --app-size "$APP_PATH"
+  python3 "$ROOT_DIR/Scripts/workflow/validation_artifacts.py" --app-size "$APP_PATH"
   INSTALL_PATH="$HOME/Applications/BIT101-iOS.app"
-  python3 "$ROOT_DIR/Scripts/validation_restore.py" mac-pause "$INSTALL_PATH" >/dev/null
+  python3 "$ROOT_DIR/Scripts/workflow/validation_restore.py" mac-pause "$INSTALL_PATH" >/dev/null
   mkdir -p "$HOME/Applications"
   bit101_install_mac_app "$APP_PATH" "$INSTALL_PATH"
   open -n "$INSTALL_PATH" --args --restore-run-id "$MAC_RUN_ID"
   mkdir -p "${RESTORE_LOG:h}"
   mac_deadline=$(( SECONDS + 60 ))
   while (( SECONDS < mac_deadline )); do
-    if python3 "$ROOT_DIR/Scripts/validation_restore.py" mac-ready "$INSTALL_PATH" \
+    if python3 "$ROOT_DIR/Scripts/workflow/validation_restore.py" mac-ready "$INSTALL_PATH" \
       "$MAC_READINESS" "$MAC_RUN_ID" "$MAC_INPUT_DIGEST" > "$RESTORE_LOG" 2>&1; then
-      python3 "$ROOT_DIR/Scripts/validation_artifacts.py" --disk-usage "$INSTALL_PATH"
+      python3 "$ROOT_DIR/Scripts/workflow/validation_artifacts.py" --disk-usage "$INSTALL_PATH"
       echo "Catalyst 初始化与活跃进程已确认：$INSTALL_PATH"
       exit 0
     fi
-    sleep 1
+    sleep 0.2
   done
   echo "Catalyst 就绪验收超时 · $RESTORE_LOG" >&2
-  python3 "$ROOT_DIR/Scripts/command_output.py" show-log "$RESTORE_LOG" true >&2
+  python3 "$ROOT_DIR/Scripts/workflow/command_output.py" show-log "$RESTORE_LOG" true >&2
   exit 1
 fi
 
@@ -219,7 +220,7 @@ APP_PATH="$DERIVED_DATA/Build/Products/Release-iphoneos/BIT101-iOS.app"
 if [[ "$ACTION" == archive || "$ACTION" == archive-signed ]]; then
   APP_PATH="$DERIVED_DATA/BIT101-iOS.xcarchive/Products/Applications/BIT101-iOS.app"
 fi
-python3 "$ROOT_DIR/Scripts/validation_artifacts.py" --app-size "$APP_PATH"
+python3 "$ROOT_DIR/Scripts/workflow/validation_artifacts.py" --app-size "$APP_PATH"
 if [[ "$ACTION" == build || "$ACTION" == archive || "$ACTION" == archive-signed ]]; then
   exit 0
 fi
@@ -240,15 +241,15 @@ while (( SECONDS < restore_deadline )); do
         "$DERIVED_DATA/restore-readiness.json" > "$RESTORE_LOG" 2>&1; then
     if xcrun devicectl device info processes --device "$BIT101_DEVICETCL_DEVICE_ID" \
         --quiet --json-output "$DERIVED_DATA/restore-process.json" >> "$RESTORE_LOG" 2>&1; then
-      if python3 "$ROOT_DIR/Scripts/validation_restore.py" "$BIT101_VALIDATION_RUN_ID" \
+      if python3 "$ROOT_DIR/Scripts/workflow/validation_restore.py" "$BIT101_VALIDATION_RUN_ID" \
         "$BIT101_VALIDATION_INPUT_IDENTITY" >> "$RESTORE_LOG" 2>&1; then
         echo "iOS Release 初始化与活跃进程已确认：$BIT101_DEVICE_NAME"
         exit 0
       fi
     fi
   fi
-  sleep 1
+  sleep 0.2
 done
 echo "正式 App 就绪验收超时 · $RESTORE_LOG" >&2
-python3 "$ROOT_DIR/Scripts/command_output.py" show-log "$RESTORE_LOG" true >&2
+python3 "$ROOT_DIR/Scripts/workflow/command_output.py" show-log "$RESTORE_LOG" true >&2
 exit 1

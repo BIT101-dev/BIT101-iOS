@@ -3,46 +3,55 @@
 
 import argparse
 import ast
+from functools import cache
 import json
 import os
+from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
-import shutil
-import zipfile
 from types import SimpleNamespace
-from pathlib import Path
-from functools import cache
-from validation_publication import RECEIPT, release_receipt, receipt_findings
-from validate_versions import PROJECT_PATH, extract_versions, validate_release_tag
+import zipfile
+
+_SCRIPTS = Path(__file__).resolve().parent
+for _sub in ("", "syntax", "checks", "workflow", "selftests"):
+    _dir = str(_SCRIPTS / _sub if _sub else _SCRIPTS)
+    if _dir not in sys.path:
+        sys.path.insert(0, _dir)
+
 from ci_cache_evidence import (
-    read_validation_result as read_validation_result,
-    cache_identity as cache_identity,
-    export_cache as export_cache,
-    extract_cache_member as extract_cache_member,
-    restore_cache_payload as restore_cache_payload,
-    trusted_cache_run as trusted_cache_run,
-    native_cache_available as native_cache_available,
-    restore_cache as restore_cache,
-    restore_remote_cache as restore_remote_cache,
-    cache_result_matches as cache_result_matches,
-    prune_caches as prune_caches,
-    download_cache_payload as download_cache_payload,
-    stream_cache_range as stream_cache_range,
-    cache_download_self_test as cache_download_self_test,
-    cache_self_test as cache_self_test,
-    repository as repository,
-    api_pages as api_pages,
-    ROOT as ROOT,
-    REPORT as REPORT,
-    REQUIRED_JOBS as REQUIRED_JOBS,
     CACHE_FLAVORS as CACHE_FLAVORS,
+    CACHE_METADATA as CACHE_METADATA,
     CACHE_ROOT as CACHE_ROOT,
     CACHE_STORE as CACHE_STORE,
-    CACHE_METADATA as CACHE_METADATA,
     CACHE_TOOLS as CACHE_TOOLS,
+    REPORT as REPORT,
+    REQUIRED_JOBS as REQUIRED_JOBS,
     RESULT_FILE as RESULT_FILE,
+    ROOT as ROOT,
+    api_pages as api_pages,
+    cache_identity as cache_identity,
+    cache_result_matches as cache_result_matches,
+    download_cache_payload as download_cache_payload,
+    export_cache as export_cache,
+    extract_cache_member as extract_cache_member,
+    native_cache_available as native_cache_available,
+    prune_caches as prune_caches,
+    read_validation_result as read_validation_result,
+    repository as repository,
+    restore_cache as restore_cache,
+    restore_cache_payload as restore_cache_payload,
+    restore_remote_cache as restore_remote_cache,
+    stream_cache_range as stream_cache_range,
+    trusted_cache_run as trusted_cache_run,
 )
+from command_output import FailureSummary
+from docs_versions import PROJECT_PATH, extract_versions, validate_release_tag
+from validation_coverage import RECEIPT, receipt_findings, release_receipt
+
+DIAGNOSTIC_REPORT = ".build/extended-automation/ci-diagnostics.txt"
+DIAGNOSTIC_BYTE_LIMIT = 1024 * 1024
 
 
 @cache
@@ -521,13 +530,25 @@ def download_simulator_shard(run: str, operation: str, index: int) -> None:
     ):
         (root / name).unlink(missing_ok=True)
     (ROOT / ".build/screenshot.png").unlink(missing_ok=True)
-    artifact = f"validation-ios-test-shards-{operation}-{index}"
-    subprocess.run(
-        ["gh", "run", "download", run, "--name", artifact, "--dir", str(ROOT)],
-        check=True,
-        capture_output=True,
-        text=True,
+    candidates = (
+        ["validation-ios-app-tests", f"validation-ios-test-shards-{operation}-{index}"]
+        if operation == "app" and index == 0
+        else [f"validation-ios-test-shards-{operation}-{index}"]
     )
+    last_error = None
+    for artifact in candidates:
+        result = subprocess.run(
+            ["gh", "run", "download", run, "--name", artifact, "--dir", str(ROOT)],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode == 0:
+            return
+        last_error = subprocess.CalledProcessError(
+            result.returncode, result.args, result.stdout, result.stderr
+        )
+    if last_error is not None:
+        raise last_error
 
 
 def merge_simulator_ci() -> None:
@@ -536,20 +557,53 @@ def merge_simulator_ci() -> None:
     merge_ci_results(sys.modules[__name__])
 
 
-def self_test() -> None:
-    from unittest.mock import patch
-    from ci_plan_tests import acceptance_self_test
+def cancellation_excerpt(paths: str, *, root: Path = ROOT) -> str:
+    parts = ["CI 任务已取消，以下保留已有文本诊断。\n"]
+    remaining = DIAGNOSTIC_BYTE_LIMIT - len(parts[0].encode())
+    for pattern in paths.splitlines():
+        if not pattern.strip():
+            continue
+        if Path(pattern).is_absolute() or ".." in Path(pattern).parts:
+            raise ValueError("诊断路径需要位于仓库内。")
+        for path in sorted(root.glob(pattern)):
+            if (
+                path == root / DIAGNOSTIC_REPORT
+                or not path.is_file()
+                or path.suffix not in {".log", ".txt", ".json", ".jsonl"}
+                or not path.resolve().is_relative_to(root.resolve())
+            ):
+                continue
+            summary = FailureSummary()
+            with path.open("rb") as stream:
+                stream.seek(max(0, path.stat().st_size - DIAGNOSTIC_BYTE_LIMIT))
+                for line in (
+                    stream.read(DIAGNOSTIC_BYTE_LIMIT)
+                    .decode(errors="replace")
+                    .splitlines(keepends=True)
+                ):
+                    summary.add(line)
+            excerpt = "\n" + path.relative_to(root).as_posix() + "\n" + "".join(summary.lines())
+            payload = excerpt.encode()[:remaining]
+            parts.append(payload.decode(errors="ignore"))
+            remaining -= len(payload)
+            if remaining <= 0:
+                return "".join(parts)
+    return "".join(parts)
 
-    with patch.dict(os.environ, GITHUB_ACTIONS="false", GITHUB_SHA=""):
-        acceptance_self_test(sys.modules[__name__])
-        cache_self_test()
-        validation_plan_self_test()
 
-
-def validation_plan_self_test() -> None:
-    from ci_plan_tests import self_test
-
-    self_test(sys.modules[__name__])
+def emit_ci_diagnostics() -> None:
+    paths = os.environ["BIT101_DIAGNOSTIC_PATHS"]
+    report = ROOT / DIAGNOSTIC_REPORT
+    if os.environ["BIT101_CI_CANCELLED"] == "true":
+        report.parent.mkdir(parents=True, exist_ok=True)
+        report.write_text(cancellation_excerpt(paths, root=ROOT))
+        paths = DIAGNOSTIC_REPORT
+    else:
+        report.unlink(missing_ok=True)
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
+        output.write(
+            "paths<<BIT101_DIAGNOSTIC_PATHS\n" + paths.rstrip() + "\nBIT101_DIAGNOSTIC_PATHS\n"
+        )
 
 
 def main() -> int:
@@ -570,6 +624,7 @@ def main() -> int:
             "cache-prune",
             "plan",
             "reuse",
+            "diagnostics",
         ),
     )
     parser.add_argument("identity", nargs="?", default="")
@@ -598,6 +653,8 @@ def main() -> int:
             validation_plan()
         elif args.action == "reuse":
             reuse_validation(args.identity)
+        elif args.action == "diagnostics":
+            emit_ci_diagnostics()
         else:
             release(args.identity, publish=args.action == "publish")
         return 0

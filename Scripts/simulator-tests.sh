@@ -37,7 +37,12 @@ case "$operation" in
       || [[ $# -eq 2 && "$1" == (iOS|watchOS|tvOS|visionOS) && "$2" =~ "$runtime_pattern" ]] || \
         simulator_usage_error;;
   devices) [[ $# -ge 2 && "$1" == (remove|clean) ]] || simulator_usage_error;;
-  app|ui) ;;
+  app|ui)
+    if [[ "${1:-}" == --reuse ]]; then
+      export BIT101_REUSE_TEST_HOST=1
+      shift
+    fi
+    ;;
   *) simulator_usage_error;;
 esac
 if [[ "$operation" == preview && "${GITHUB_ACTIONS:-false}" == true ]]; then
@@ -152,7 +157,7 @@ PYRUNTIME
   exit 0
 fi
 if [[ "$operation" == verify ]]; then
-  python3 "$ROOT_DIR/Scripts/validation_restore.py" simulator-verify
+  python3 "$ROOT_DIR/Scripts/workflow/validation_restore.py" simulator-verify
   exit $?
 fi
 if [[ "$operation" == merge ]]; then
@@ -174,11 +179,7 @@ import subprocess
 import sys
 
 path, operation = Path(sys.argv[1]), sys.argv[2]
-if (
-    os.getenv("GITHUB_ACTIONS") == "true"
-    and operation in {"app", "ui"}
-    and path.is_file()
-):
+if os.getenv("GITHUB_ACTIONS") == "true" and operation in {"app", "ui"} and path.is_file():
     print(json.loads(path.read_text())["identifier"])
     raise SystemExit(0)
 
@@ -331,8 +332,7 @@ if os.getenv("GITHUB_ACTIONS") == "true" and operation == "prepare" and device["
         ["xcrun", "simctl", "boot", identifier], check=True, stdout=sys.stderr, stderr=sys.stderr
     )
 if operation != "build-ui" and (
-    os.getenv("GITHUB_ACTIONS") != "true"
-    or operation not in {"prepare", "app", "ui"}
+    os.getenv("GITHUB_ACTIONS") != "true" or operation not in {"prepare", "app", "ui"}
 ):
     if device["state"] != "Booted":
         subprocess.run(
@@ -341,12 +341,12 @@ if operation != "build-ui" and (
             stdout=sys.stderr,
             stderr=sys.stderr,
         )
-    subprocess.run(
-        ["xcrun", "simctl", "bootstatus", identifier, "-b"],
-        check=True,
-        stdout=sys.stderr,
-        stderr=sys.stderr,
-    )
+        subprocess.run(
+            ["xcrun", "simctl", "bootstatus", identifier, "-b"],
+            check=True,
+            stdout=sys.stderr,
+            stderr=sys.stderr,
+        )
     if operation == "preview":
         developer = Path(
             os.getenv("DEVELOPER_DIR")
@@ -459,7 +459,7 @@ restore_on_exit() {
   local workflow_result=$?
   trap - EXIT INT TERM
   if (( ${#retained_result_groups[@]} )); then
-    python3 "$ROOT_DIR/Scripts/validation_performance.py" retain-evidence \
+    python3 "$ROOT_DIR/Scripts/workflow/validation_performance.py" retain-evidence \
       "${retained_result_groups[@]}" || workflow_result=$?
   fi
   exit "$workflow_result"
@@ -530,8 +530,8 @@ print(plan)
 PYPLAN
 )"
 if [[ "${BIT101_VALIDATION_RESULT_BATCH_HELD:-0}" != 1 ]]; then
-    result_lines="$(python3 "$ROOT_DIR/Scripts/validation_performance.py" begin-selected)"
-    retained_result_groups=("${(@f)result_lines}")
+  result_lines="$(python3 "$ROOT_DIR/Scripts/workflow/validation_performance.py" begin-selected)"
+  retained_result_groups=("${(@f)result_lines}")
   retained_result_groups=("${(@)retained_result_groups:#}")
 fi
 rm -f "$DERIVED_ROOT/test-metrics.txt" "$DERIVED_ROOT/test-failures.txt"
@@ -544,6 +544,8 @@ if (( SIMULATOR_WORKERS > 1 )); then
   parallel_arguments=(-parallel-testing-enabled YES -parallel-testing-worker-count \
     "$SIMULATOR_WORKERS")
 fi
+sim_coverage_flag=YES
+if [[ "$TEST_SCOPE" == selected ]]; then sim_coverage_flag=NO; fi
 test_status=0
 trap restore_on_exit EXIT
 trap 'exit 130' INT
@@ -570,10 +572,10 @@ else
     -DVTiPhoneSimulatorAlwaysLaunchInCoreSimulatorSession=YES \
     -IDELaunchSimulatorApplicationForTestSessions=NO \
     -IDEAlwaysLaunchSimulatorWhenRunningAgainstSimulator=NO \
-  -xctestrun "$plan" -derivedDataPath "$DERIVED_ROOT" -destination "$destination" \
+    -xctestrun "$plan" -derivedDataPath "$DERIVED_ROOT" -destination "$destination" \
     -resultBundlePath "$result" \
-  "${parallel_arguments[@]}" -test-timeouts-enabled YES -collect-test-diagnostics never \
-    -enableCodeCoverage YES "${only_testing[@]}" || test_status=$?
+    "${parallel_arguments[@]}" -test-timeouts-enabled YES -collect-test-diagnostics never \
+    -enableCodeCoverage "$sim_coverage_flag" "${only_testing[@]}" || test_status=$?
 fi
 if [[ "$mode" == ui && "$test_status" -ne 0 ]]; then
   python3 - "$ROOT_DIR/Scripts" "$SIMULATOR_DEVICE" "$DERIVED_ROOT" <<'PYPREVIEWDIAGNOSTICS'
@@ -691,7 +693,7 @@ if int(sys.argv[5]) or not selected_test_summary_complete(
     raise SystemExit("模拟器测试需要全部用例通过，并匹配实际执行库存。")
 build = result.parent / "Build"
 profile = build / "ProfileData" / sys.argv[7] / "Coverage.profdata"
-if sys.argv[6] in {"all", "ui"}:
+if sys.argv[9] in {"full", "shard"} and sys.argv[6] in {"all", "ui"}:
     profiles = sorted((build / "ProfileData").glob("*/Coverage.profdata"))
     devices = {row["deviceIdentifier"] for row in cases["destinations"]} | {sys.argv[7]}
     if not profiles or any(path.parent.name not in devices for path in profiles):

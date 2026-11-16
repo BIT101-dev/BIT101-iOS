@@ -114,7 +114,7 @@ if [[ "$SMOKE_CAPTURE" == scheduleCache || "$SMOKE_CAPTURE" == rawCourseResponse
 fi
 if ! $PREPARE_ONLY && [[ "$SMOKE_SCOPE" == all || "$SMOKE_SCOPE" == bit101 || "$SMOKE_SCOPE" == \
   community-writes ]]; then
-    result_lines="$(python3 "$ROOT_DIR/Scripts/network_smoke_config.py" load \
+    result_lines="$(python3 "$ROOT_DIR/Scripts/workflow/validation_restore.py" smoke-load \
       "$COMMUNITY_CONFIGURATION" "$SMOKE_ACCOUNT" "$SMOKE_FIXTURES" \
       "${BIT101_COMMUNITY_FOLLOW_TARGET:-}")" || exit $?
     CONFIGURATION=("${(@f)result_lines}")
@@ -122,7 +122,8 @@ if ! $PREPARE_ONLY && [[ "$SMOKE_SCOPE" == all || "$SMOKE_SCOPE" == bit101 || "$
   SMOKE_FIXTURES="${CONFIGURATION[2]}"
   BIT101_COMMUNITY_FOLLOW_TARGET="${CONFIGURATION[3]:-}"
 elif [[ -n "$SMOKE_FIXTURES" ]]; then
-  python3 "$ROOT_DIR/Scripts/network_smoke_config.py" fixtures "$SMOKE_FIXTURES" || exit $?
+  python3 "$ROOT_DIR/Scripts/workflow/validation_restore.py" smoke-fixtures "$SMOKE_FIXTURES" || \
+    exit $?
 fi
 if [[ "$SMOKE_SCOPE" == community-writes ]]; then
   python3 -c 'import sys
@@ -192,7 +193,7 @@ emit_output() {
   local label="$2"
   local output="$3"
   printf '%s\n' "$output" > "$output_path"
-  python3 "$ROOT_DIR/Scripts/command_output.py" show-report "$output_path" "$label"
+  python3 "$ROOT_DIR/Scripts/workflow/command_output.py" show-report "$output_path" "$label"
 }
 
 finish_smoke() {
@@ -239,7 +240,7 @@ mkdir -p "$DERIVED_DATA" "$REPORT_DIR"
 rm -f "$BUILD_LOG" "$SUMMARY_OUTPUT" "$LOCAL_REPORT_PATH" "$LOCAL_RAW_COURSE_PATH" \
   "$LOCAL_REQUEST_PATH"
 WORKER_SNAPSHOT=""
-if ! $PREPARE_ONLY && ! WORKER_SNAPSHOT="$(python3 "$ROOT_DIR/Scripts/validation_provenance.py" \
+if ! $PREPARE_ONLY && ! WORKER_SNAPSHOT="$(python3 "$ROOT_DIR/Scripts/validation_evidence.py" \
   worker-snapshot "$SMOKE_SCOPE")"; then
   echo "Worker 部署身份待补齐，继续汇总网络健康采样。" >&2
 fi
@@ -369,7 +370,8 @@ smoke_report_write_failed=false
 smoke_request_failed=false
 show_smoke_progress() {
   local line progress_lines
-  progress_lines="$(python3 "$ROOT_DIR/Scripts/command_output.py" smoke-progress "$CONSOLE_LOG" \
+  progress_lines="$(python3 "$ROOT_DIR/Scripts/workflow/command_output.py" smoke-progress \
+    "$CONSOLE_LOG" \
     "$smoke_stream_offset" "${1:-false}")" || return $?
   while IFS= read -r line; do
     case "$line" in
@@ -402,7 +404,7 @@ while (( SECONDS < DEADLINE )); do
       echo "网络 Smoke 控制台进程已结束 · $CONSOLE_LOG" >&2
       exit 1
     fi
-    sleep 1
+    sleep 0.3
     continue
   fi
   # 完成标记在报告写入后发出，此时复制错误可直接定位设备或容器状态。
@@ -464,7 +466,7 @@ path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
 PYSIMULATORENV
 fi
 if ! $PREPARE_ONLY && ! { [[ -n "$WORKER_SNAPSHOT" ]] && python3 \
-  "$ROOT_DIR/Scripts/validation_provenance.py" worker-attach "$LOCAL_REPORT_PATH" \
+  "$ROOT_DIR/Scripts/validation_evidence.py" worker-attach "$LOCAL_REPORT_PATH" \
   "$WORKER_SNAPSHOT"; }; then
   python3 - "$LOCAL_REPORT_PATH" <<'PYWORKER'
 import json
@@ -496,7 +498,7 @@ PY
 fi
 
 if $PREPARE_ONLY; then
-  python3 "$ROOT_DIR/Scripts/network_smoke_config.py" capture "$LOCAL_REPORT_PATH" \
+  python3 "$ROOT_DIR/Scripts/workflow/validation_restore.py" smoke-capture "$LOCAL_REPORT_PATH" \
     "$COMMUNITY_CONFIGURATION"
   exit 0
 fi

@@ -75,7 +75,7 @@ Worker 已绑定独立 KV 和 `feedback.aihelpme.dev`。部署前使用以下命
 
 ```bash
 cd Cloudflare/EmergencyUpdateWorker
-python3 ../../Scripts/validation_provenance.py deploy-worker ErrorReportWorker
+python3 ../../Scripts/validation_evidence.py deploy-worker ErrorReportWorker
 ```
 
 发布新版 App 前，通过既有部署流程发布此受理规则，再完成反馈提交与邮件送达验收。

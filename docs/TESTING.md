@@ -61,7 +61,7 @@ Scripts/run-extended-tests.sh LoginStorageTests NetworkClientTests
 Scripts/run-extended-tests.sh catalyst
 ```
 
-`modules` 对应 `Package.swift` 中 Transport、Community、Schedule、Contracts、Score、Map、Sync 七个测试 target；名称筛选按测试类或完整方法选择。App 行为入口同样支持多个类与方法，Swift Testing 方法名保留 `()`。快捷领域分组的归属集中在 [测试库存](../Scripts/validation_test_areas.py)。
+`modules` 对应 `Package.swift` 中 Transport、Community、Schedule、Contracts、Score、Map、Sync 七个测试 target，统一采用 Debug 并行编译与执行；名称筛选按测试类或完整方法选择。App 行为与模拟器入口同样支持多个类与方法（附加 `--reuse` 可直接复用已编译宿主），Swift Testing 方法名保留 `()`。快捷领域分组的归属集中在 [测试库存](../Scripts/workflow/validation_test_areas.py)。
 
 完整运行对照源码库存核对逐例执行、参数实例、通过、失败和跳过状态。定向运行保存请求清单及实际执行集合，并标注定向范围。测试结果与覆盖率分别按 macOS、iOS 和 Catalyst 的实际可执行源码统计。
 
@@ -128,9 +128,9 @@ Scripts/run-extended-tests.sh simulator verify
 ```sh
 Scripts/run-static-audit.sh
 Scripts/run-static-audit.sh --self-test
-Scripts/check-module-boundaries.py
-python3 Scripts/check-python-syntax.py .
-python3 Scripts/check-docs.py
+python3 Scripts/checks/audit_runner.py module-boundary
+python3 Scripts/checks/audit_runner.py python-parse
+python3 Scripts/checks/audit_runner.py docs
 ```
 
 本地默认入口执行工作区当前内容的全部静态规则，提交钩子检查暂存区内容。组合审计先报告当前源码的检查结果，源码通过后执行检查器自测。修改检查器或验证协议后，使用 `--self-test` 同时验收规则自身的复验规范；CI 和发布检查自动执行完整自测。解析结果按[静态事实缓存](ARCHITECTURE.md#静态事实缓存)规则复用。
@@ -199,7 +199,7 @@ BIT101_SIMULATOR_DEVICE_TYPE='iPhone Duo' Scripts/release-network-smoke.sh schoo
 
 也可通过 `BIT101_COMMUNITY_SMOKE_ACCOUNT` 和 `BIT101_NETWORK_SMOKE_FIXTURES` 显式指定账号及包含 `posterID`、`courseID`、`courseNumber`、`paperID` 的维护对象。对象需提供对应文本、图片、评论、搜索与分页样本。消息读取会影响服务端未读数，使用具备历史分页样本的专用账号。
 
-报告分别记录服务健康、必需采样项、认证、请求规范和样本覆盖。空业务结果保持其真实含义；完整验收继续核对所属采样项需要的样本，覆盖缺口以状态码 2 呈现。独立采样项继续汇总结果。端点、方法、参数、实体与分页规范根据 [网络请求规范](../Scripts/network_request_contracts.py)及实际响应验收。
+报告分别记录服务健康、必需采样项、认证、请求规范和样本覆盖。空业务结果保持其真实含义；完整验收继续核对所属采样项需要的样本，覆盖缺口以状态码 2 呈现。独立采样项继续汇总结果。端点、方法、参数、实体与分页规范根据 [网络请求规范](../Scripts/checks/network_request_contracts.py)及实际响应验收。
 
 实网验收豁免 `community.report-types`、`message.follow`、`message.system`、`message.like`、`message.comment`：对应样本依赖外部服务端配置、管理员权限及其他账号互动。报告通过 `exemptedProbes` 单独记录原因；必需采样清单按其余项目验收。消息列表真实跨页由订阅消息验收，公开帖子评论分页独立验收。
 
@@ -251,13 +251,13 @@ gh run rerun 运行编号 --failed
 
 每种设备的一轮 UI 验收硬上限为 3600 秒，计时包含排队、准备、编译、测试、恢复和汇总。真机、模拟器及聚合流程中的 UI 入口共用独立计时监督；到期立即回收所属进程并以 124 失败退出，环境中的较长额度按固定上限截断。其余测试与 smoke 合计目标为 30 分钟以内。验证证据和模拟器生产记录的 `durationSeconds` 保存所属入口的实际耗时，CI 诊断产物保留这些采样以便比较。取消任务上传有大小限制的文本诊断，常规成功与失败按产物清单上传完整诊断。
 
-[验证策略](../Scripts/validation_policy.py)维护 macOS、iOS、App 及 UI 的版本化行覆盖门槛，目标提交门槛参与合并验收。行覆盖、实际状态断言和控件交互分别提供各自证据。关键失败、账号变化、取消和恢复路径按 [状态规范库存](../Scripts/validation_test_areas.py)维护；新增行为同步补充对应复验。各平台覆盖率按实际编译源码统计。
+[验证策略](../Scripts/workflow/validation_policy.py)维护 macOS、iOS、App 及 UI 的版本化行覆盖门槛，目标提交门槛参与合并验收。行覆盖、实际状态断言和控件交互分别提供各自证据。关键失败、账号变化、取消和恢复路径按 [状态规范库存](../Scripts/workflow/validation_test_areas.py)维护；新增行为同步补充对应复验。各平台覆盖率按实际编译源码统计。
 
 ## 发布与人工专项
 
 获得对应专项授权后，`Scripts/run-extended-tests.sh verify` 聚合自动组，包含真机、社区线上写入、iCloud 往返和正式归档。入口在执行前显示实际分组；可显式选择分组，例如 `verify audit modules`、`verify all ui`。`--self-test` 为审计附加检查器复验，`--sms` 启用学校短信专项，两个选项可以组合。最终发布同时核对网络、学校短信、社区写入、iCloud、正式归档、设备恢复及人工专项。核心设备与外部采样采用 24 小时有效期。
 
-人工专项覆盖最低系统、分发签名、首次登录、安装路径、系统自动填充、照片、日历、定位、通知、外部交接、网页、Widget、Watch、消息、资料写入、举报、iPad 布局和反馈送达。每项保存实际操作、观察结果、通过或失败状态、观察时间和原始附件。`manual-schema` 按场景专项输出字段说明、附件编码、能力观察和动作结构；缺失字段显示完整路径，专项校验失败时标明所属场景。[人工证据规范](../Scripts/validation_manual.py)维护具体校验规则。发布证据核对当前分发二进制、归档与可执行 UUID，整包输入共同约束实际安装产物的验收身份。
+人工专项覆盖最低系统、分发签名、首次登录、安装路径、系统自动填充、照片、日历、定位、通知、外部交接、网页、Widget、Watch、消息、资料写入、举报、iPad 布局和反馈送达。每项保存实际操作、观察结果、通过或失败状态、观察时间和原始附件。`manual-schema` 按场景专项输出字段说明、附件编码、能力观察和动作结构；缺失字段显示完整路径，专项校验失败时标明所属场景。[人工证据规范](../Scripts/workflow/validation_manual.py)维护具体校验规则。发布证据核对当前分发二进制、归档与可执行 UUID，整包输入共同约束实际安装产物的验收身份。
 
 ```sh
 python3 Scripts/validation_evidence.py manual-schema photos
@@ -281,4 +281,4 @@ python3 Scripts/validation_evidence.py manual 检查项 \
 
 ### 代码格式
 
-`Scripts/format-code.py` 格式化维护源码，参数可指定文件。Swift 使用仓库的 `.swift-format`，Python 使用 Ruff，JavaScript 使用 Prettier；字符串与嵌入 Python 的排版保留原始值与语法树。结构限制由 `Scripts/check-file-lengths.py` 统一验收，提交钩子和 CI 共用该入口。
+`Scripts/format-code.py` 格式化维护源码，参数可指定文件。Swift 使用仓库的 `.swift-format`，Python 使用 Ruff，JavaScript 使用 Prettier；字符串与嵌入 Python 的排版保留原始值与语法树。结构限制由 `Scripts/checks/audit_runner.py` 统一验收，提交钩子和 CI 共用该入口。

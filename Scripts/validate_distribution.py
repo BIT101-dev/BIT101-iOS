@@ -11,9 +11,16 @@ import subprocess
 import sys
 import uuid
 from xml.parsers.expat import ExpatError
-from validate_versions import extract_versions
-from validation_provenance import sampling_evidence_current, utc_now
+
+_SCRIPTS = Path(__file__).resolve().parent
+for _sub in ("", "syntax", "checks", "workflow"):
+    _dir = str(_SCRIPTS / _sub if _sub else _SCRIPTS)
+    if _dir not in sys.path:
+        sys.path.insert(0, _dir)
+
+from docs_versions import extract_versions
 from validation_environment import input_identity_complete
+from validation_provenance import sampling_evidence_current, utc_now
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / "build/DeviceInstall/distribution-signing.json"

@@ -147,7 +147,7 @@ jobs:
             .build/extended-automation/modules.log
             .build/extended-automation/module-events.jsonl
             .build/extended-automation/test-metrics.txt
-        run: python3 Scripts/ci_diagnostics.py
+        run: python3 Scripts/ci_evidence.py diagnostics
       - name: Preserve validation diagnostics
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -231,7 +231,7 @@ jobs:
           BIT101_DIAGNOSTIC_PATHS: |
             .build/extended-automation/diagnostics/test-results.xcresult
             build/DeviceInstall/build.log
-        run: python3 Scripts/ci_diagnostics.py
+        run: python3 Scripts/ci_evidence.py diagnostics
       - name: Preserve validation diagnostics
         if: ${{ always() && fromJSON(env.BIT101_CI_PLAN).jobs[env.BIT101_CI_GROUP].execute }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -335,7 +335,7 @@ jobs:
             .build/extended-automation/test-failures.txt
             .build/extended-automation/test-results.xcresult
             .build/extended-automation/diagnostics/test-results.xcresult
-        run: python3 Scripts/ci_diagnostics.py
+        run: python3 Scripts/ci_evidence.py diagnostics
       - name: Preserve validation diagnostics
         if: ${{ always() && fromJSON(env.BIT101_CI_PLAN).jobs[env.BIT101_CI_GROUP].execute }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -394,28 +394,6 @@ jobs:
       - name: Run complete App behavior inventory
         if: ${{ fromJSON(env.BIT101_CI_PLAN).jobs[env.BIT101_CI_GROUP].execute }}
         run: Scripts/run-extended-tests.sh simulator app
-      - name: Select validation diagnostics
-        id: app-diagnostics
-        if: ${{ always() && fromJSON(env.BIT101_CI_PLAN).jobs[env.BIT101_CI_GROUP].execute }}
-        env:
-          BIT101_CI_CANCELLED: ${{ job.status == 'cancelled' }}
-          BIT101_DIAGNOSTIC_PATHS: |
-            .build/extended-automation/simulator.log
-            .build/extended-automation/all.log
-            .build/extended-automation/test-metrics.txt
-            .build/extended-automation/test-results.xcresult
-            .build/extended-automation/diagnostics/test-results.xcresult
-            .build/screenshot.png
-        run: python3 Scripts/ci_diagnostics.py
-      - name: Preserve App validation diagnostics
-        if: ${{ always() && fromJSON(env.BIT101_CI_PLAN).jobs[env.BIT101_CI_GROUP].execute }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          overwrite: true
-          name: validation-ios-test-shards-app-0
-          compression-level: 0
-          include-hidden-files: true
-          path: ${{ steps.app-diagnostics.outputs.paths }}
       - name: Prepare native compilation cache
         id: native-cache
         continue-on-error: true
@@ -448,7 +426,7 @@ jobs:
             .build/extended-automation/test-results.xcresult
             .build/extended-automation/diagnostics/test-results.xcresult
             .build/screenshot.png
-        run: python3 Scripts/ci_diagnostics.py
+        run: python3 Scripts/ci_evidence.py diagnostics
       - name: Preserve validation diagnostics
         if: ${{ always() && fromJSON(env.BIT101_CI_PLAN).jobs[env.BIT101_CI_GROUP].execute }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -519,7 +497,7 @@ jobs:
             .build/extended-automation/test-results.xcresult
             .build/extended-automation/diagnostics/test-results.xcresult
             .build/screenshot.png
-        run: python3 Scripts/ci_diagnostics.py
+        run: python3 Scripts/ci_evidence.py diagnostics
       - name: Preserve validation diagnostics
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -573,6 +551,7 @@ jobs:
     if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.full_check || inputs.release_check) }}
     needs: [release-build, catalyst-tests, ios-app-tests, ios-tests]
     runs-on: xcode-27
+    timeout-minutes: 15
     permissions:
       contents: read
       actions: write
