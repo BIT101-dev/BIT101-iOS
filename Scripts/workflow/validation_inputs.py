@@ -1,4 +1,4 @@
-"""Register validation groups and select their workflow inputs."""
+"""Repository source, script, and SwiftPM/Xcode target discovery helpers."""
 
 from contextlib import ExitStack
 import ast
@@ -7,134 +7,17 @@ from functools import cache
 import json
 import os
 from pathlib import Path, PurePosixPath
-import re
 import subprocess
 
-from validation_guide import (
-    APP_TEST_GROUPS,
-    DEFAULT_VERIFY_GROUPS,
-    NETWORK_GROUPS,
-    SERVICE_CAPABILITY_RULES,
-    SWIFT_SYNTAX_SOURCE_NAMES,
-    VERIFY_GROUPS,
-    owner_capability_routes,
-)
-
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT_ROOT = ROOT / "Scripts"
 NATIVE_PRODUCT_ROOTS = ("BIT101-iOS", "BIT101ScheduleWidgets", "BIT101Watch", "BIT101WatchWidgets")
 NATIVE_TEST_ROOTS = ("BIT101-iOSTests", "BIT101-iOSUITests")
-PRODUCT_ROOTS = {"Modules", "BIT101-iOS.xcodeproj"} | set(NATIVE_PRODUCT_ROOTS)
-PRODUCT_FILES = {"Package.swift", "AppInfo.plist"}
-SHARED_TEST_FILES = {"ModuleTests/Support/FileServiceSpec.swift"}
-PERFORMANCE_TEST_FILES = {
-    "BIT101-iOSTests/PerformanceWorkload.swift",
-    "BIT101-iOSTests/PerformanceWorkloads.json",
-}
 SWIFT_ROOTS = ("Modules", "ModuleTests", *NATIVE_PRODUCT_ROOTS, *NATIVE_TEST_ROOTS)
-
-AUDIT_IMPLEMENTATIONS = frozenset(
-    {
-        "checks/audit_runner.py",
-        "checks/code_quality.py",
-        "checks/ci_workflow_rules.py",
-        "checks/module_architecture.py",
-        "checks/module_import_rules.py",
-        "checks/school_request_rules.py",
-        "checks/ui_consistency.py",
-        "checks/ui_rules.py",
-        "checks/ui_source_facts.py",
-        "checks/ui_list_rules.py",
-        "checks/ui_interaction_rules.py",
-        "checks/ui_design_specs.py",
-        "checks/ui_helpers.py",
-        "syntax/swift_source_index.py",
-        "syntax/swift_type_index.py",
-        "syntax/swift_scope_facts.py",
-    }
-) | frozenset(SWIFT_SYNTAX_SOURCE_NAMES)
-
-VALIDATION_SCRIPTS = {
-    "validation_evidence.py",
-    "validate_distribution.py",
-    "workflow/validation_inputs.py",
-    "workflow/validation_guide.py",
-    "workflow/validation_coverage.py",
-    "workflow/validation_environment.py",
-    "workflow/validation_provenance.py",
-    "workflow/validation_test_areas.py",
-    "workflow/validation_manual.py",
-    "workflow/validation_restore.py",
-    "workflow/validation_media.py",
-    "workflow/validation_simulator.py",
-    "workflow/validation_compilation.py",
-    "workflow/validation_performance.py",
-    "workflow/validation_result_readers.py",
-    "workflow/validation_drill_readers.py",
-    "checks/docs_versions.py",
-    "checks/network_capability_rules.py",
-    "checks/network_request_specs.py",
-    *AUDIT_IMPLEMENTATIONS,
-}
-
-BUILD_SCRIPTS = {
-    "script-support.sh",
-    "build-install-device.sh",
-    "ci_evidence.py",
-    "workflow/validation_artifacts.py",
-    "workflow/workflow_processes.py",
-    "workflow/command_output.py",
-    "workflow/compiler_cache.py",
-}
-TEST_SCRIPTS = (
-    BUILD_SCRIPTS
-    | VALIDATION_SCRIPTS
-    | {
-        "run-extended-tests.sh",
-        "simulator-tests.sh",
-        "workflow/test_results.py",
-        "workflow/test_module_metrics.py",
-    }
-)
 INPUT_TRANSACTION_FILES = {
     "BIT101-iOSTests/Presets/campus-map-locations.lock",
     "BIT101-iOSTests/Presets/campus-map-locations.incoming",
 }
 WORKER_GENERATED_DIRECTORIES = frozenset({"node_modules", ".wrangler", ".git"})
-CI_RESULT_ARTIFACTS = {
-    group: "verified-result-" + ("ios" if group == "app" else group)
-    for group in ("modules", "release", "catalyst", "app")
-}
-CI_VALIDATION_GROUPS = {
-    "modules": (("modules",), ("Static audit (Apple toolchain)",), ("validation-static-audit",)),
-    "release": (
-        ("build-archive",),
-        ("Release app and extension builds",),
-        ("validation-release-build",),
-    ),
-    "catalyst": (
-        ("catalyst",),
-        ("Mac Catalyst behavior tests",),
-        ("validation-catalyst-tests",),
-    ),
-    "app": (
-        ("all",),
-        ("iOS Simulator app tests", "iOS Simulator behavior tests"),
-        ("validation-ios-app-tests",),
-    ),
-}
-CI_VALIDATION_GROUPS = {
-    group: (scopes, jobs, (*artifacts, CI_RESULT_ARTIFACTS[group]))
-    for group, (scopes, jobs, artifacts) in CI_VALIDATION_GROUPS.items()
-}
-
-
-def ci_validation_affected(names: list[str], group: str) -> bool:
-    return any(
-        name == ".github/workflows/ci.yml"
-        or any(includes_input(name, scope) for scope in CI_VALIDATION_GROUPS[group][0])
-        for name in names
-    )
 
 
 def is_worker_generated(path: PurePosixPath) -> bool:
@@ -212,14 +95,6 @@ def read_manifest(root: Path) -> dict:
     return _cached_manifest_for_source(str(root.resolve()), source)
 
 
-def module_coverage_executables(root: Path, products: Path) -> list[Path]:
-    targets = sorted(row["name"] for row in read_manifest(root)["targets"] if row["type"] == "test")
-    executables = [products / (name + ".xctest") / "Contents/MacOS" / name for name in targets]
-    if not executables or any(not path.is_file() for path in executables):
-        raise ValueError("模块覆盖率需要当前 manifest 全部测试消费者的可执行文件。")
-    return executables
-
-
 def repository_input_names(root: Path) -> list[str]:
     ignored = subprocess.run(
         [
@@ -262,22 +137,6 @@ def repository_input_names(root: Path) -> list[str]:
 
 def filter_worker_directories(names: list[str]) -> list[str]:
     return [name for name in names if name not in WORKER_GENERATED_DIRECTORIES]
-
-
-def repository_script_paths(root: Path, suffixes: set[str]) -> list[Path]:
-    paths = set()
-    for directory in ("Scripts", "Cloudflare", ".githooks"):
-        for parent, children, files in os.walk(root / directory):
-            if directory == "Cloudflare":
-                children[:] = filter_worker_directories(children)
-            elif "__pycache__" in children:
-                children.remove("__pycache__")
-            for name in files:
-                path = Path(parent) / name
-                is_hook = directory == ".githooks" and not path.suffix and ".sh" in suffixes
-                if (path.suffix in suffixes or is_hook) and path.is_file():
-                    paths.add(path)
-    return sorted(paths)
 
 
 def extract_ast_imports(source: str, package: str, name: str, add) -> None:
@@ -355,215 +214,20 @@ def python_execution_modules(modules: dict, directory: str) -> dict:
     return resolved
 
 
-def script_dependency_closure(seeds: frozenset[str], sources: dict[str, str]) -> set[str]:
-    paths = {
-        ".".join(
-            PurePosixPath(name).with_suffix("").parts[:-1]
-            if name.endswith("/__init__.py")
-            else PurePosixPath(name).with_suffix("").parts
-        ): name
-        for name in sources
-        if name.endswith(".py") and not name.startswith("selftests/")
-    }
-    selected = set(seeds)
-    pending_shell = list(seeds)
-    pattern = (
-        r"(?:\bScripts/|\$(?:SCRIPT_ROOT|BIT101_SCRIPTS_DIR|\{SCRIPT_ROOT\}|"
-        r"\{BIT101_SCRIPTS_DIR\})/)([A-Za-z0-9_./-]+\.(?:sh|py))"
-    )
-    while pending_shell:
-        name = pending_shell.pop()
-        if not name.endswith(".sh"):
-            continue
-        source = "\n".join(
-            line for line in sources.get(name, "").splitlines() if not line.lstrip().startswith("#")
-        )
-        for dependency in re.findall(pattern, source):
-            dependency = PurePosixPath(dependency).as_posix()
-            if dependency in sources and dependency not in selected:
-                selected.add(dependency)
-                pending_shell.append(dependency)
-    py_seeds = [seed for seed in selected if seed in sources and seed.endswith(".py")]
-    if py_seeds:
-        resolved = python_execution_modules(paths, "")
-        graph = python_import_dependencies({mod: sources[p] for mod, p in resolved.items()})
-        pending = [mod for mod, p in resolved.items() if p in selected]
-        visited = set()
-        while pending:
-            module = pending.pop()
-            if module in visited:
-                continue
-            visited.add(module)
-            selected.add(resolved[module])
-            pending.extend(graph[module] - visited)
-    return selected
-
-
-@cache
-def script_inputs(seeds: frozenset[str], excluded: frozenset[str] = frozenset()) -> set[str]:
-    sources = {
-        path.relative_to(SCRIPT_ROOT).as_posix(): path.read_text(encoding="utf-8")
-        for suffix in ("*.py", "*.sh")
-        for path in SCRIPT_ROOT.rglob(suffix)
-        if "__pycache__" not in path.parts
-    }
-    return script_dependency_closure(
-        seeds - excluded, {name: source for name, source in sources.items() if name not in excluded}
-    )
-
-
-def swift_module_imports(source: str) -> set[str]:
-    return set(
-        re.findall(
-            r"\bimport\s+(?:(?:class|struct|enum|protocol|func|var|let|typealias)\s+)?`?(\w+)",
-            source,
-        )
-    )
-
-
-@cache
-def sampled_module_inputs(host: str) -> frozenset[str]:
-    modules = {path.name: path for path in (ROOT / "Modules").iterdir() if path.is_dir()}
-    graph = {
-        name: set().union(
-            *(
-                swift_module_imports(path.read_bytes().decode("utf-8"))
-                for path in (directory / "Sources").rglob("*.swift")
-            )
-        )
-        & modules.keys()
-        for name, directory in modules.items()
-    }
-    if host == "icloud":
-        roots = (
-            set().union(
-                *(
-                    swift_module_imports(path.read_bytes().decode("utf-8"))
-                    for path in (ROOT / "BIT101-iOS").rglob("*.swift")
-                    if "Cloud" in path.name
-                )
-            )
-            & modules.keys()
-        )
-        roots |= (
-            swift_module_imports(
-                (ROOT / "BIT101-iOSTests/ManualICloudCrossDeviceDrillTests.swift")
-                .read_bytes()
-                .decode("utf-8")
-            )
-            & modules.keys()
-        )
-        if not roots:
-            raise ValueError("iCloud 采样需要明确的生产模块依赖。")
-    else:
-        route = "community-writes" if host == "community-writes" else "network"
-        roots = {
-            owner.split(".")[0]
-            for owner in SERVICE_CAPABILITY_RULES
-            if route in owner_capability_routes(owner)
-        } & modules.keys()
-    pending, included = list(roots), set()
-    while pending:
-        name = pending.pop()
-        if name in included:
-            continue
-        included.add(name)
-        pending.extend(graph[name] - included)
-    return frozenset(included)
-
-
-def _group_test_and_script_scope(
-    group: str, host: str, build: bool, root: str, name: str, preset: bool
-):
-    path = PurePosixPath(name)
-    if host == "modules":
-        return root == "ModuleTests" or preset, TEST_SCRIPTS
-    if host in APP_TEST_GROUPS:
-        return root == "BIT101-iOSTests" or build and root == "BIT101-iOSUITests", TEST_SCRIPTS
-    if host == "ui":
-        ui_docs = {"docs/UI_INTERACTION_COVERAGE.md", "Scripts/ui-interactions.json"}
-        return root == "BIT101-iOSUITests" or name in ui_docs, TEST_SCRIPTS
-    if host in NETWORK_GROUPS:
-        tests = (
-            root == "Cloudflare"
-            and path.suffix != ".md"
-            or (build or group == "network-drill")
-            and root == "BIT101-iOSTests"
-        )
-        return tests, BUILD_SCRIPTS | VALIDATION_SCRIPTS | {
-            "run-extended-tests.sh",
-            "release-network-drill.sh",
-        }
-    if host == "icloud":
-        tests = (
-            root == "BIT101-iOSTests"
-            if build
-            else name == "BIT101-iOSTests/ManualICloudCrossDeviceDrillTests.swift"
-        )
-        return tests, BUILD_SCRIPTS | VALIDATION_SCRIPTS | {
-            "run-extended-tests.sh",
-            "run_icloud_cross_device_drill.sh",
-            "workflow/icloud-drill-support.sh",
-        }
-    if host == "manual-device":
-        return False, {"workflow/validation_manual.py", "workflow/validation_media.py"}
-    if host in {"restore", "archive"}:
-        return False, BUILD_SCRIPTS | VALIDATION_SCRIPTS
-    raise ValueError(f"需要登记验证组的输入范围：{group}")
-
-
-def includes_input(name: str, group: str) -> bool:
-    if not group or group == "audit":
-        return True
-    build = group.startswith("build-")
-    host = group.removeprefix("build-")
-    host = {
-        "release": "all",
-        "network-drill": "network",
-        "icloud-drill": "icloud",
-        "icloud-cleanup": "icloud",
-    }.get(host, host)
-    path = PurePosixPath(name)
-    root = path.parts[0]
-    product = name in PRODUCT_FILES or root in PRODUCT_ROOTS and path.suffix != ".md"
-    if host == "modules":
-        product = name == "Package.swift" or root == "Modules" and path.suffix != ".md"
-    elif host == "manual-device":
-        product = product or root == "Cloudflare" and path.suffix != ".md"
-    elif root == "Modules" and not build and host in NETWORK_GROUPS | {"icloud"}:
-        product = product and len(path.parts) > 1 and path.parts[1] in sampled_module_inputs(host)
-    preset = name.startswith("BIT101-iOSTests/Presets/")
-    tests, scripts = _group_test_and_script_scope(group, host, build, root, name, preset)
-    excluded = (
-        AUDIT_IMPLEMENTATIONS if not build and host in NETWORK_GROUPS | {"icloud"} else frozenset()
-    )
-    compiled_tests = (build or group == "network-drill") and host in NETWORK_GROUPS | {"icloud"}
-    return (
-        product
-        or tests
-        or name in SHARED_TEST_FILES
-        and (host in APP_TEST_GROUPS or compiled_tests)
-        or name in PERFORMANCE_TEST_FILES
-        and (host in APP_TEST_GROUPS | {"ui"} or compiled_tests)
-        or root == "Scripts"
-        and not name.startswith("Scripts/selftests/")
-        and PurePosixPath(*path.parts[1:]).as_posix() in script_inputs(frozenset(scripts), excluded)
-    )
-
-
-def verification_dispatch(source: str) -> set[str]:
-    branches = [
-        body
-        for body in re.findall(r'\bcase\s+"?\$group"?\s+in\b(.*?)\besac\b', source, re.DOTALL)
-        if re.search(r"\bbit101_verify_step\b", body)
-    ]
-    if len(branches) != 1:
-        raise ValueError("聚合验证需要唯一的逐组执行分派。")
-    return {
-        group
-        for labels in re.findall(r"(?m)^\s*([a-zA-Z0-9_|-]+)\)", branches[0])
-        for group in labels.split("|")
-    }
+def repository_script_paths(root: Path, suffixes: set[str]) -> list[Path]:
+    paths = set()
+    for directory in ("Scripts", "Cloudflare", ".githooks"):
+        for parent, children, files in os.walk(root / directory):
+            if directory == "Cloudflare":
+                children[:] = filter_worker_directories(children)
+            elif "__pycache__" in children:
+                children.remove("__pycache__")
+            for name in files:
+                path = Path(parent) / name
+                is_hook = directory == ".githooks" and not path.suffix and ".sh" in suffixes
+                if (path.suffix in suffixes or is_hook) and path.is_file():
+                    paths.add(path)
+    return sorted(paths)
 
 
 def native_project_paths(project: dict, root: Path) -> dict[str, Path]:
@@ -627,31 +291,3 @@ def native_project_targets(project: dict, root: Path) -> list[tuple[str, set[str
                     sources.add(paths[reference])
         result.append((target["name"], declared, sources))
     return result
-
-
-PERFORMANCE_GROUPS = ("all", "catalyst", "ui")
-PERFORMANCE_SUITES = frozenset({"MaintenancePerformanceTests", "MaintenancePerformanceUITests"})
-CATALYST_PERFORMANCE_TESTS = frozenset(
-    {
-        "MaintenancePerformanceTests/testNativeCommunityFirstContentPerformance",
-        "MaintenancePerformanceTests/testAppShellTabSwitchingPerformance",
-    }
-)
-
-
-@cache
-def performance_workloads() -> dict:
-    return {
-        name: (row["testIdentifier"], row["input"])
-        for name, row in json.loads(
-            (ROOT / "BIT101-iOSTests/PerformanceWorkloads.json").read_text(encoding="utf-8")
-        ).items()
-    }
-
-
-def performance_group(test: str) -> str:
-    if test.startswith("MaintenancePerformanceUITests/"):
-        return "ui"
-    if test in CATALYST_PERFORMANCE_TESTS:
-        return "catalyst"
-    return "all"

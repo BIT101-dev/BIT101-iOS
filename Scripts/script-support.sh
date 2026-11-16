@@ -47,10 +47,6 @@ bit101_acquire_artifact_lock() {
     BIT101_EXTENDED_TESTS_LOCK_HELD "$@"
 }
 
-bit101_invalidate_restore() {
-  python3 "$ROOT_DIR/Scripts/workflow/validation_restore.py" invalidate
-}
-
 bit101_install_mac_app() {
   python3 - "$1" "$2" <<'PYMACINSTALL'
 import ctypes
@@ -105,10 +101,7 @@ bit101_catalyst_signing_arguments() {
 }
 
 bit101_build_cache() {
-  python3 "$ROOT_DIR/Scripts/workflow/compiler_cache.py" "$ROOT_DIR" "$@" || return $?
-  if [[ "${1:-}" == --maintenance ]]; then
-    python3 "$ROOT_DIR/Scripts/workflow/validation_performance.py" recover-batch
-  fi
+  python3 "$ROOT_DIR/Scripts/workflow/compiler_cache.py" "$ROOT_DIR" "$@"
 }
 
 bit101_run_logged() {
@@ -124,7 +117,7 @@ bit101_run_logged() {
 bit101_xcode_test_selections() {
   python3 - "$@" <<'PY'
 import sys
-from validation_evidence import xcode_test_selections
+from validation_test_areas import xcode_test_selections
 
 try:
     print("\n".join(xcode_test_selections(sys.argv[1], sys.argv[2:])))
@@ -135,35 +128,25 @@ PY
 
 bit101_ui_test_selections() {
   python3 - "$@" <<'PY'
-import os
 import sys
-from validation_evidence import PERFORMANCE_SUITES, normalized_test_id, test_inventory
+from swift_scope_facts import normalized_test_id
+from validation_test_areas import test_inventory
 
-all_tests = sorted(normalized_test_id(test) for test in test_inventory("ui"))
-simulator = os.getenv("BIT101_UI_SELECTION_SIMULATOR") == "1"
-tests = [
-    test for test in all_tests if not simulator or test.split("/", 1)[0] not in PERFORMANCE_SUITES
-]
+tests = sorted(normalized_test_id(test) for test in test_inventory("ui"))
 selected = []
 for keyword in sys.argv[1:]:
     name = keyword.removesuffix("()").casefold()
-
-    def matched(pool):
-        return [
-            test
-            for test in pool
-            if name
-            and (
-                name == test.casefold()
-                or name in test.split("/", 1)[0].casefold()
-                or name in test.split("/", 1)[1].casefold()
-            )
-        ]
-
-    matches = matched(tests)
+    matches = [
+        test
+        for test in tests
+        if name
+        and (
+            name == test.casefold()
+            or name in test.split("/", 1)[0].casefold()
+            or name in test.split("/", 1)[1].casefold()
+        )
+    ]
     if not matches:
-        if simulator and matched(all_tests):
-            raise SystemExit("模拟器入口排除性能测试，请在对应实体平台执行。")
         raise SystemExit(f"请核对 UI 用例关键词：{keyword}")
     selected.extend(matches)
 print("\n".join(dict.fromkeys(selected)))
@@ -325,38 +308,10 @@ bit101_verify_step() {
     return 0
   fi
   local started_at=$SECONDS
-  if [[ "$label" == modules ]] && python3 "$ROOT_DIR/Scripts/validation_evidence.py" check-group \
-    modules >/dev/null 2>&1; then
-    echo "[验证通过] modules · 复用当前源码和执行环境的完整证据"
-    return 0
-  fi
   local step_status=0
-  local result_step=false
-  case "$label" in
-    all|ui|catalyst)
-      result_step=true
-      if (( ${#completed_result_groups[@]} == 0 )); then
-        result_lines="$(python3 "$ROOT_DIR/Scripts/workflow/validation_performance.py" begin-full \
-          "$label")" || return $?
-        completed_result_groups=("${(@f)result_lines}")
-        completed_result_groups=("${(@)completed_result_groups:#}")
-      else
-        python3 "$ROOT_DIR/Scripts/workflow/validation_performance.py" begin-batch append || \
-          return $?
-      fi
-      ;;
-  esac
-  BIT101_VALIDATION_RESULT_BATCH_HELD=1 "$@" || step_status=$?
+  "$@" || step_status=$?
   if (( step_status == 130 || step_status == 143 )); then exit "$step_status"; fi
-  if $result_step; then
-    completed_result_groups+=("$label")
-    python3 "$ROOT_DIR/Scripts/workflow/validation_performance.py" retain-batch \
-      "${completed_result_groups[@]}" || step_status=$?
-  fi
   if (( step_status == 0 )); then bit101_check_verification_audit || step_status=$?; fi
-  if (( step_status == 0 )); then
-    python3 "$ROOT_DIR/Scripts/validation_evidence.py" check-group "$label" || step_status=$?
-  fi
   if (( step_status == 0 )); then
     echo "[验证通过] $label · $(( SECONDS - started_at )) 秒"
   else
@@ -367,18 +322,15 @@ bit101_verify_step() {
 
 bit101_prepare_simulator_test_host() {
   simulator_prepare_pid=
-  if [[ "${GITHUB_ACTIONS:-false}" == true || "$mode" == ui ]]; then
+  if [[ "$mode" == ui ]]; then
     (
     bit101_run_logged "$DERIVED_ROOT/simulator.log" "模拟器测试环境就绪" python3 - \
-      "$SIMULATOR_DEVICE" "$ROOT_DIR" "$mode" "${GITHUB_ACTIONS:-false}" <<'PYREADY'
+      "$SIMULATOR_DEVICE" "$ROOT_DIR" <<'PYREADY'
 from pathlib import Path
 import sys
-from validation_coverage import prepare_simulator_photos, prepare_simulator_system
+from validation_coverage import prepare_simulator_photos
 
-if sys.argv[4] == "true":
-    prepare_simulator_system(sys.argv[1], Path(sys.argv[2]), ui=sys.argv[3] == "ui")
-else:
-    prepare_simulator_photos(sys.argv[1], Path(sys.argv[2]))
+prepare_simulator_photos(sys.argv[1], Path(sys.argv[2]))
 PYREADY
     ) &
     simulator_prepare_pid=$!
@@ -414,23 +366,6 @@ PYHOST
   fi
   if (( simulator_build_status )); then return "$simulator_build_status"; fi
   if (( simulator_prepare_status )); then return "$simulator_prepare_status"; fi
-  if [[ "${GITHUB_ACTIONS:-false}" == true && "$mode" == ui ]]; then
-    simulator_app_started=$SECONDS
-    simulator_app_status=0
-    python3 - "$SIMULATOR_DEVICE" "$DERIVED_ROOT/Build/Products" >> \
-      "$DERIVED_ROOT/simulator.log" 2>&1 <<'PYAPPREADY' || simulator_app_status=$?
-from pathlib import Path
-import sys
-from validation_coverage import prepare_simulator_ui
-
-prepare_simulator_ui(sys.argv[1], Path(sys.argv[2]))
-PYAPPREADY
-    if (( simulator_app_status )); then
-      tail -40 "$DERIVED_ROOT/simulator.log" >&2
-      return "$simulator_app_status"
-    fi
-    echo "[完成] 模拟器 App 就绪 · $(( SECONDS - simulator_app_started )) 秒"
-  fi
 }
 
 bit101_show_audit_log() {

@@ -811,11 +811,84 @@ def script_findings() -> list[str]:
     return errors
 
 
-from ci_workflow_rules import audit_wiring_findings as ci_audit_wiring_findings
+def project_build_setting_findings(root: Path, project: dict) -> list[str]:
+    errors: list[str] = []
+    objects = project["objects"]
+    project_cfg_ids = objects[objects[project["rootObject"]]["buildConfigurationList"]][
+        "buildConfigurations"
+    ]
+    has_string_catalogs = any(
+        path.suffix in {".xcstrings", ".strings"}
+        for folder in (
+            "BIT101-iOS",
+            "Modules",
+            "BIT101ScheduleWidgets",
+            "BIT101Watch",
+            "BIT101WatchWidgets",
+        )
+        if (root / folder).is_dir()
+        for path in (root / folder).rglob("*")
+    )
+    for identifier in project_cfg_ids:
+        cfg = objects[identifier]
+        settings = cfg.get("buildSettings", {})
+        if cfg.get("isa") != "XCBuildConfiguration" or "SWIFT_COMPILATION_MODE" not in settings:
+            continue
+        expected = "DEBUG $(inherited)" if cfg.get("name") == "Debug" else "$(inherited)"
+        if settings.get("SWIFT_ACTIVE_COMPILATION_CONDITIONS") != expected:
+            errors.append("App 工程编译条件需要保持纯净 Debug 与 Release 配置")
+        if not has_string_catalogs:
+            for flag in ("STRING_CATALOG_GENERATE_SYMBOLS", "SWIFT_EMIT_LOC_STRINGS"):
+                if settings.get(flag) == "YES":
+                    errors.append(f"project.pbxproj: 无本地化目录时应关闭 {flag} 以加速编译")
+    return list(dict.fromkeys(errors))
 
 
 def audit_wiring_findings() -> list[str]:
-    return ci_audit_wiring_findings(ROOT, scheme_inventory_findings, extension_dependency_findings)
+    import json
+    import subprocess
+
+    errors: list[str] = []
+    audit_path = ROOT / "Scripts/run-static-audit.sh"
+    if not audit_path.is_file():
+        errors.append("Scripts/run-static-audit.sh: 静态检查入口不存在")
+    else:
+        audit_source = audit_path.read_text(encoding="utf-8")
+        for marker, message in (
+            ("npm audit --audit-level=high", "依赖漏洞检查缺失"),
+            ("audit_runner.py", "静态检查协调器未接入"),
+            ("artifact-hygiene", "编译缓存与产物维护检查缺失"),
+        ):
+            if marker not in audit_source:
+                errors.append(f"Scripts/run-static-audit.sh: {message}")
+    hook_path = ROOT / ".githooks/pre-commit"
+    if not hook_path.is_file() or "audit_runner.py --staged" not in hook_path.read_text(
+        encoding="utf-8"
+    ):
+        errors.append(".githooks/pre-commit: 提交前检查需要接入 audit_runner.py --staged")
+    workflow_path = ROOT / ".github/workflows/ci.yml"
+    if not workflow_path.is_file():
+        errors.append(".github/workflows/ci.yml: CI 工作流不存在")
+    project = json.loads(
+        subprocess.check_output(
+            [
+                "plutil",
+                "-convert",
+                "json",
+                "-o",
+                "-",
+                str(ROOT / "BIT101-iOS.xcodeproj/project.pbxproj"),
+            ],
+            text=True,
+        )
+    )
+    errors.extend(project_build_setting_findings(ROOT, project))
+    errors.extend(extension_dependency_findings(project))
+    schemes_dir = ROOT / "BIT101-iOS.xcodeproj/xcshareddata/xcschemes"
+    if schemes_dir.is_dir():
+        schemes = {p.name: p.read_text(encoding="utf-8") for p in schemes_dir.glob("*.xcscheme")}
+        errors.extend(scheme_inventory_findings(schemes))
+    return errors
 
 
 def extension_dependency_findings(project: dict) -> list[str]:

@@ -99,7 +99,7 @@ def _violated_routes(targets: list, reasons: dict, allowed: set[str]) -> list[li
 def automatic_school_fetch_findings(
     syntax_index: dict[str, dict], *, shared_types: SwiftTypeIndex | None = None
 ) -> list[str]:
-    from validation_compilation import active_swift_source
+    from swift_source_index import active_swift_source
 
     prod_index = {
         path: facts for path, facts in syntax_index.items() if not is_test_source_path(path, ROOT)

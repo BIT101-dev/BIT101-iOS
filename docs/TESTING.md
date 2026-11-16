@@ -234,51 +234,14 @@ iPhone 与 Catalyst 使用同一 Apple ID，并可访问 KVS、CloudKit Producti
 
 ## CI 与覆盖率
 
-日常 PR、main 推送与默认手动工作流执行完整静态审计。标准编译和原生行为在本地定向复验、手动完整验收及发布工作流执行。
+PR、`main` 推送与手动工作流按 [CI 工作流](../.github/workflows/ci.yml) 在 `xcode-27` 上执行完整静态检查及自测，并运行全部 SwiftPM 模块离线测试，使用 `actions/cache` 复用编译缓存。
 
-```sh
-gh workflow run ci.yml --ref main -f full_check=true
-gh run rerun 运行编号 --failed
-```
+App 平台行为测试、UI 自动化、真机装机、线上接口演练和 iCloud 双端同步均在本机通过项目脚本执行，按进程退出码与测试汇总判定通过状态。
 
-手动 `full_check` 按 [CI 工作流](../.github/workflows/ci.yml)执行登记的模块、编译与行为验证。UI 交互通过本地验收入口执行，发布所需的真机、线上服务与跨端证据由对应专项提供。版本标签和 `release_check` 核对发布回执，手动发布同时填写 `validation_tag`。新增提交自动取消同分支常规旧运行，发布流程保留设备恢复时间。
+[验证配置](../Scripts/workflow/validation_guide.py)维护模块与 App 行覆盖率下限；快捷领域分组归属集中在 [测试库存](../Scripts/workflow/validation_test_areas.py)。
 
-反馈汇总从最近 20 次 CI 运行中，按工作流、分支和触发方式选取最新完成结果，展示当前失败的运行；历史日志由 GitHub Actions 保留。
+## 分发签名与代码格式
 
-托管任务采用工作流登记的 Apple 工具链镜像；真机验收通过本地 Mac 与已连接的 iPhone 执行。外部 PR 的运行器准入和审批由仓库及组织设置管理。维护者审查外部 PR 时，使用 GitHub 实际 merge 提交创建 `review-validation` 分支，并填写 `review_pr`；提交与目标分支变化后重新验收。
-
-版本标签和 `release_check` 按所属验证组复用成功结果和公共缓存；`full_check` 在当次执行全部组。
-
-每种设备的一轮 UI 验收硬上限为 3600 秒，计时包含排队、准备、编译、测试、恢复和汇总。真机、模拟器及聚合流程中的 UI 入口共用独立计时监督；到期立即回收所属进程并以 124 失败退出，环境中的较长额度按固定上限截断。其余测试与 drill 合计目标为 30 分钟以内。验证证据和模拟器生产记录的 `durationSeconds` 保存所属入口的实际耗时，CI 诊断产物保留这些采样以便比较。取消任务上传有大小限制的文本诊断，常规成功与失败按产物清单上传完整诊断。
-
-[验证策略](../Scripts/workflow/validation_guide.py)维护 macOS、iOS、App 及 UI 的版本化行覆盖门槛，目标提交门槛参与合并验收。行覆盖、实际状态断言和控件交互分别提供各自证据。关键失败、账号变化、取消和恢复路径按 [状态规范库存](../Scripts/workflow/validation_test_areas.py)维护；新增行为同步补充对应复验。各平台覆盖率按实际编译源码统计。
-
-## 发布与人工专项
-
-获得对应专项授权后，`Scripts/run-extended-tests.sh verify` 聚合自动组，包含真机、社区线上写入、iCloud 往返和正式归档。入口在执行前显示实际分组；可显式选择分组，例如 `verify audit modules`、`verify all ui`。`--self-test` 为审计附加检查器复验，`--sms` 启用学校短信专项，两个选项可以组合。最终发布同时核对网络、学校短信、社区写入、iCloud、正式归档、设备恢复及人工专项。核心设备与外部采样采用 24 小时有效期。
-
-人工专项覆盖最低系统、分发签名、首次登录、安装路径、系统自动填充、照片、日历、定位、通知、外部交接、网页、Widget、Watch、消息、资料写入、举报、iPad 布局和反馈送达。每项保存实际操作、观察结果、通过或失败状态、观察时间和原始附件。`manual-schema` 按场景专项输出字段说明、附件编码、能力观察和动作结构；缺失字段显示完整路径，专项校验失败时标明所属场景。[人工证据规范](../Scripts/workflow/validation_manual.py)维护具体校验规则。发布证据核对当前分发二进制、归档与可执行 UUID，整包输入共同约束实际安装产物的验收身份。
-
-```sh
-python3 Scripts/validation_evidence.py manual-schema photos
-python3 Scripts/validation_evidence.py manual 检查项 \
-  --operation "实际操作" --result "观察结果" --outcome passed \
-  --observed-at "实际观察的 ISO 8601 时间" --evidence 本地附件路径
-```
-
-系统权限专项覆盖授权、拒绝、设置撤销与恢复。最低平台和安装专项记录实际设备、系统、应用版本、构建、分发来源和可执行 UUID。照片、Widget、Watch 和真实系统投递通过设备观察验收；邮件送达绑定正式报告、存储记录与实际收件头。
-
-- 分发验收先执行 `Scripts/build-install-device.sh archive-signed`，再通过 Xcode 的 App Store 导出流程取得最终 `.app`，运行 `python3 Scripts/validate_distribution.py 导出应用路径`。
-- 签名、描述文件、团队、版本、平台、最低系统、扩展归属、权益和最终隐私清单共同形成 `build/DeviceInstall/distribution-signing.json`，并登记到 `distribution-signing` 人工专项。
-- 发布上传同时向 App Store Connect 交付当前归档中的 App 与各扩展 dSYM，按 [Apple 的符号上传说明](https://developer.apple.com/documentation/xcode/building-your-app-to-include-debugging-information)操作；在对应版本的处理结果中确认符号接收，将平台回执登记为该专项的证据。
-- 固定归档路径在下一次归档时覆盖，后续商店崩溃报告使用该版本已上传的符号解析。
-
-性能采样使用 [性能负载](../BIT101-iOSTests/PerformanceWorkloads.json)和原始 XCTest 指标，比较同设备、系统、工具链及生产配置下的耗时与内存。完整行为和 UI 运行后，通过 `Scripts/run-extended-tests.sh performance anchor 批准人` 保存批准标准，后续候选使用 `performance current`。
-
-提交全部改动后，`python3 Scripts/validation_evidence.py bind` 绑定完整本地证据，`python3 Scripts/validation_evidence.py check` 核对当前输入、环境、结果和提交。发布回执通过 `python3 Scripts/ci_evidence.py publish v公开版本号` 生成固定 `release-receipt.json` 附件，按发布授权上传。公开回执保存必要的版本、提交、执行状态及采样身份，完整设备、邮件和影像证据从本地报告审阅。
-
-验证输入、结果批次、缓存和 CI 汇总协议见[开发与验证基础设施](ARCHITECTURE.md#开发与验证基础设施)。
-
-### 代码格式
-
-`Scripts/format-code.py` 格式化维护源码，参数可指定文件。Swift 使用仓库的 `.swift-format`，Python 使用 Ruff，JavaScript 使用 Prettier；字符串与嵌入 Python 的排版保留原始值与语法树。结构限制由 `Scripts/checks/audit_runner.py` 统一验收，提交钩子和 CI 共用该入口。
+- 分发验收先执行 `Scripts/build-install-device.sh archive-signed`，再通过 Xcode 的 App Store 导出流程取得最终 `.app`，运行 `python3 Scripts/validate_distribution.py 导出应用路径` 核对签名、描述文件、团队、版本、平台、最低系统、扩展归属、权益和隐私清单，生成 `build/DeviceInstall/distribution-signing.json`。
+- 发布上传同时向 App Store Connect 交付当前归档中的 App 与各扩展 dSYM，按 [Apple 的符号上传说明](https://developer.apple.com/documentation/xcode/building-your-app-to-include-debugging-information)操作。
+- `Scripts/format-code.py` 格式化维护源码，参数可指定文件。Swift 使用仓库的 `.swift-format`，Python 使用 Ruff，JavaScript 使用 Prettier；结构限制由 `Scripts/checks/audit_runner.py` 统一验收，提交钩子和 CI 共用该入口。

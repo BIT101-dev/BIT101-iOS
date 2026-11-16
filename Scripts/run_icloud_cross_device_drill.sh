@@ -164,19 +164,7 @@ if ! bit101_require_device "${CLEANUP_DEVICE_ID:-}"; then
   if $CLEANUP_ONLY; then PHONE_AVAILABLE=false; else exit 1; fi
 fi
 BIT101_VALIDATION_RUN_ID="$RUN_ID"
-validation_group=icloud
-if $CLEANUP_ONLY; then validation_group=icloud-cleanup; fi
-BIT101_VALIDATION_INPUT_IDENTITY="$(python3 "$ROOT_DIR/Scripts/validation_evidence.py" digest \
-  "$validation_group")"
-export BIT101_VALIDATION_INPUT_IDENTITY BIT101_VALIDATION_RUN_ID
-finish_early_validation() {
-  local drill_status=$?
-  trap - EXIT ZERR INT TERM
-  python3 "$ROOT_DIR/Scripts/validation_evidence.py" record "$validation_group" "$drill_status" || \
-    drill_status=$?
-  exit "$drill_status"
-}
-trap finish_early_validation EXIT
+export BIT101_VALIDATION_RUN_ID
 DEVICE_ID="${BIT101_XCODE_DEVICE_ID:-}"
 mkdir -p "$DERIVED_ROOT"
 python3 - "$ROOT_DIR/BIT101-iOS/BIT101-iOS.entitlements" "$DERIVED_ROOT/signing.entitlements" <<'PY'
@@ -188,17 +176,16 @@ entitlements = plistlib.loads(Path(sys.argv[1]).read_bytes())
 entitlements["com.apple.developer.icloud-container-environment"] = "Production"
 Path(sys.argv[2]).write_bytes(plistlib.dumps(entitlements))
 PY
-PYTHONPATH="$ROOT_DIR/Scripts${PYTHONPATH:+:$PYTHONPATH}" python3 - "$SUMMARY_PATH" "$RUN_ID" \
-  "$DEVICE_ID" "$CLEANUP_ONLY" <<'PY'
+python3 - "$SUMMARY_PATH" "$RUN_ID" "$DEVICE_ID" "$CLEANUP_ONLY" <<'PY'
 import json
 from datetime import datetime, timezone
 from pathlib import Path
 import sys
-from validation_evidence import report_lock, write_report
+from swift_scope_facts import file_lock
 
 path = Path(sys.argv[1])
-with report_lock(path=path):
-    if sys.argv[4] == "true":
+with file_lock(path=path):
+    if sys.argv[4] == "true" and path.is_file():
         report = json.loads(path.read_text())
         report["cleanupStartedAt"] = datetime.now(timezone.utc).isoformat()
         report.pop("cleanupFinishedAt", None)
@@ -210,7 +197,7 @@ with report_lock(path=path):
             "stages": [],
             "testsStarted": False,
         }
-    write_report(report, path=path)
+    path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
 PY
 
 
@@ -250,16 +237,15 @@ finish_drill() {
       if (( drill_status == 0 )); then drill_status=1; fi
     fi
   fi
-  PYTHONPATH="$ROOT_DIR/Scripts${PYTHONPATH:+:$PYTHONPATH}" python3 - "$SUMMARY_PATH" \
-    "$drill_status" "$CLEANUP_ONLY" <<'PY'
+  python3 - "$SUMMARY_PATH" "$drill_status" "$CLEANUP_ONLY" <<'PY'
 import json
 from datetime import datetime, timezone
 from pathlib import Path
 import sys
-from validation_evidence import report_lock, write_report
+from swift_scope_facts import file_lock
 
 path = Path(sys.argv[1])
-with report_lock(path=path):
+with file_lock(path=path):
     report = json.loads(path.read_text()) if path.is_file() else {"stages": []}
     if sys.argv[3] == "true":
         report["cleanupExitCode"] = int(sys.argv[2])
@@ -268,11 +254,9 @@ with report_lock(path=path):
     else:
         report["exitCode"] = int(sys.argv[2])
         report["finishedAt"] = datetime.now(timezone.utc).isoformat()
-    write_report(report, path=path)
+    path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
 PY
   report_result "$SUMMARY_PATH"
-  python3 "$ROOT_DIR/Scripts/validation_evidence.py" record "$validation_group" "$drill_status" || \
-    drill_status=$?
   if (( drill_status == 0 )); then
     echo "iCloud Drill 验证与清理完成。"
   fi
@@ -329,17 +313,17 @@ for host, platform in (("Phone", "iphoneos"), ("Mac", "maccatalyst")):
         raise SystemExit(f"{host} 验收宿主需要 CloudKit Production 签名环境")
 PY
 echo "[同步] 真机与 Mac 宿主并行验证成绩 KVS 与课表 CloudKit"
-PYTHONPATH="$ROOT_DIR/Scripts${PYTHONPATH:+:$PYTHONPATH}" python3 - "$SUMMARY_PATH" <<'PYSTARTED'
+python3 - "$SUMMARY_PATH" <<'PYSTARTED'
 import json
 from pathlib import Path
 import sys
-from validation_evidence import report_lock, write_report
+from swift_scope_facts import file_lock
 
 path = Path(sys.argv[1])
-with report_lock(path=path):
+with file_lock(path=path):
     report = json.loads(path.read_text())
     report["testsStarted"] = True
-    write_report(report, path=path)
+    path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
 PYSTARTED
 PHONE_TESTS_STARTED=true
 (

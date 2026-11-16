@@ -230,7 +230,7 @@ def _function_calls_transport(facts: dict, function: dict) -> bool:
 def business_methods(
     index: dict, *, types: SwiftTypeIndex | None = None
 ) -> dict[str, list[tuple[str, dict]]]:
-    from validation_compilation import active_swift_source
+    from swift_source_index import active_swift_source
     from validation_guide import EXPLICIT_CAPABILITY_METHODS, SERVICE_CAPABILITY_RULES
     from validation_inputs import NATIVE_PRODUCT_ROOTS
 

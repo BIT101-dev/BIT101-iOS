@@ -67,8 +67,6 @@ fixed_children = {
         "shell-parse.log",
         "swift-parse.log",
         "worker-parse.log",
-        "compilation-conditions.json",
-        "compilation-conditions.lock",
         "source-facts.sqlite",
         "source-facts.sqlite-journal",
         "source-facts.lock",
@@ -99,13 +97,6 @@ fixed_children = {
         "ui-tests-build.log",
         "failure-hierarchy.txt",
         "diagnostics",
-        "validation-evidence.json",
-        "validation-evidence.lock",
-        "ci-validation-result.json",
-        "ci-diagnostics.txt",
-        "manual-scenarios.json",
-        "performance-measurements.json",
-        "release-receipt.json",
         "simulator-device.json",
         "simulator.log",
         "runtime.log",
@@ -146,8 +137,6 @@ fixed_children = {
         "BIT101-iOS.xcarchive",
         "build.log",
         "distribution-signing.json",
-        "restore-readiness.json",
-        "restore-process.json",
     },
 }
 SELF_TEST_ARTIFACTS = frozenset(
@@ -206,19 +195,10 @@ def artifact_name_allowed(parent: str, name: str) -> bool:
 
 
 def committed_children(folder: Path) -> list[Path]:
-    if folder.name == "static-audit":
-        with (folder / "compilation-conditions.lock").open("a") as lock:
+    if folder.name == "icloud-cross-device-drill":
+        with (folder / "report.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            (folder / "compilation-conditions.incoming").unlink(missing_ok=True)
-            return list(folder.iterdir())
-    report_name = {
-        "extended-automation": "validation-evidence",
-        "icloud-cross-device-drill": "report",
-    }.get(folder.name)
-    if report_name:
-        with (folder / (report_name + ".lock")).open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            (folder / (report_name + ".incoming")).unlink(missing_ok=True)
+            (folder / "report.incoming").unlink(missing_ok=True)
             return list(folder.iterdir())
     return list(folder.iterdir())
 
@@ -313,10 +293,7 @@ def check_mac_disk_usage(app: Path) -> int:
             library / "Group Containers" / "group.BIT101-dev.BIT101-iOS.shared",
             temporary / "schedule-cloud-images.json",
         ]
-        + [
-            home / ("Documents") / name
-            for name in (("restore-readiness.json"), ("network-drill-request.json"))
-        ]
+        + [home / "Documents/network-drill-request.json"]
         + [cache / name for cache in caches for name in ("BIT101GalleryImages", "BIT101ImageCache")]
         + [temporary / "BIT101Previews"]
     )

@@ -1,6 +1,8 @@
 "Resolve compilation units, source fact queries, visible variables, and shared call-graph closures."
 
 from collections import deque
+from contextlib import contextmanager
+import fcntl
 from functools import cache
 from pathlib import Path
 
@@ -172,3 +174,18 @@ def visible_variables(
             variable.get("start", 0),
         ),
     )
+
+
+def normalized_test_id(identifier: str) -> str:
+    base = identifier.strip().split("(", 1)[0]
+    parts = [part for part in base.split("/") if part]
+    return "/".join(parts[-2:]) if len(parts) >= 2 else base
+
+
+@contextmanager
+def file_lock(*, path: Path):
+    lock_path = path.with_suffix(".lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path.open("a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        yield

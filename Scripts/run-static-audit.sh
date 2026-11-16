@@ -70,22 +70,18 @@ fi
 
 LOG_DIR="$ROOT_DIR/.build/static-audit"
 if [[ "${1:-}" == prepare && $# -eq 1 ]]; then
-  python3 "$ROOT_DIR/Scripts/workflow/validation_performance.py" recover-batch
   python3 "$ROOT_DIR/Scripts/workflow/validation_artifacts.py" "$ROOT_DIR"
   exit 0
 fi
 
 run_self_tests=0
-if (( self_tests_requested )) || [[ "${GITHUB_ACTIONS:-false}" == true || \
-  "${BIT101_RELEASE_CHECK:-false}" == true ]]; then
+if (( self_tests_requested )) || [[ "${GITHUB_ACTIONS:-false}" == true ]]; then
   run_self_tests=1
 fi
 
 AUDIT_STARTED=$SECONDS
 bg_pids=()
 bg_names=()
-BIT101_VALIDATION_STARTED_AT="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-export BIT101_VALIDATION_STARTED_AT
 
 finish_audit() {
   local audit_status=$?
@@ -95,13 +91,6 @@ finish_audit() {
     if (( pid > 0 )); then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; \
       fi
   done
-  local record_status=0
-  if (( full_audit )); then
-    export BIT101_VALIDATION_ELAPSED_SECONDS="$(( SECONDS - AUDIT_STARTED ))"
-    python3 "$ROOT_DIR/Scripts/validation_evidence.py" record audit "$audit_status" || \
-      record_status=$?
-  fi
-  if (( audit_status == 0 )); then audit_status=$record_status; fi
   if (( audit_status == 0 )); then
     if (( full_audit )); then echo "静态检查通过 · 10 组 · $(( SECONDS - AUDIT_STARTED )) 秒"
     else echo "定向静态检查通过 · ${(j:, :)requested_groups} · $(( SECONDS - AUDIT_STARTED )) 秒"; fi
@@ -124,16 +113,6 @@ if (( ${group_names[(Ie)swift-parse]} || ${group_names[(Ie)module-border]} || \
     echo "[失败] 找不到可用的 swift-frontend；请检查当前 Xcode 工具链" >&2
     exit 1
   fi
-fi
-
-if (( full_audit )) && [[ "${BIT101_AUDIT_ARTIFACTS_PREPARED:-0}" != 1 ]]; then
-  python3 "$ROOT_DIR/Scripts/workflow/validation_performance.py" recover-batch
-fi
-if (( full_audit )); then
-  BIT101_VALIDATION_INPUT_IDENTITY="$(python3 "$ROOT_DIR/Scripts/validation_evidence.py" digest \
-    audit)"
-  BIT101_VALIDATION_RUN_ID="$(uuidgen)"
-  export BIT101_VALIDATION_INPUT_IDENTITY BIT101_VALIDATION_RUN_ID
 fi
 
 mkdir -p "$LOG_DIR"

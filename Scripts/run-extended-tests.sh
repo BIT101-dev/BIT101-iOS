@@ -8,7 +8,7 @@ if [[ "${1:-}" == -h || "${1:-}" == --help ]]; then
   echo "Scripts/run-extended-tests.sh modules            本机模块测试"
   echo \
     "Scripts/run-extended-tests.sh simulator 操作 [用例]  模拟器验收
-操作：info、prepare、build-ui、preview、inspect、app、ui、merge"
+操作：info、prepare、build-ui、preview、inspect、app、ui"
   echo "Scripts/run-extended-tests.sh simulator runtime 平台 版本或构建号  下载并安装 Apple silicon 运行时"
   echo \
     "Scripts/run-extended-tests.sh simulator runtime info
@@ -18,9 +18,8 @@ if [[ "${1:-}" == -h || "${1:-}" == --help ]]; then
   echo "Scripts/run-extended-tests.sh simulator devices clean 设备UDID...  保留登录与设置，清理缓存和临时文件"
   echo "Scripts/run-extended-tests.sh ui [用例关键词]...  真机 UI 测试，多个筛选合并执行"
   echo "Scripts/run-extended-tests.sh build [宿主]        编译测试宿主，默认 all"
-  echo "Scripts/run-extended-tests.sh report [json|coverage] 读取测试结果、用例树或覆盖率"
+  echo "Scripts/run-extended-tests.sh report              读取测试结果汇总"
   echo "Scripts/run-extended-tests.sh cache [info]        缓存维护与分项占用查询"
-  echo "性能：performance anchor 批准人；performance current；report performance-schema。"
   echo "分组：schedule、infrastructure、login、extensions、catalyst；组后可填写测试类/方法。"
   echo "宿主：all、modules、catalyst。"
   echo "专项：verify [--sms] [--self-test] [分组]... 聚合已授权专项；默认含真机、线上社区写入、iCloud 往返和归档。"
@@ -51,32 +50,9 @@ if [[ "${1:-}" == cache ]]; then
   bit101_build_cache --maintenance
   exit 0
 fi
-if [[ "${1:-}" == performance ]]; then
-  bit101_acquire_artifact_lock "$0" "$@"
-  python3 "$ROOT_DIR/Scripts/workflow/validation_performance.py" "${@:2}"
-  exit 0
-fi
-if [[ "${1:-}" == report || "${1:-}" == screenshot || "${1:-}" == activities || "${1:-}" == \
-  diagnostics ]]; then
-  case "$1" in
-    report) [[ $# -le 2 ]] || { echo \
-      "用法：Scripts/run-extended-tests.sh report [json|coverage|测试类/方法]" >&2; exit 64; } ;;
-    diagnostics) [[ $# -eq 1 ]] || { echo "用法：Scripts/run-extended-tests.sh diagnostics" >&2; exit \
-      64; } ;;
-    activities) [[ $# -eq 2 || ( $# -eq 3 && "$3" == json ) ]] || { echo \
-      "用法：Scripts/run-extended-tests.sh activities 测试类/方法 [json]" >&2; exit 64; } ;;
-    screenshot) [[ $# -eq 2 || $# -eq 3 ]] || { echo \
-      "用法：Scripts/run-extended-tests.sh screenshot 测试类/方法 [附件标识]" >&2; exit 64; } ;;
-    *) [[ $# -eq 2 ]] || { echo "请提供测试类/方法。" >&2; exit 64; } ;;
-  esac
-  case "$1:${2:-}" in
-      report:|report:json|report:coverage|report:performance|report:performance-run|\
-      report:performance-schema|activities:*) ;;
-    *) bit101_acquire_artifact_lock "$0" "$@" ;;
-  esac
+if [[ "${1:-}" == report || "${1:-}" == activities ]]; then
   python3 "$ROOT_DIR/Scripts/workflow/test_results.py" report \
-    "$DERIVED_ROOT/test-results.xcresult" \
-    "${2:-}" "$1" "$ROOT_DIR/Scripts" "${3:-}"
+    "$DERIVED_ROOT/test-results.xcresult" "${2:-}" "$1"
   exit 0
 fi
 
@@ -144,8 +120,8 @@ if [[ "$MODE" == "verify" ]]; then
   typeset -aU verification_groups
   verification_groups=("$@")
   if (( ${#verification_groups[@]} == 0 )); then
-      result_lines="$(python3 "$ROOT_DIR/Scripts/validation_evidence.py" verify-defaults)"
-      verification_groups=("${(@f)result_lines}")
+      verification_groups=(modules all catalyst ui network community-writes icloud build-archive \
+        audit)
   fi
   verification_needs_device=false
   for group in "${verification_groups[@]}"; do
@@ -229,17 +205,19 @@ if [[ "$BUILD_ONLY" == true && ${#TEST_SELECTIONS[@]} -gt 0 ]]; then
 fi
 
 validation_scope=full
-unset BIT101_VALIDATION_EXPECTED_TESTS
 if (( ${#TEST_SELECTIONS[@]} > 0 )); then
   validation_scope=selected
-  BIT101_VALIDATION_EXPECTED_TESTS="$(python3 "$ROOT_DIR/Scripts/workflow/test_results.py" select \
-    "$MODE" "${TEST_SELECTIONS[@]}")" || exit 64
-  export BIT101_VALIDATION_EXPECTED_TESTS
 fi
 if [[ "$MODE" == schedule || "$MODE" == infrastructure || "$MODE" == login || "$MODE" == \
   extensions ]] \
     && (( ${#TEST_SELECTIONS[@]} == 0 )); then
-  selections="$(python3 "$ROOT_DIR/Scripts/validation_evidence.py" suites "$MODE")" || exit 1
+  selections="$(python3 - "$MODE" <<'PY'
+import sys
+from validation_test_areas import TEST_AREA_SUITES
+
+print("\n".join(sorted(TEST_AREA_SUITES[sys.argv[1]])))
+PY
+)" || exit 1
   TEST_SELECTIONS=("${(@f)selections}")
 fi
 validation_group="$MODE"
@@ -261,21 +239,9 @@ else
   TEST_DESTINATION="platform=iOS,id=$BIT101_XCODE_DEVICE_ID"
   SIGNING_ARGS=(-allowProvisioningUpdates)
 fi
-BIT101_VALIDATION_RUN_ID="$(uuidgen)"
-BIT101_VALIDATION_INPUT_IDENTITY="$(python3 "$ROOT_DIR/Scripts/validation_evidence.py" digest \
-  "$validation_group")"
-export BIT101_VALIDATION_RUN_ID BIT101_VALIDATION_INPUT_IDENTITY
-typeset -a retained_result_groups=()
-MAC_TEST_SESSION=0
-MAC_APP_RESTORE=0
 finish_validation() {
   local validation_status=$?
   trap - EXIT ZERR INT TERM
-  if [[ "$MAC_TEST_SESSION" == 1 ]]; then
-    python3 "$ROOT_DIR/Scripts/workflow/validation_restore.py" mac-resume \
-      "$HOME/Applications/BIT101-iOS.app" "$MAC_APP_RESTORE" || validation_status=$?
-  fi
-  export BIT101_VALIDATION_ELAPSED_SECONDS="$(( SECONDS - WORKFLOW_STARTED_SECONDS ))"
   if [[ "$validation_group" == modules && "$BUILD_ONLY" == false ]] && (( validation_status )); then
     python3 "$ROOT_DIR/Scripts/workflow/test_results.py" module-metrics "" \
       "$DERIVED_ROOT/test-metrics.txt" "$ROOT_DIR" "$validation_status" || true
@@ -288,24 +254,11 @@ finish_validation() {
     fi
     echo "[测试工作流] ${workflow_seconds} 秒"
   fi
-  python3 "$ROOT_DIR/Scripts/validation_evidence.py" record "$validation_group" \
-    "$validation_status" "$validation_scope" || validation_status=$?
-  if (( ${#retained_result_groups[@]} )); then
-    python3 "$ROOT_DIR/Scripts/workflow/validation_performance.py" retain-selected \
-      "$validation_group" "${retained_result_groups[@]}" || validation_status=$?
-  fi
   exit "$validation_status"
 }
 trap finish_validation EXIT ZERR
 trap 'exit 130' INT
 trap 'exit 143' TERM
-
-if [[ "$MODE" == catalyst && "$BUILD_ONLY" == false ]]; then
-  MAC_APP_RESTORE="$(python3 "$ROOT_DIR/Scripts/workflow/validation_restore.py" mac-pause \
-    "$HOME/Applications/BIT101-iOS.app")"
-  MAC_TEST_SESSION=1
-fi
-
 
 if [[ "$MODE" == ui && ${#TEST_SELECTIONS[@]} -gt 0 ]]; then
   echo "[筛选] ${#TEST_SELECTIONS[@]} 项 UI 用例 · 同一批次执行"
@@ -313,19 +266,6 @@ fi
 
 mkdir -p "$DERIVED_ROOT"
 if ! $BUILD_ONLY; then
-  if [[ "$MODE" != modules && "${BIT101_VALIDATION_RESULT_BATCH_HELD:-0}" != 1 ]]; then
-    if [[ "$validation_scope" == selected ]]; then
-      result_lines="$(python3 "$ROOT_DIR/Scripts/workflow/validation_performance.py" \
-        begin-selected)"
-      retained_result_groups=("${(@f)result_lines}")
-      retained_result_groups=("${(@)retained_result_groups:#}")
-    else
-      result_lines="$(python3 "$ROOT_DIR/Scripts/workflow/validation_performance.py" begin-full \
-        "$validation_group")"
-      retained_result_groups=("${(@f)result_lines}")
-      retained_result_groups=("${(@)retained_result_groups:#}")
-    fi
-  fi
   python3 - "$DERIVED_ROOT/diagnostics" <<'PYDIAGNOSTICS'
 from pathlib import Path
 import sys
@@ -418,9 +358,6 @@ run_native_test_batch() {
     project_args=(-xctestrun "$ui_plan_path" -derivedDataPath "$DERIVED_ROOT")
     test_action=test-without-building
   fi
-  if [[ "$BUILD_ONLY" == false && "$MODE" != catalyst ]]; then
-    bit101_invalidate_restore || return $?
-  fi
   if [[ "$BUILD_ONLY" == false ]]; then execution_args+=(-test-timeouts-enabled YES); fi
   local inventory_label="$MODE · 功能覆盖率"
   if (( performance_only )); then inventory_label="$MODE · 性能测量"; fi
@@ -432,6 +369,7 @@ run_native_test_batch() {
     verbosity_args=()
     export NSUnbufferedIO=YES
   fi
+  rm -rf "$RESULT_BUNDLE"
   if bit101_run_logged "$log" "$inventory_label 输出" xcodebuild "$test_action" \
     "${verbosity_args[@]}" \
     "${project_args[@]}" \
@@ -467,49 +405,24 @@ run_tests() {
     only_testing=("-only-testing:$TEST_BUNDLE/$group")
   fi
 
-  local performance_testing=() functional_testing=()
-  local selected_test performance_suite="$TEST_BUNDLE/MaintenancePerformanceTests"
-  if [[ "$MODE" == ui ]]; then performance_suite="$TEST_BUNDLE/MaintenancePerformanceUITests"; fi
+  local extra_skips=()
   if ! $BUILD_ONLY && (( ${#only_testing[@]} == 1 )) \
-    && [[ "${only_testing[1]}" == "-only-testing:$TEST_BUNDLE" ]]; then
-    local drill_skips=()
-    if [[ "$TEST_BUNDLE" == "BIT101-iOSTests" ]]; then
-      local drill_suites drill_suite
-      drill_suites="$(python3 "$ROOT_DIR/Scripts/validation_evidence.py" drill-suites)"
-      for drill_suite in "${(@f)drill_suites}"; do
-        if [[ -n "$drill_suite" ]]; then
-          drill_skips+=("-skip-testing:$TEST_BUNDLE/$drill_suite")
-        fi
-      done
-    fi
-    performance_testing=("-only-testing:$performance_suite")
-    functional_testing=("${only_testing[@]}" "-skip-testing:$performance_suite" "${drill_skips[@]}")
-  else
-    for selected_test in "${only_testing[@]}"; do
-      case "$selected_test" in
-        */MaintenancePerformanceTests|*/MaintenancePerformanceTests/*|\
-        */MaintenancePerformanceUITests|*/MaintenancePerformanceUITests/*)
-          performance_testing+=("$selected_test") ;;
-        *) functional_testing+=("$selected_test") ;;
-      esac
+    && [[ "${only_testing[1]}" == "-only-testing:BIT101-iOSTests" ]]; then
+    local drill_suites drill_suite
+    drill_suites="$(python3 - <<'PY'
+from validation_test_areas import DRILL_ONLY_SUITES
+
+print("\n".join(DRILL_ONLY_SUITES))
+PY
+)"
+    for drill_suite in "${(@f)drill_suites}"; do
+      if [[ -n "$drill_suite" ]]; then
+        extra_skips+=("-skip-testing:BIT101-iOSTests/$drill_suite")
+      fi
     done
   fi
-  if ! $BUILD_ONLY && (( ${#performance_testing[@]} && ${#functional_testing[@]} )); then
-    if run_native_test_batch 1 "${performance_testing[@]}"; then :
-    else exit_code=$?; fi
-    python3 "$ROOT_DIR/Scripts/workflow/validation_performance.py" stage-native-performance || \
-      return $?
-    if run_native_test_batch 0 "${functional_testing[@]}"; then :
-    else exit_code=$?; fi
-    python3 "$ROOT_DIR/Scripts/workflow/validation_performance.py" merge-native-performance || \
-      return $?
-    export BIT101_TEST_PERFORMANCE_ONLY=0
-  else
-    local performance_only=0
-    if ! $BUILD_ONLY && (( ${#performance_testing[@]} )); then performance_only=1; fi
-    if run_native_test_batch "$performance_only" "${only_testing[@]}"; then :
-    else exit_code=$?; fi
-  fi
+  if run_native_test_batch 0 "${only_testing[@]}" "${extra_skips[@]}"; then :
+  else exit_code=$?; fi
   TEST_DURATION_SECONDS=$(( SECONDS - started_at ))
 
   if (( exit_code != 0 )) && ! $BUILD_ONLY; then

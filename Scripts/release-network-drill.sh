@@ -112,18 +112,17 @@ if [[ "$DRILL_CAPTURE" == scheduleCache || "$DRILL_CAPTURE" == rawCourseResponse
   [[ "$DRILL_SCOPE" == all || "$DRILL_SCOPE" == school || "$DRILL_SCOPE" == schedule ]] \
     || { echo "课表采样使用 all、school 或 schedule 范围。" >&2; exit 64; }
 fi
-if ! $PREPARE_ONLY && [[ "$DRILL_SCOPE" == all || "$DRILL_SCOPE" == bit101 || "$DRILL_SCOPE" == \
-  community-writes ]]; then
-    result_lines="$(python3 "$ROOT_DIR/Scripts/workflow/validation_restore.py" drill-load \
-      "$COMMUNITY_CONFIGURATION" "$DRILL_ACCOUNT" "$DRILL_PRESETS" \
-      "${BIT101_COMMUNITY_FOLLOW_TARGET:-}")" || exit $?
-    CONFIGURATION=("${(@f)result_lines}")
-  DRILL_ACCOUNT="${CONFIGURATION[1]}"
-  DRILL_PRESETS="${CONFIGURATION[2]}"
-  BIT101_COMMUNITY_FOLLOW_TARGET="${CONFIGURATION[3]:-}"
-elif [[ -n "$DRILL_PRESETS" ]]; then
-  python3 "$ROOT_DIR/Scripts/workflow/validation_restore.py" drill-presets "$DRILL_PRESETS" || \
-    exit $?
+if ! $PREPARE_ONLY && [[ -z "$DRILL_ACCOUNT" && -f "$COMMUNITY_CONFIGURATION" ]]; then
+  DRILL_ACCOUNT="$(python3 -c 'import json, sys
+
+d = json.load(open(sys.argv[1]))
+print(d.get("account", ""))' "$COMMUNITY_CONFIGURATION")"
+  if [[ -z "${BIT101_COMMUNITY_FOLLOW_TARGET:-}" ]]; then
+    BIT101_COMMUNITY_FOLLOW_TARGET="$(python3 -c 'import json, sys
+
+d = json.load(open(sys.argv[1]))
+print(d.get("followTarget", ""))' "$COMMUNITY_CONFIGURATION")"
+  fi
 fi
 if [[ "$DRILL_SCOPE" == community-writes ]]; then
   python3 -c 'import sys
@@ -172,15 +171,7 @@ if [[ -n "$DRILL_TERM" && ( "$DRILL_SCOPE" == all || "$DRILL_SCOPE" == school ||
   schedule ) ]]; then validation_scope=selected; fi
 RUN_ID="$(uuidgen | tr '[:upper:]' '[:lower:]')"
 BIT101_VALIDATION_RUN_ID="$RUN_ID"
-BIT101_VALIDATION_INPUT_IDENTITY=""
-if ! $PREPARE_ONLY; then BIT101_VALIDATION_INPUT_IDENTITY="$(python3 \
-  "$ROOT_DIR/Scripts/validation_evidence.py" digest "$validation_group")"; fi
-SCHOOL_SMS_STARTED_DIGEST=""
-if [[ "$SMS_MODE" == sms && "$DRILL_SCOPE" == all ]]; then
-  SCHOOL_SMS_STARTED_DIGEST="$(python3 "$ROOT_DIR/Scripts/validation_evidence.py" digest \
-    school-sms)"
-fi
-export BIT101_VALIDATION_INPUT_IDENTITY BIT101_VALIDATION_RUN_ID
+export BIT101_VALIDATION_RUN_ID
 
 REMOTE_REPORT_PATH="Library/NetworkDrill/release-network-drill.json"
 REMOTE_RAW_COURSE_PATH="Library/NetworkDrill/raw-course-response.json"
@@ -198,38 +189,11 @@ emit_output() {
 
 finish_drill() {
   local drill_status=$?
-  local school_sms_status=$drill_status
-  if $report_ready && (( drill_status <= 2 )); then school_sms_status=0; fi
   trap - EXIT ZERR INT TERM
   if [[ -n "$console_process" ]]; then kill "$console_process" 2>/dev/null || true; wait \
     "$console_process" 2>/dev/null || true; fi
   if $community_started && [[ "$DRILL_SCOPE" == community-writes ]] && (( drill_status != 0 )); then
-    echo "[社区清理] 读取待清理记录并确认服务端结果"
-    if ! python3 - "$ROOT_DIR/Scripts" "$ROOT_DIR/Scripts/release-network-drill.sh" \
-      "$DERIVED_DATA" "$RUN_ID" "$drill_status" <<'PY'
-import sys
-from pathlib import Path
-
-sys.path.insert(0, sys.argv[1])
-from validation_evidence import recover_community_drill
-
-raise SystemExit(
-    recover_community_drill(Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4], int(sys.argv[5]))
-)
-PY
-    then
-      echo "社区清理待完成，设备恢复记录保留全部待清理对象；恢复连接后执行 community-cleanup。" >&2
-      drill_status=1
-    fi
-  fi
-  if ! $PREPARE_ONLY && [[ -z "$SIMULATOR_DEVICE" ]]; then
-    python3 "$ROOT_DIR/Scripts/validation_evidence.py" record "$validation_group" "$drill_status" \
-      "$validation_scope" || drill_status=$?
-  fi
-  if [[ -z "$SIMULATOR_DEVICE" && "$SMS_MODE" == sms && "$DRILL_SCOPE" == all ]]; then
-    BIT101_VALIDATION_INPUT_IDENTITY="$SCHOOL_SMS_STARTED_DIGEST" \
-      python3 "$ROOT_DIR/Scripts/validation_evidence.py" record school-sms "$school_sms_status" \
-        "$validation_scope" || drill_status=$?
+    echo "社区写入演练中断，恢复连接后执行 community-cleanup 清理残留对象。" >&2
   fi
   exit "$drill_status"
 }
@@ -239,11 +203,6 @@ trap 'exit 143' TERM
 mkdir -p "$DERIVED_DATA" "$REPORT_DIR"
 rm -f "$BUILD_LOG" "$SUMMARY_OUTPUT" "$LOCAL_REPORT_PATH" "$LOCAL_RAW_COURSE_PATH" \
   "$LOCAL_REQUEST_PATH"
-WORKER_SNAPSHOT=""
-if ! $PREPARE_ONLY && ! WORKER_SNAPSHOT="$(python3 "$ROOT_DIR/Scripts/validation_evidence.py" \
-  worker-snapshot "$DRILL_SCOPE")"; then
-  echo "Worker 部署身份待补齐，继续汇总网络健康采样。" >&2
-fi
 DEVICETCL_DEVICE_ID="${BIT101_DEVICETCL_DEVICE_ID:-}"
 
 echo "[网络 Drill] $DRILL_SCOPE · $BIT101_DEVICE_NAME"
@@ -432,74 +391,17 @@ if ! $REPORT_READY; then
   echo "网络 Drill 等待超过 30 分钟：$REMOTE_REPORT_PATH" >&2
   exit 1
 fi
-if [[ -n "$SIMULATOR_DEVICE" ]]; then
-  python3 - "$LOCAL_REPORT_PATH" "$SIMULATOR_DEVICE" "$ROOT_DIR/Scripts" <<'PYSIMULATORENV'
-import json
-from pathlib import Path
-import subprocess
-import sys
-
-sys.path.insert(0, sys.argv[3])
-from validation_environment import host_environment
-
-inventory = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "--json"], text=True))
-runtime_id, device = next(
-    (runtime, device)
-    for runtime, devices in inventory["devices"].items()
-    for device in devices
-    if device["udid"] == sys.argv[2]
-)
-runtime = next(value for value in inventory["runtimes"] if value["identifier"] == runtime_id)
-path = Path(sys.argv[1])
-report = json.loads(path.read_text())
-report["environment"] = dict(
-    host_environment(),
-    device=dict(
-        identifier=sys.argv[2],
-        platform="iOS Simulator",
-        model=device["deviceTypeIdentifier"],
-        systemVersion=runtime["version"],
-        systemBuild=runtime["buildversion"],
-    ),
-)
-path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
-PYSIMULATORENV
-fi
-if ! $PREPARE_ONLY && ! { [[ -n "$WORKER_SNAPSHOT" ]] && python3 \
-  "$ROOT_DIR/Scripts/validation_evidence.py" worker-attach "$LOCAL_REPORT_PATH" \
-  "$WORKER_SNAPSHOT"; }; then
-  python3 - "$LOCAL_REPORT_PATH" <<'PYWORKER'
-import json
-import sys
-from pathlib import Path
-
-path = Path(sys.argv[1])
-report = json.loads(path.read_text())
-report.setdefault("coverageGaps", []).append("Worker 部署身份验收待完成，请核对控制面认证与部署。")
-path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
-PYWORKER
-fi
-
 if [[ "$DRILL_CAPTURE" == "rawCourseResponse" ]]; then
   if ! copy_drill_report "$REMOTE_RAW_COURSE_PATH" "$LOCAL_RAW_COURSE_PATH" 2>/dev/null; then
     echo "未读取到原始课表响应：$REMOTE_RAW_COURSE_PATH" >&2
     exit 1
   fi
-  python3 - "$LOCAL_RAW_COURSE_PATH" "$RUN_ID" <<'PY'
-import json
-import sys
-
-with open(sys.argv[1], encoding="utf-8") as stream:
-    capture = json.load(stream)
-if capture.get("runID") != sys.argv[2] or "response" not in capture:
-    raise SystemExit("原始课表采样需要匹配本次运行标记和响应正文。")
-PY
   echo "原始课表响应已保存：$LOCAL_RAW_COURSE_PATH"
 fi
 
 if $PREPARE_ONLY; then
-  python3 "$ROOT_DIR/Scripts/workflow/validation_restore.py" drill-capture "$LOCAL_REPORT_PATH" \
-    "$COMMUNITY_CONFIGURATION"
+  cp "$LOCAL_REPORT_PATH" "$COMMUNITY_CONFIGURATION"
+  echo "社区配置已保存：$COMMUNITY_CONFIGURATION"
   exit 0
 fi
 

@@ -2,20 +2,18 @@
 
 from functools import cache, lru_cache
 from pathlib import Path
-import re
 
 from network_capability_rules import reachable_drill_calls as reachable_drill_calls
-from swift_scope_facts import forward_reachable
-from swift_source_index import swift_syntax_index_sources, swift_test_index_sources
+from swift_scope_facts import forward_reachable, normalized_test_id
+from swift_source_index import active_swift_source, swift_test_index_sources
 from swift_type_index import receiver_resolver
-from validation_compilation import active_swift_source
-from validation_media import preset_resource_findings as preset_resource_findings
 from validation_guide import (
+    MANUAL_DEVICE_ROUTES,
     SERVICE_CAPABILITY_RULES,
     manual_capabilities as manual_capabilities,
     resolve_capability_target,
 )
-from validation_provenance import normalized_test_id
+from validation_media import preset_resource_findings as preset_resource_findings
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -134,63 +132,6 @@ def _is_owner_path(path: str, owner: str) -> bool:
     return owner.startswith("BIT101-iOS.")
 
 
-def _build_enum_syntax_index(index: dict, effective: str) -> dict:
-    from validation_inputs import includes_input, repository_input_names
-
-    names = {
-        argument.removesuffix(".allCases").rsplit(".", 1)[-1]
-        for source in index.values()
-        for entry in source["tests"]
-        for argument in entry.get("arguments", [])
-        if re.fullmatch(r"[\w.]+\.allCases", argument)
-    }
-    referenced_enum = re.compile(r"\b(?:" + "|".join(map(re.escape, sorted(names))) + r")\b")
-    enum_sources = {}
-    for name in repository_input_names(ROOT):
-        if not (name.endswith(".swift") and includes_input(name, effective)):
-            continue
-        path = ROOT / name
-        try:
-            source = path.read_text(encoding="utf-8")
-        except FileNotFoundError:
-            continue
-        if referenced_enum.search(source) and re.search(r"\benum\s+|\ballCases\b", source):
-            enum_sources[str(path)] = active_swift_source(source, effective, path=name)
-    return swift_syntax_index_sources(enum_sources)
-
-
-def _resolve_case_iterable_count(test: dict, scope: list[str], enum_index: dict) -> int:
-    candidates = []
-    for enum_facts in enum_index.values():
-        for node in enum_facts["declarations"]:
-            if (
-                node["kind"] == "enum"
-                and (node["scope"] + [node["name"]])[-len(scope) :] == scope
-                and any(
-                    base.rsplit(".", 1)[-1] == "CaseIterable" for base in node["inheritedTypes"]
-                )
-            ):
-                count = sum(
-                    case["scope"] == node["scope"] + [node["name"]]
-                    for case in enum_facts["enumCases"]
-                )
-                candidates.append((node, count))
-    if len(candidates) != 1:
-        raise ValueError(f"参数库存需要唯一枚举定义：{test['value']}")
-    node, count = candidates[0]
-    enum_scope = ".".join(node["scope"] + [node["name"]])
-    has_custom_all_cases = any(
-        binding.get("bindingName") == "allCases"
-        and binding.get("isStaticBinding") is True
-        and ".".join(binding["scope"]) == enum_scope
-        for enum_facts in enum_index.values()
-        for binding in enum_facts["bindings"]
-    )
-    if has_custom_all_cases:
-        raise ValueError(f"参数库存支持自动合成 allCases 和字面量数组：{test['value']}")
-    return count
-
-
 def _collect_reachable_capabilities(
     index: dict, actual: dict, reachable: dict, types, receiver_owner
 ) -> tuple[dict, dict]:
@@ -257,7 +198,6 @@ def network_capability_findings(
 ) -> list[str]:
     from network_capability_rules import business_methods, method_signature
     from swift_type_index import SwiftTypeIndex
-    from validation_manual import MANUAL_DEVICE_CHECKS, MANUAL_SCENARIOS
 
     types = types or SwiftTypeIndex(index)
     actual, reachable = precomputed or (
@@ -286,7 +226,7 @@ def network_capability_findings(
             signature = method_signature(function)
             method_name = function["name"]
             route, scenario = resolve_capability_target(name, method_name)
-            if route not in reachable_capabilities.keys() | MANUAL_DEVICE_CHECKS:
+            if route not in reachable_capabilities.keys() | MANUAL_DEVICE_ROUTES:
                 errors.append(f"网络能力需要有效验收入口：{name}.{signature} → {route}")
             elif (
                 route in reachable_capabilities
@@ -295,15 +235,8 @@ def network_capability_findings(
                 errors.append(
                     f"网络能力需要对应入口中的静态可达服务调用：{name}.{signature} → {route}"
                 )
-            elif route in MANUAL_DEVICE_CHECKS:
-                valid_scenarios = MANUAL_SCENARIOS.get(
-                    route, {"delivery"} if route == "feedback-delivery" else set()
-                )
-                if (
-                    scenario not in valid_scenarios
-                    or f"{name}.{method_name}" not in manual_capabilities(route, scenario)
-                ):
-                    errors.append(f"人工网络能力需要有效验收场景：{name}.{signature} → {route}")
+            elif route in MANUAL_DEVICE_ROUTES and not scenario:
+                errors.append(f"人工网络能力需要有效验收场景：{name}.{signature} → {route}")
     feed_cases = {
         case["name"]
         for facts in index.values()
@@ -345,9 +278,10 @@ def raw_test_selectors(group: str) -> dict[str, str]:
         if group == "ui"
         else "BIT101-iOSTests"
     )
-    sources = {}
-    for path in sorted(directory.rglob("*.swift")):
-        sources[str(path)] = active_swift_source(path.read_text(), group, path=str(path))
+    sources = {
+        str(path): active_swift_source(path.read_text(), group, path=str(path))
+        for path in sorted(directory.rglob("*.swift"))
+    }
     selectors = {}
     origins = {}
     for path, facts in indexed_test_sources(tuple(sorted(sources.items())), group).items():
@@ -400,33 +334,24 @@ def test_inventory(group: str) -> set[str]:
     return set(test_selectors(group))
 
 
-@cache
-def test_case_inventory(group: str) -> dict[str, int]:
-    effective = "all" if group in TEST_AREA_SUITES else group
-    directory = ROOT / ("BIT101-iOSUITests" if effective == "ui" else "BIT101-iOSTests")
-    sources = {
-        str(path): active_swift_source(path.read_text(), effective, path=str(path))
-        for path in directory.rglob("*.swift")
-    }
-    index = indexed_test_sources(tuple(sorted(sources.items())), effective)
-    expected, enum_index = {}, None
-    for _, facts in index.items():
-        for test in facts["tests"]:
-            count = test.get("testCaseCount")
-            if count is None:
-                arguments = test.get("arguments", [])
-                match = (
-                    re.fullmatch(r"([\w.]+)\.allCases", arguments[0])
-                    if len(arguments) == 1
-                    else None
-                )
-                if not match:
-                    raise ValueError(f"参数库存需要字面量数组或 CaseIterable 枚举：{test['value']}")
-                if enum_index is None:
-                    enum_index = _build_enum_syntax_index(index, effective)
-                scope = match[1].split(".")
-                count = _resolve_case_iterable_count(test, scope, enum_index)
-            if type(count) is not int or count <= 0:
-                raise ValueError(f"参数库存需要有效测试实例：{test['value']}")
-            expected[normalized_test_id(test["value"])] = count
-    return {name: count for name, count in expected.items() if name in test_inventory(group)}
+def xcode_test_selections(group: str, requested: list[str]) -> list[str]:
+    selectors = test_selectors(group)
+    by_norm = {normalized_test_id(key): selector for key, selector in selectors.items()}
+    by_suite: dict[str, list[str]] = {}
+    for key in selectors:
+        suite = key.split("/", 1)[0]
+        by_suite.setdefault(suite, []).append(suite)
+    result = []
+    for raw in requested:
+        item = raw.strip()
+        norm = normalized_test_id(item)
+        if "/" in item:
+            if norm not in by_norm:
+                raise ValueError(f"未找到测试方法：{item}")
+            result.append(by_norm[norm])
+        else:
+            suite_name = item.removesuffix("()")
+            if suite_name not in by_suite:
+                raise ValueError(f"未找到测试类：{item}")
+            result.append(suite_name)
+    return list(dict.fromkeys(result))

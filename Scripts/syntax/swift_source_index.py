@@ -39,8 +39,6 @@ def repository_swift_files() -> list[Path]:
 
 @cache
 def indexer_toolchain(compiler: Path, host_modules: Path) -> dict:
-    from validation_environment import environment_context
-
     files = [
         compiler,
         *(
@@ -55,7 +53,8 @@ def indexer_toolchain(compiler: Path, host_modules: Path) -> dict:
         if path.is_file():
             stat = path.stat()
             artifacts[str(path)] = {"size": stat.st_size, "modified": stat.st_mtime_ns}
-    return {"environment": environment_context("build-modules"), "artifacts": artifacts}
+    env = {k: os.environ.get(k, "") for k in ("DEVELOPER_DIR", "TOOLCHAINS")}
+    return {"environment": env, "artifacts": artifacts}
 
 
 @cache
@@ -920,3 +919,79 @@ def local_member_calls(source: str, names: tuple, context: tuple = ((), ())) -> 
         if any((owner[:depth] + kind, match[3]) in methods for depth in range(len(owner), -1, -1)):
             result.add(call["start"] + len(call["value"][: match.start(2)].encode()))
     return result
+
+
+def _eval_if_atom(atom: str, debug: bool, platform: str) -> bool:
+    negated = atom.startswith("!")
+    expr = atom[1:].strip() if negated else atom
+    if expr == "DEBUG":
+        result = debug
+    elif expr == "targetEnvironment(macCatalyst)":
+        result = platform == "macCatalyst"
+    elif expr.startswith("os(") and expr.endswith(")"):
+        target = expr[3:-1].strip()
+        result = platform in {"iOS", "macCatalyst"} if target == "iOS" else platform == target
+    elif expr.startswith("canImport(") and expr.endswith(")"):
+        mod = expr[10:-1].strip()
+        result = platform != "macOS" if mod in {"ActivityKit", "WatchConnectivity"} else True
+    else:
+        result = True
+    return (not result) if negated else result
+
+
+def _apply_if_directive(
+    levels: list[tuple[bool, bool]], kind: str, condition: str, debug: bool, platform: str
+) -> None:
+    if kind in {"if", "elseif"}:
+        selected = all(
+            _eval_if_atom(part.strip(), debug, platform)
+            for part in condition.strip().split("&&")
+            if part.strip()
+        )
+        if kind == "if":
+            levels.append((levels[-1][0] and selected, selected))
+        else:
+            _, taken = levels.pop()
+            levels.append((levels[-1][0] and not taken and selected, taken or selected))
+    elif kind == "else":
+        _, taken = levels.pop()
+        levels.append((levels[-1][0] and not taken, True))
+    elif len(levels) > 1:
+        levels.pop()
+
+
+def active_swift_source(
+    source: str,
+    group: str = "all",
+    *,
+    platform: str | None = None,
+    architecture: str | None = None,
+    path: str = "",
+) -> str:
+    del architecture
+    if "#if" not in source and "#else" not in source and "#endif" not in source:
+        return source
+    from swift_scope_facts import compilation_unit
+
+    unit = compilation_unit(path) if path else ""
+    eff_platform = platform or (
+        "watchOS"
+        if unit in {"BIT101Watch", "BIT101WatchWidgets"}
+        else "macOS"
+        if group == "modules"
+        else "macCatalyst"
+        if group == "catalyst"
+        else "iOS"
+    )
+    debug = group != "restore"
+    levels = [(True, False)]
+    active = []
+    for line, code in zip(source.split("\n"), swift_code(source).split("\n")):
+        masked = re.sub(r"[^\r\n]", lambda match: " " * len(match[0].encode()), line)
+        directive = re.match(r"\s*#(if|elseif|else|endif)\b(.*)", code)
+        if directive:
+            _apply_if_directive(levels, directive.group(1), directive.group(2), debug, eff_platform)
+            active.append(masked)
+        else:
+            active.append(line if levels[-1][0] else masked)
+    return "\n".join(active)

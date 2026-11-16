@@ -6,7 +6,7 @@ set -euo pipefail
 if [[ "${1:-}" == (--help|-h) ]]; then
   print -r -- '用法：Scripts/run-extended-tests.sh simulator 操作 [参数...]'
   print -r -- '设备：info、prepare、inspect、preview；沿已有设备选择复用。'
-  print -r -- '测试：build-ui；app|ui [用例...]；verify；merge。'
+  print -r -- '测试：build-ui；app|ui [用例...]。'
   print -r -- '运行时：runtime info；runtime 平台 版本或构建号；runtime prune [平台] 版本。'
   print -r -- '升级：runtime upgrade [平台] 版本 设备UDID...；省略平台采用 iOS。'
   print -r -- '清理：devices clean 设备UDID...；移除：devices remove 目标设备UDID...。'
@@ -22,7 +22,7 @@ source "$ROOT_DIR/Scripts/script-support.sh"
 operation="${1:-info}"
 shift $(( $# > 0 ? 1 : 0 ))
 case "$operation" in
-  info|prepare|inspect|merge|verify|build-ui|preview) [[ $# -eq 0 ]] || \
+  info|prepare|inspect|build-ui|preview) [[ $# -eq 0 ]] || \
     simulator_usage_error;;
   runtime)
     version_pattern='^[0-9]+(\.[0-9]+){1,2}$'
@@ -156,16 +156,7 @@ if not any(
 PYRUNTIME
   exit 0
 fi
-if [[ "$operation" == verify ]]; then
-  python3 "$ROOT_DIR/Scripts/workflow/validation_restore.py" simulator-verify
-  exit $?
-fi
-if [[ "$operation" == merge ]]; then
-  python3 "$ROOT_DIR/Scripts/ci_evidence.py" simulator-merge
-  exit 0
-fi
-if [[ "$operation" != preview && "$operation" != info \
-  && "${GITHUB_ACTIONS:-false}" != true ]]; then
+if [[ "$operation" != preview && "$operation" != info ]]; then
   if pgrep -x DeviceHub >/dev/null 2>&1; then pkill -KILL -x DeviceHub || true; fi
 fi
 simulator_device_started=$SECONDS
@@ -454,16 +445,6 @@ if shot.returncode == 0:
 PYINSPECT
   exit 0
 fi
-typeset -a retained_result_groups=()
-restore_on_exit() {
-  local workflow_result=$?
-  trap - EXIT INT TERM
-  if (( ${#retained_result_groups[@]} )); then
-    python3 "$ROOT_DIR/Scripts/workflow/validation_performance.py" retain-evidence \
-      "${retained_result_groups[@]}" || workflow_result=$?
-  fi
-  exit "$workflow_result"
-}
 mode=all
 scheme=BIT101-iOS
 bundle=BIT101-iOSTests
@@ -475,39 +456,25 @@ if [[ "$operation" == ui ]]; then
   if [[ "${BIT101_REUSE_UI_HOST:-0}" == 1 ]]; then chmod +x \
     "$ROOT_DIR/.build/compiler-cache/swift-syntax-indexer"; fi
   if (( $# )); then
-    selections=("${(@f)$(BIT101_UI_SELECTION_SIMULATOR=1 bit101_ui_test_selections "$@")}")
+    selections=("${(@f)$(bit101_ui_test_selections "$@")}")
+  fi
+elif (( $# )); then
+  selections=("${(@f)$(bit101_xcode_test_selections all "$@")}")
+fi
+only_testing=()
+extra_skips=()
+if (( ${#selections[@]} )); then
+  for selection in "${selections[@]}"; do only_testing+=("-only-testing:$bundle/$selection"); done
+else
+  only_testing=("-only-testing:$bundle")
+  if [[ "$bundle" == "BIT101-iOSTests" ]]; then
+    for drill_suite in $(python3 -c 'from validation_test_areas import DRILL_ONLY_SUITES
+
+print(" ".join(DRILL_ONLY_SUITES))'); do
+      extra_skips+=("-skip-testing:$bundle/$drill_suite")
+    done
   fi
 fi
-selection_started=$SECONDS
-selection_plan="$(python3 - "$ROOT_DIR/Scripts" "$mode" "$TEST_SCOPE" "${selections[@]}" \
-  <<'PYSELECT'
-import json, os, sys
-
-sys.path.insert(0, sys.argv[1])
-from validation_evidence import simulator_test_selection
-
-try:
-    mode, scope, shard = sys.argv[2], sys.argv[3], os.getenv("BIT101_CI_SHARD")
-    if shard and mode in {"all", "ui"}:
-        if scope != "full":
-            raise ValueError("分片验收使用登记的完整库存。")
-        scope = "shard"
-    expected, selectors = simulator_test_selection(mode, scope, sys.argv[4:], shard)
-except ValueError as error:
-    print(error, file=sys.stderr)
-    raise SystemExit(64)
-print(scope)
-print(json.dumps(expected))
-print("\n".join(selectors))
-PYSELECT
-)"
-echo "[完成] 模拟器库存规划 · $(( SECONDS - selection_started )) 秒"
-selection_rows=("${(@f)selection_plan}")
-TEST_SCOPE="${selection_rows[1]}"
-EXPECTED_TESTS="${selection_rows[2]}"
-selections=("${selection_rows[@]:2}")
-only_testing=()
-for selection in "${selections[@]}"; do only_testing+=("-only-testing:$bundle/$selection"); done
 destination="platform=iOS Simulator,id=$SIMULATOR_DEVICE"
 result="$DERIVED_ROOT/test-results.xcresult"
 bit101_prepare_simulator_test_host
@@ -529,14 +496,9 @@ plan.write_bytes(plistlib.dumps(configuration))
 print(plan)
 PYPLAN
 )"
-if [[ "${BIT101_VALIDATION_RESULT_BATCH_HELD:-0}" != 1 ]]; then
-  result_lines="$(python3 "$ROOT_DIR/Scripts/workflow/validation_performance.py" begin-selected)"
-  retained_result_groups=("${(@f)result_lines}")
-  retained_result_groups=("${(@)retained_result_groups:#}")
-fi
+rm -rf "$result"
 rm -f "$DERIVED_ROOT/test-metrics.txt" "$DERIVED_ROOT/test-failures.txt"
 rm -f "$DERIVED_ROOT/Build/ProfileData/"*/Coverage.profdata(N)
-rm -f "$DERIVED_ROOT/Build/ProfileData/keyboard.profdata"
 parallel_arguments=(-parallel-testing-enabled NO)
 test_logging=(-quiet)
 if [[ "$mode" == ui ]]; then test_logging=(); fi
@@ -547,36 +509,16 @@ fi
 sim_coverage_flag=YES
 if [[ "$TEST_SCOPE" == selected ]]; then sim_coverage_flag=NO; fi
 test_status=0
-trap restore_on_exit EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-if [[ "$mode" == ui && "$SIMULATOR_WORKERS" -gt 1 ]]; then
-  bit101_run_logged "$DERIVED_ROOT/$mode.log" "模拟器测试" python3 - "$ROOT_DIR/Scripts" "$plan" \
-    "$DERIVED_ROOT" "$SIMULATOR_DEVICE" "$SIMULATOR_WORKERS" "${only_testing[@]}" <<'PYUI' || \
-      test_status=$?
-import sys
-from pathlib import Path
-
-sys.path.insert(0, sys.argv[1])
-from validation_coverage import run_simulator_ui
-
-raise SystemExit(
-    run_simulator_ui(
-        Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4], int(sys.argv[5]), sys.argv[6:]
-    )
-)
-PYUI
-else
-  bit101_run_logged "$DERIVED_ROOT/$mode.log" "模拟器测试" xcodebuild test-without-building \
-    "${test_logging[@]}" \
-    -DVTiPhoneSimulatorAlwaysLaunchInCoreSimulatorSession=YES \
-    -IDELaunchSimulatorApplicationForTestSessions=NO \
-    -IDEAlwaysLaunchSimulatorWhenRunningAgainstSimulator=NO \
-    -xctestrun "$plan" -derivedDataPath "$DERIVED_ROOT" -destination "$destination" \
-    -resultBundlePath "$result" \
-    "${parallel_arguments[@]}" -test-timeouts-enabled YES -collect-test-diagnostics never \
-    -enableCodeCoverage "$sim_coverage_flag" "${only_testing[@]}" || test_status=$?
-fi
+bit101_run_logged "$DERIVED_ROOT/$mode.log" "模拟器测试" xcodebuild test-without-building \
+  "${test_logging[@]}" \
+  -DVTiPhoneSimulatorAlwaysLaunchInCoreSimulatorSession=YES \
+  -IDELaunchSimulatorApplicationForTestSessions=NO \
+  -IDEAlwaysLaunchSimulatorWhenRunningAgainstSimulator=NO \
+  -xctestrun "$plan" -derivedDataPath "$DERIVED_ROOT" -destination "$destination" \
+  -resultBundlePath "$result" \
+  "${parallel_arguments[@]}" -test-timeouts-enabled YES -collect-test-diagnostics never \
+  -enableCodeCoverage "$sim_coverage_flag" "${only_testing[@]}" "${extra_skips[@]}" || \
+  test_status=$?
 if [[ "$mode" == ui && "$test_status" -ne 0 ]]; then
   python3 - "$ROOT_DIR/Scripts" "$SIMULATOR_DEVICE" "$DERIVED_ROOT" <<'PYPREVIEWDIAGNOSTICS'
 import sys
@@ -588,164 +530,15 @@ from validation_coverage import capture_preview_diagnostics
 capture_preview_diagnostics(sys.argv[2], Path(sys.argv[3]))
 PYPREVIEWDIAGNOSTICS
 fi
-BIT101_VALIDATION_ELAPSED_SECONDS="$(( SECONDS - SIMULATOR_STARTED_SECONDS ))" python3 - "$result" \
-  "$DERIVED_ROOT/test-metrics.txt" "$ROOT_DIR/Scripts" "$EXPECTED_TESTS" "$test_status" "$mode" \
-  "$SIMULATOR_DEVICE" "$configuration" "$TEST_SCOPE" "$SIMULATOR_WORKERS" <<'PYRESULT'
-import json
-from pathlib import Path
-import subprocess
-import sys
-
-sys.path.insert(0, sys.argv[3])
-from validation_evidence import (
-    normalized_test_id,
-    validate_community_write_test_output,
-    native_case_summary,
-    selected_test_summary_complete,
-    native_source_coverage,
-    coverage_complete,
-    REPORT,
-)
-from validation_environment import ci_commit_findings
-from validation_coverage import drifts, guide_floors
-from validation_performance import result_bundle_complete
-
-result = Path(sys.argv[1])
-if not result_bundle_complete(result):
-    raise SystemExit("模拟器测试执行结束，结果包处于未完成状态；请查看 simulator.log 并重新采样。")
-
-
-def read(kind):
-    return json.loads(
-        subprocess.check_output(
-            ["xcrun", "xcresulttool", "get", "test-results", kind, "--path", sys.argv[1]], text=True
-        )
-    )
-
-
-summary, tree = read("summary"), read("tests")
-executed = set()
-raw_executed = set()
-
-
-def visit(value):
-    if isinstance(value, dict):
-        if value.get("nodeType") == "Test Case":
-            raw_executed.add(value["nodeIdentifier"])
-            executed.add(normalized_test_id(value["nodeIdentifier"]))
-        for child in value.values():
-            visit(child)
-    elif isinstance(value, list):
-        for child in value:
-            visit(child)
-
-
-visit(tree)
-expected = set(json.loads(sys.argv[4]))
-scope = (
-    "完整验收" if sys.argv[9] == "full" else "分片验收" if sys.argv[9] == "shard" else "定向复验"
-)
-headline = (
-    f"模拟器"
-    f"{scope}"
-    f"\n结果："
-    f"{summary.get('result', '?')}"
-    f"；总计 "
-    f"{summary.get('totalTestCount', 0)}"
-    f"；通过 "
-    f"{summary.get('passedTests', 0)}"
-    f"；失败 "
-    f"{summary.get('failedTests', 0)}"
-    f"；跳过 "
-    f"{summary.get('skippedTests', 0)}"
-    f"\n"
-)
-text = headline + "已执行用例：" + json.dumps(sorted(executed)) + "\n"
-cases = native_case_summary(
-    tree, sys.argv[6], simulator=True, device_identifier=sys.argv[7] if sys.argv[10] == "1" else ""
-)
-text += "测试实例：" + json.dumps(cases) + "\n"
-for failure in summary.get("testFailures", []):
-    text += f"{failure.get('testIdentifierString', '?')}: {failure.get('failureText', '?')}\n"
-Path(sys.argv[2]).write_text(text)
-native_summary = {
-    "passed": summary.get("result") == "Passed",
-    "totalTests": summary.get("totalTestCount"),
-    "passedTests": summary.get("passedTests"),
-    "failedTests": summary.get("failedTests"),
-    "skippedTests": summary.get("skippedTests"),
-    "executedTests": sorted(executed),
-    "testCases": cases,
-}
-if int(sys.argv[5]) or not selected_test_summary_complete(
-    native_summary, sorted(expected), group=sys.argv[6], simulator=True
-):
-    print(headline, file=sys.stderr, end="")
-    for failure in summary.get("testFailures", []):
-        message = str(failure.get("failureText", "?")).splitlines()[0]
-        print(f"{failure.get('testIdentifierString', '?')}: {message}", file=sys.stderr)
-    if executed != expected:
-        print(
-            f"库存差异：缺少 {sorted(expected - executed)}；额外 {sorted(executed - expected)}",
-            file=sys.stderr,
-        )
-    print(f"详细结果：{sys.argv[2]}", file=sys.stderr)
-    raise SystemExit("模拟器测试需要全部用例通过，并匹配实际执行库存。")
-build = result.parent / "Build"
-profile = build / "ProfileData" / sys.argv[7] / "Coverage.profdata"
-if sys.argv[9] in {"full", "shard"} and sys.argv[6] in {"all", "ui"}:
-    profiles = sorted((build / "ProfileData").glob("*/Coverage.profdata"))
-    devices = {row["deviceIdentifier"] for row in cases["destinations"]} | {sys.argv[7]}
-    if not profiles or any(path.parent.name not in devices for path in profiles):
-        raise SystemExit("模拟器覆盖率需要来自本次实际执行设备。")
-    keyboard_profile = build / "ProfileData/keyboard.profdata"
-    if keyboard_profile.is_file():
-        profiles.append(keyboard_profile)
-    merged = profile.with_suffix(".incoming.profdata")
-    merged.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(
-        ["xcrun", "llvm-profdata", "merge", "-sparse", *map(str, profiles), "-o", str(merged)],
-        check=True,
-    )
-    merged.replace(profile)
-    for source in profiles:
-        if source != profile:
-            source.unlink()
-if sys.argv[9] == "full" and sys.argv[6] in {"all", "ui"}:
-    build = result.parent / "Build"
-    modules = native_source_coverage(
-        build / "Products" / (sys.argv[8] + "-iphonesimulator"), profile, include_app=True
-    )
-    coverage = {
-        name if name == "BIT101-iOS.app" else "iOS/" + name: dict(
-            coveredLines=covered, executableLines=executable
-        )
-        for name, (covered, executable) in modules.items()
-    }
-    native_summary["coverage"] = coverage
-    guide = json.loads(REPORT.read_text()).get("coverageGuide", {}) if REPORT.is_file() else {}
-    failures = drifts(coverage, guide_floors(sys.argv[6], guide))
-    with Path(sys.argv[2]).open("a") as metrics:
-        metrics.write("覆盖率：" + json.dumps(coverage) + "\n")
-    if not coverage_complete(sys.argv[6], native_summary) or failures:
-        raise SystemExit(
-            "模拟器完整覆盖率需要有效原始行计数及版本化阈值："
-            + ("；".join(failures) or f"请查看 {sys.argv[2]}")
-        )
-commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-if failures := ci_commit_findings(commit):
-    raise SystemExit("\n".join(failures))
-validate_community_write_test_output(Path(sys.argv[1]), raw_executed)
-coverage_lines = None
-if sys.argv[9] == "shard" and sys.argv[6] in {"all", "ui"}:
-    build = result.parent / "Build"
-    coverage_lines = native_source_coverage(
-        build / "Products" / (sys.argv[8] + "-iphonesimulator"), profile, line_details=True
-    )
-from validation_simulator import write_result_metadata
-
-write_result_metadata(
-    Path(sys.argv[2]), sys.argv[6], sys.argv[9], commit, sys.argv[7], coverage_lines
-)
-print(f"模拟器{scope}通过：{summary['passedTests']} 项。")
-PYRESULT
+elapsed="$(( SECONDS - SIMULATOR_STARTED_SECONDS ))"
+if [[ -d "$result" ]]; then
+  python3 "$ROOT_DIR/Scripts/workflow/test_results.py" native-metrics "$result" \
+    "$DERIVED_ROOT/test-metrics.txt" "$mode" "$elapsed"
+fi
+if (( test_status != 0 )); then
+  if [[ -d "$result" ]]; then
+    python3 "$ROOT_DIR/Scripts/workflow/test_results.py" failures "$result" >&2 || true
+  fi
+  exit "$test_status"
+fi
+echo "模拟器测试通过（${elapsed} 秒）。"

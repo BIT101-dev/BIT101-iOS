@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from ci_workflow_rules import project_build_setting_findings
 from code_quality import (
     ast_has_view_request,
     check_duplicate_swift_imports,
     extension_dependency_findings,
+    project_build_setting_findings,
     scheme_inventory_findings,
 )
 from module_import_rules import graph_errors

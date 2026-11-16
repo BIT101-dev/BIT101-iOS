@@ -13,12 +13,10 @@ SWIFT_SYNTAX_SOURCE_NAMES = (
     "syntax/SwiftSyntaxMain.swift",
     "syntax/SwiftSyntaxFacts.swift",
 )
-SIMULATOR_SHARDS = {"all": 1, "ui": 3}
 SIMULATOR_WORKERS = {"app": 1, "ui": 1}
 UI_WORKFLOW_TIMEOUT_SECONDS = 60 * 60
 
 MAXIMUM_ATTACHMENT_BYTES = 32 * 1024 * 1024
-MAXIMUM_REPORT_BYTES = 128 * 1024 * 1024
 
 APP_TEST_GROUPS = {
     "all",
@@ -30,7 +28,6 @@ APP_TEST_GROUPS = {
     "extensions",
 }
 TEST_GROUPS = APP_TEST_GROUPS | {"modules", "ui"}
-CORE_GROUPS = {"all", "ui", "restore"}
 NETWORK_GROUPS = {"network", "ddl", "school-sms", "community-writes", "community-cleanup"}
 SCHOOL_SMS_PINGS = {
     "webvpn": {
@@ -51,20 +48,6 @@ SCHOOL_SMS_PINGS = {
         "lexue.ddl",
     },
 }
-RELEASE_GROUPS = {
-    "modules",
-    "all",
-    "catalyst",
-    "ui",
-    "network",
-    "school-sms",
-    "icloud",
-    "audit",
-    "restore",
-    "manual-device",
-    "build-archive",
-    "community-writes",
-}
 BUILD_HOSTS = {
     "all",
     "modules",
@@ -83,12 +66,6 @@ VERIFY_GROUPS = (
     "audit",
 )
 DEFAULT_VERIFY_GROUPS = tuple(group for group in VERIFY_GROUPS if group != "ddl")
-REVIEW_JOB_NAMES = {
-    "Static audit (Apple toolchain)",
-    "Release app and extension builds",
-    "Mac Catalyst behavior tests",
-    "iOS Simulator behavior tests",
-}
 
 
 def workflow_timeout_seconds(groups: tuple[str, ...]) -> int:
@@ -100,27 +77,6 @@ def workflow_timeout_seconds(groups: tuple[str, ...]) -> int:
         sum(UI_WORKFLOW_TIMEOUT_SECONDS if group == "ui" else 45 * 60 for group in set(groups))
         + 5 * 60
     )
-
-
-def workflow_conditions(group: str) -> tuple[str, ...]:
-    group = group.removeprefix("build-")
-    if group in {
-        "modules",
-        "all",
-        "catalyst",
-        "schedule",
-        "infrastructure",
-        "login",
-        "extensions",
-        "ui",
-        "icloud",
-        "icloud-drill",
-        "icloud-cleanup",
-        "network-drill",
-        *NETWORK_GROUPS,
-    }:
-        return ("DEBUG",)
-    return ()
 
 
 APP_COVERAGE_FLOOR = 35
@@ -405,6 +361,14 @@ EXPLICIT_CAPABILITY_METHODS: dict[str, frozenset[str]] = {
         {"updateUIView"}
     ),
 }
+
+
+MANUAL_DEVICE_ROUTES = frozenset(
+    target[0]
+    for _, (default_target, overrides) in SERVICE_CAPABILITY_RULES.items()
+    for target in (default_target, *overrides.values())
+    if isinstance(target, tuple)
+)
 
 
 def resolve_capability_target(owner: str, method_name: str) -> tuple[str, str | None]:

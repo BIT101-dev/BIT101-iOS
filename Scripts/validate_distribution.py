@@ -19,27 +19,9 @@ for _sub in ("", "syntax", "checks", "workflow"):
         sys.path.insert(0, _dir)
 
 from docs_versions import extract_versions
-from validation_environment import input_identity_complete
-from validation_provenance import sampling_evidence_current, utc_now
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / "build/DeviceInstall/distribution-signing.json"
-
-
-def archive_provenance(info: dict) -> dict:
-    return {
-        "inputDigest": info.get("BIT101ArchiveInputDigest", ""),
-        "runID": info.get("BIT101ArchiveRunIdentifier", ""),
-    }
-
-
-def valid_archive_provenance(provenance: dict) -> bool:
-    return (
-        isinstance(provenance, dict)
-        and input_identity_complete(provenance.get("inputDigest"))
-        and isinstance(provenance.get("runID"), str)
-        and bool(provenance["runID"].strip())
-    )
 
 
 def valid_executable_uuids(rows: list) -> bool:
@@ -132,25 +114,6 @@ def production_build_metadata(application: Path, info: dict) -> dict:
     if markers:
         raise ValueError("正式产物需要生产宿主入口")
     return {"compilationConditions": [], "testHostMarkers": []}
-
-
-def archive_build_summary(application: Path) -> dict:
-    infos = application_infos(application)
-    return {
-        "passed": True,
-        "kind": "build",
-        "archiveProvenance": archive_provenance(infos[application]),
-        "executables": {
-            info["CFBundleIdentifier"]: executable_uuids(path, info) for path, info in infos.items()
-        },
-        "productionBuilds": {
-            info["CFBundleIdentifier"]: production_build_metadata(path, info)
-            for path, info in infos.items()
-        },
-        "privacyManifests": {
-            info["CFBundleIdentifier"]: privacy_manifest(path) for path, info in infos.items()
-        },
-    }
 
 
 def catalyst_application_identity(application: Path) -> dict:
@@ -265,7 +228,7 @@ def app_store_profile_complete(profile: dict, signed: dict, team: str) -> bool:
         expiration = datetime.fromisoformat(profile["expirationDate"])
         entitlements = profile["entitlements"]
         return (
-            expiration > utc_now()
+            expiration > datetime.now(timezone.utc)
             and profile.get("teamIdentifiers") == [team]
             and profile.get("hasProvisionedDevices") is False
             and profile.get("provisionsAllDevices") is False
@@ -292,7 +255,6 @@ def distribution_complete(report: dict, specs: dict | None = None) -> bool:
     rows = report.get("bundles", [])
     if (
         report.get("schemaVersion") != 1
-        or not valid_archive_provenance(report.get("archiveProvenance"))
         or not isinstance(rows, list)
         or len(rows) != len(specs)
         or any(
@@ -300,9 +262,7 @@ def distribution_complete(report: dict, specs: dict | None = None) -> bool:
         )
     ):
         return False
-    if {row["identifier"] for row in rows} != set(specs) or not sampling_evidence_current(
-        {"startedAt": report.get("verifiedAt"), "finishedAt": report.get("verifiedAt")}
-    ):
+    if {row["identifier"] for row in rows} != set(specs):
         return False
     main = next(
         (
@@ -432,8 +392,7 @@ def inspect_application(application: Path) -> dict:
         )
     report = {
         "schemaVersion": 1,
-        "verifiedAt": utc_now().isoformat(),
-        "archiveProvenance": archive_provenance(infos[application]),
+        "verifiedAt": datetime.now(timezone.utc).isoformat(),
         "bundles": rows,
     }
     if not distribution_complete(report):

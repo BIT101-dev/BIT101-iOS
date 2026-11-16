@@ -22,7 +22,7 @@ for _sub in ("", "syntax", "checks", "workflow"):
     if _dir not in sys.path:
         sys.path.insert(0, _dir)
 
-from validation_provenance import report_lock
+from swift_scope_facts import file_lock as report_lock
 
 SUPPORTED_CAMPUSES = {"中关村校区", "良乡校区"}
 PRESET_PATH = (
