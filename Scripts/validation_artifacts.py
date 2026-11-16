@@ -29,7 +29,6 @@ cache_names = {
 DERIVED_ROOT_NAMES = (
     ".build/extended-automation",
     "build/DeviceInstall",
-    ".build/release-network-smoke",
     ".build/icloud-cross-device-smoke/Phone",
     ".build/icloud-cross-device-smoke/Mac",
 )
@@ -126,8 +125,12 @@ fixed_children = {
         "testPhoneRoundTrip.log",
         "testCleanup.log",
     },
-    ".build/release-network-smoke": derived_names
-    | {"build.log", "console.log", "report", "community-configuration.json"},
+    ".build/release-network-smoke": {
+        "build.log",
+        "console.log",
+        "report",
+        "community-configuration.json",
+    },
     ".build/release-network-smoke/report": {
         "network-smoke-summary.txt",
         "release-network-smoke.json",
@@ -646,7 +649,6 @@ def cache_space_report(root: Path) -> dict:
             for name in (
                 ".build/extended-automation/Build",
                 "build/DeviceInstall",
-                ".build/release-network-smoke/Build",
                 ".build/icloud-cross-device-smoke/Phone/Build",
                 ".build/icloud-cross-device-smoke/Mac/Build",
             )
@@ -805,6 +807,12 @@ def main(root: Path) -> None:
     shutil.rmtree(root / "Scripts/__pycache__", ignore_errors=True)
     shutil.rmtree(root / ".build/extended-automation/out", ignore_errors=True)
     shutil.rmtree(root / ".wrangler", ignore_errors=True)
+    for stale_name in derived_names:
+        stale_entry = root / ".build/release-network-smoke" / stale_name
+        if stale_entry.is_symlink() or stale_entry.is_file():
+            stale_entry.unlink(missing_ok=True)
+        elif stale_entry.is_dir():
+            shutil.rmtree(stale_entry, ignore_errors=True)
     for folder in ("", "Cloudflare", "BIT101-iOS", "Modules", "Scripts", "docs"):
         (root / folder / ".DS_Store").unlink(missing_ok=True)
     for relative in DERIVED_ROOT_NAMES:

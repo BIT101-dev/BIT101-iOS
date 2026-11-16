@@ -159,6 +159,10 @@ if [[ "$operation" == merge ]]; then
   python3 "$ROOT_DIR/Scripts/ci_evidence.py" simulator-merge
   exit 0
 fi
+if [[ "$operation" != preview && "$operation" != info \
+  && "${GITHUB_ACTIONS:-false}" != true ]]; then
+  if pgrep -x DeviceHub >/dev/null 2>&1; then pkill -KILL -x DeviceHub || true; fi
+fi
 simulator_device_started=$SECONDS
 if SIMULATOR_DEVICE="$(python3 - "$DERIVED_ROOT/simulator-device.json" "$operation" 2>> \
   "$DERIVED_ROOT/simulator.log" <<'PYDEVICE'
@@ -349,7 +353,7 @@ if operation != "build-ui" and (
             or subprocess.check_output(["xcode-select", "-p"], text=True).strip()
         )
         subprocess.run(
-            ["open", "-a", str(developer.parent / "Applications/DeviceHub.app")], check=True
+            ["open", "-g", "-a", str(developer.parent / "Applications/DeviceHub.app")], check=True
         )
 print(identifier)
 PYDEVICE
@@ -563,6 +567,9 @@ PYUI
 else
   bit101_run_logged "$DERIVED_ROOT/$mode.log" "模拟器测试" xcodebuild test-without-building \
     "${test_logging[@]}" \
+    -DVTiPhoneSimulatorAlwaysLaunchInCoreSimulatorSession=YES \
+    -IDELaunchSimulatorApplicationForTestSessions=NO \
+    -IDEAlwaysLaunchSimulatorWhenRunningAgainstSimulator=NO \
   -xctestrun "$plan" -derivedDataPath "$DERIVED_ROOT" -destination "$destination" \
     -resultBundlePath "$result" \
   "${parallel_arguments[@]}" -test-timeouts-enabled YES -collect-test-diagnostics never \

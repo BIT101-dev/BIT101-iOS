@@ -753,7 +753,6 @@ def cache_and_ui_products(fixture: Path) -> None:
 
     before = sample_after_build()
     for name in (
-        ".build/release-network-smoke/Build",
         ".build/icloud-cross-device-smoke/Phone/Build",
         ".build/icloud-cross-device-smoke/Mac/Build",
     ):

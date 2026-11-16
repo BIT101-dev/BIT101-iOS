@@ -743,7 +743,7 @@ def simulator_operation_startup_findings(device_program, runtime):
                 expected = [
                     ["xcrun", "simctl", "boot", "device"],
                     ["xcrun", "simctl", "bootstatus", "device", "-b"],
-                ] + ([["open", "-a", hub]] if operation == "preview" else [])
+                ] + ([["open", "-g", "-a", hub]] if operation == "preview" else [])
             if commands != expected:
                 findings.append(
                     "模拟器启动自测：托管准备请求启动，完整系统与本机初始化沿实际执行核对"

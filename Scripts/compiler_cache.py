@@ -325,6 +325,8 @@ def run_cache(arguments: list[str]) -> None:
         if maintenance:
             shutil.rmtree(root / ".build/static-audit/package-build", ignore_errors=True)
             shutil.rmtree(root / ".build/ui-authorization.logarchive", ignore_errors=True)
+            shutil.rmtree(root / ".build/release-network-smoke/Build", ignore_errors=True)
+            shutil.rmtree(root / ".build/release-network-smoke/Logs", ignore_errors=True)
             clear_diagnostic_exports(root / ".build/extended-automation/diagnostics")
             (shared / "compression-stage").unlink(missing_ok=True)
             for derived in derived_roots:

@@ -14,6 +14,7 @@ PREPARE_ONLY=false
 if [[ "${1:-}" == --check-config ]]; then CHECK_CONFIG_ONLY=true; shift; fi
 
 DERIVED_DATA="$ROOT_DIR/.build/release-network-smoke"
+DERIVED_ROOT="$ROOT_DIR/.build/extended-automation"
 COMMUNITY_CONFIGURATION="$DERIVED_DATA/community-configuration.json"
 BUILD_LOG="$DERIVED_DATA/build.log"
 CONSOLE_LOG="$DERIVED_DATA/console.log"
@@ -245,13 +246,18 @@ fi
 DEVICETCL_DEVICE_ID="${BIT101_DEVICETCL_DEVICE_ID:-}"
 
 echo "[网络 Smoke] $SMOKE_SCOPE · $BIT101_DEVICE_NAME"
+SMOKE_BUILD_ARGS=()
+if [[ -n "$SIMULATOR_DEVICE" ]]; then SMOKE_BUILD_ARGS=(ONLY_ACTIVE_ARCH=YES); fi
 if bit101_run_logged "$BUILD_LOG" "Debug 网络采样构建输出" xcodebuild build \
   -quiet \
   -project "$PROJECT" \
   -scheme BIT101-iOS \
   -configuration Debug \
   -destination "$SMOKE_DESTINATION" \
-  -derivedDataPath "$DERIVED_DATA" \
+  -derivedDataPath "$DERIVED_ROOT" \
+  "${SMOKE_BUILD_ARGS[@]}" \
+  ENABLE_TESTABILITY=YES ENABLE_CODE_COVERAGE=YES \
+  SWIFT_TREAT_WARNINGS_AS_ERRORS=YES GCC_TREAT_WARNINGS_AS_ERRORS=YES \
   "${SMOKE_SIGNING[@]}"; then
   BUILD_STATUS=0
 else
@@ -262,7 +268,7 @@ if [[ $BUILD_STATUS -ne 0 ]]; then
   exit $BUILD_STATUS
 fi
 
-SMOKE_APP_PATH="$DERIVED_DATA/Build/Products/Debug-$SMOKE_PLATFORM/BIT101-iOS.app"
+SMOKE_APP_PATH="$DERIVED_ROOT/Build/Products/Debug-$SMOKE_PLATFORM/BIT101-iOS.app"
 bit101_invalidate_restore
 if [[ -n "$SIMULATOR_DEVICE" ]]; then
   xcrun simctl install "$SIMULATOR_DEVICE" "$SMOKE_APP_PATH"

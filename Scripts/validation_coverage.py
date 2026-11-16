@@ -69,6 +69,7 @@ def prepare_simulator_system(device: str, root: Path, *, ui: bool) -> None:
             if time.monotonic() >= deadline:
                 raise ValueError("Device Hub 首次启动需要建立应用容器。")
             time.sleep(0.1)
+        subprocess.run(["pkill", "-KILL", "-x", "DeviceHub"], check=False)
     subprocess.run(
         [
             "defaults",
@@ -223,6 +224,9 @@ def run_simulator_ui(
                 "xcodebuild",
                 "test-without-building",
                 "-quiet",
+                "-DVTiPhoneSimulatorAlwaysLaunchInCoreSimulatorSession=YES",
+                "-IDELaunchSimulatorApplicationForTestSessions=NO",
+                "-IDEAlwaysLaunchSimulatorWhenRunningAgainstSimulator=NO",
                 "-xctestrun",
                 str(plan),
                 "-derivedDataPath",
