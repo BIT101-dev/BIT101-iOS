@@ -20,7 +20,14 @@ from contextlib import contextmanager
 from validation_artifacts import static_audit_lock as workflow_audit_lock
 from ui_source_facts import explanatory_text_report, view_transport_findings, view_helper_ranges
 
-from swift_scope_facts import relative, owner_scopes, owner_has_call, ast_has_identifier
+from swift_scope_facts import (
+    ast_has_identifier,
+    enclosing_functions,
+    owner_has_call,
+    owner_scopes,
+    relative,
+    reverse_reachable,
+)
 from school_request_rules import automatic_school_fetch_findings
 
 sys.dont_write_bytecode = True
@@ -53,7 +60,25 @@ DIRECT_STDOUT_LOG = re.compile(r"\b(?:print|debugPrint|NSLog)\s*\(")
 
 DIRECT_VIEW_REQUEST = re.compile(r"\bURLRequest\s*\(")
 
-STDOUT_EXCEPTIONS = {"BIT101-iOS/Shared/Client/ReleaseNetworkSmoke.swift"}
+STDOUT_EXCEPTIONS = frozenset({"BIT101-iOS/Shared/Client/ReleaseNetworkSmoke.swift"})
+
+CACHE_WRITE_EXCEPTIONS = frozenset(
+    {
+        ROOT / "Modules/MediaKit/Sources/RemoteImageCache.swift",
+        ROOT / "Modules/MediaKit/Sources/CachedRemoteImage.swift",
+    }
+)
+
+COMMUNITY_DATE_VIEW_ROOTS = tuple(
+    ROOT / "Modules" / module
+    for module in (
+        "CourseFeature",
+        "GalleryFeature",
+        "PaperFeature",
+        "MineFeature",
+        "CommunityUI",
+    )
+)
 
 
 @contextmanager
@@ -300,17 +325,9 @@ def client_source_findings(
     )
     if name not in STDOUT_EXCEPTIONS:
         add_matches(errors, path, code, DIRECT_STDOUT_LOG, "诊断输出使用所属模块的 Logger")
-    community_roots = tuple(
-        ROOT / "Modules" / module
-        for module in (
-            "CourseFeature",
-            "GalleryFeature",
-            "PaperFeature",
-            "MineFeature",
-            "CommunityUI",
-        )
-    )
-    if any(path.is_relative_to(root) for root in community_roots) and is_view_source(path, code):
+    if any(path.is_relative_to(root) for root in COMMUNITY_DATE_VIEW_ROOTS) and is_view_source(
+        path, code
+    ):
         if facts is None:
             from swift_source_index import swift_syntax_index_sources
 
@@ -364,17 +381,6 @@ def cancellation_findings(
                 )
             )
     return findings
-
-
-def enclosing_functions(functions: list[dict], start: int) -> list[dict]:
-    result = []
-    for function in functions:
-        start_offset = function.get("bodyStart")
-        if start_offset is None:
-            start_offset = function["start"]
-        if start_offset <= start < function["end"]:
-            result.append(function)
-    return result
 
 
 _FILE_WRITE_METHODS = {
@@ -524,32 +530,25 @@ def file_write_calls(index: dict) -> dict[str, set[int]]:
                 edges[key].update(
                     (path, alias["start"]) for alias in visible_callable_ranges(facts, name, call)
                 )
-    affected = set()
-    changed = True
-    while changed:
-        changed = False
-        for key, call in calls.items():
-            if edges[key] & affected and key[1] not in writes[key[0]]:
-                writes[key[0]].add(key[1])
-                changed = True
-            owner = owners.get(key)
-            if not (key[1] in writes[key[0]] and owner and (owner not in affected)):
-                continue
-            function = functions[owner]
-            if function.get("isThrowing") or owner in callable_keys:
-                affected.add(owner)
-                changed = True
+    forward_graph: dict = {}
+    direct_call_keys = {(path, start) for path, starts in writes.items() for start in starts}
+    for call_key in calls:
+        owner = owners.get(call_key)
+        if owner and (functions[owner].get("isThrowing") or owner in callable_keys):
+            forward_graph.setdefault(("fn", owner), set()).add(("call", call_key))
+        for target in edges[call_key]:
+            forward_graph.setdefault(("call", call_key), set()).add(("fn", target))
+    seeds = {("call", key) for key in direct_call_keys}
+    for node_kind, node_key in reverse_reachable(seeds, forward_graph):
+        if node_kind == "call":
+            writes[node_key[0]].add(node_key[1])
     return writes
 
 
 def discarded_file_write_findings(
     path: Path, source: str, facts: dict, writes: dict | None = None
 ) -> list[str]:
-    cache_paths = {
-        ROOT / "Modules/MediaKit/Sources/RemoteImageCache.swift",
-        ROOT / "Modules/MediaKit/Sources/CachedRemoteImage.swift",
-    }
-    if path in cache_paths:
+    if path in CACHE_WRITE_EXCEPTIONS:
         return []
     if writes is None:
         writes = file_write_calls({str(path): facts})

@@ -5,10 +5,16 @@ from __future__ import annotations
 from pathlib import Path
 
 from network_request_contracts import complete as request_complete
+from swift_scope_facts import forward_reachable, is_design_system_token_scope, reverse_reachable
 from swift_source_index import swift_syntax_index_sources
 from ui_consistency import check_spacing_literals
 from ui_helpers import static_symbol_values
-from ui_interaction_rules import IDENTITY_SCOPE, has_action_evidence, merge_ui_inventory
+from ui_interaction_rules import (
+    IDENTITY_SCOPE,
+    has_action_evidence,
+    journeys_for_source,
+    merge_ui_inventory,
+)
 from ui_source_facts import ast_has_marker, list_has_grouped_style, selection_control_has_feedback
 
 
@@ -101,6 +107,15 @@ def _test_ui_inventory_merge() -> None:
 
 def _test_request_contracts() -> None:
     assert not request_complete("community.papers", [], None)
+    assert is_design_system_token_scope(["AppDesignSystem", "Map"])
+    assert not is_design_system_token_scope(["CampusMapScreen"])
+    graph = {"a": {"b"}, "b": {"c"}, "d": {"e"}}
+    assert forward_reachable({"a"}, graph) == {"a", "b", "c"}
+    assert reverse_reachable({"c"}, graph) == {"a", "b", "c"}
+    documented = {"Modules/Demo/Sources/DemoView.swift": ["DemoUITests/testTap"]}
+    assert journeys_for_source(documented, "Modules/Demo/Sources/DemoView.swift:SubView") == {
+        "DemoUITests/testTap"
+    }
 
 
 def run_tests() -> None:

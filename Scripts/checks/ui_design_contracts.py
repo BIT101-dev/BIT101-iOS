@@ -61,25 +61,6 @@ SWIFTUI_INTERACTION_KINDS = (
     }
 )
 
-FIXED_GEOMETRY_CONTRACTS = (
-    (
-        "Modules/GalleryFeature/Sources/GalleryComposerView.swift",
-        "GridItem(.adaptive(minimum: 64)",
-    ),
-    (
-        "Modules/CourseFeature/Sources/CourseHistoryGradesViews.swift",
-        "StrokeStyle(lineWidth: 2, dash: [5, 4])",
-    ),
-    (
-        "Modules/MediaKit/Sources/ImageDataCompressor.swift",
-        "width: max(1, width * scale)",
-    ),
-    (
-        "Modules/ScheduleFeature/Sources/ScheduleLinearCalendarViews.swift",
-        "max(proxy.size.height - headerHeight, 1)",
-    ),
-)
-
 
 DIRECT_ROUNDED_RECTANGLE = re.compile(r"\bRoundedRectangle\s*\(")
 
@@ -128,11 +109,6 @@ DIRECT_STROKE_GEOMETRY = re.compile(
 DIRECT_BLUR_GEOMETRY = re.compile(r"\.blur\s*\(\s*radius\s*:\s*[0-9]+(?:\.[0-9]+)?")
 
 
-DIRECT_THUMBNAIL_GEOMETRY = re.compile(
-    r"\bthumbnailButton\s*\([^)]*(?:width|maxHeight|aspectRatio)\s*:\s*[0-9]+(?:\.[0-9]+)?"
-)
-
-
 DIRECT_SEMANTIC_COLOR_RULES = (
     (
         re.compile(r"\bColor\.orange\b|(?<![\w.])\.orange\b"),
@@ -160,51 +136,6 @@ PAGE_THEME_RULES = (
         "AppDesignSystem.Course.accent",
     ),
 )
-
-
-PAGE_THEME_CONTRACTS = (
-    (
-        "Modules/CourseFeature/Sources/CourseHistoryGradesViews.swift",
-        '.foregroundStyle(by: .value("指标", point.series))',
-    ),
-)
-
-TOUCH_INPUT_CONTRACTS = (
-    (
-        "Modules/ScheduleFeature/Sources/ScheduleWeekSliderView.swift",
-        "DragGesture(inputKinds: .pointer)",
-    ),
-    (
-        "Modules/ScheduleFeature/Sources/ScheduleCourseCardViews.swift",
-        "card(at: point, expandForTouch: event != nil && usesDirectTouch)",
-    ),
-    (
-        "Modules/ScheduleFeature/Sources/ScheduleCourseCardViews.swift",
-        "event.allTouches?.contains { $0.type == .direct }",
-    ),
-)
-
-VISUAL_CONTRACT_OWNERS = {
-    "Modules/ScheduleFeature/Sources/ScheduleWeekSliderView.swift": (
-        ("ScheduleInlineWeekSlider",),
-        None,
-    ),
-    "Modules/ScheduleFeature/Sources/ScheduleCourseCardViews.swift": (
-        ("ScheduleCalendarCardsControl",),
-        "hitTest",
-    ),
-    "Modules/GalleryFeature/Sources/GalleryComposerView.swift": (("GalleryComposerScene",), None),
-    "Modules/CourseFeature/Sources/CourseHistoryGradesViews.swift": (
-        ("CourseHistoryGradesChart",),
-        None,
-    ),
-    "Modules/MediaKit/Sources/ImageDataCompressor.swift": (("ImageDataCompressor",), "render"),
-    "Modules/ScheduleFeature/Sources/ScheduleLinearCalendarViews.swift": (
-        ("LinearScheduleCalendarView",),
-        None,
-    ),
-    "Modules/MapFeature/Sources/CampusMapScreen.swift": (("AppDesignSystem", "Map"), "tabAccent"),
-}
 
 
 THEME_SENSITIVE_ROOTS = (
@@ -311,7 +242,6 @@ DIRECT_VISUAL_RULES = (
     (DIRECT_GRID_ITEM_GEOMETRY, "GridItem 尺寸必须使用 AppDesignSystem.Size 或模块含义令牌"),
     (DIRECT_STROKE_GEOMETRY, "图表线宽和虚线必须使用模块设计令牌"),
     (DIRECT_BLUR_GEOMETRY, "模糊半径必须使用 AppDesignSystem.Size.Effect"),
-    (DIRECT_THUMBNAIL_GEOMETRY, "缩略图几何必须使用模块设计令牌"),
 )
 
 
@@ -392,4 +322,11 @@ GROUPED_BROWSER_MASTER_ROLES = {
 LOCAL_APP_ALERT_BINDINGS = {
     ("CourseEvaluationLinkScene", "alert"),
     ("CourseEvaluationScene", "expectedAlert"),
+}
+
+PAGE_CONTAINER_OWNERS = {
+    "BIT101-iOS/Shell/AppAcademicDestinations.swift": "AppPairedPages",
+    "Modules/GalleryFeature/Sources/GalleryRootView.swift": "AppPairedPages",
+    "Modules/ScheduleFeature/Sources/ScheduleRootView.swift": "AppRetainedPage",
+    "Modules/PaperFeature/Sources/PaperRootView.swift": "AppRetainedPage",
 }

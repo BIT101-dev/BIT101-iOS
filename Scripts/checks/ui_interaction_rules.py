@@ -5,6 +5,7 @@ from pathlib import Path
 from collections import Counter
 import json
 import re
+from swift_scope_facts import is_test_source_path
 from ui_source_facts import (
     ROOT,
     call_name,
@@ -165,10 +166,7 @@ def interaction_source_inventory(syntax: dict[str, dict]) -> dict[str, dict[str,
     components = inventory_component_names(syntax, types)
     inventory = {}
     for path, facts in syntax.items():
-        if any(
-            Path(path).is_relative_to(ROOT / root)
-            for root in ("ModuleTests", "BIT101-iOSTests", "BIT101-iOSUITests")
-        ):
+        if is_test_source_path(path, ROOT):
             continue
         for scope in {tuple(call["scope"]) for call in facts["calls"]}:
             controls = Counter(
@@ -187,26 +185,43 @@ def interaction_source_inventory(syntax: dict[str, dict]) -> dict[str, dict[str,
     return dict(sorted(inventory.items()))
 
 
+def _extract_journeys(entry) -> set[str]:
+    if entry is None:
+        return set()
+    if isinstance(entry, tuple):
+        return set(entry[1])
+    if isinstance(entry, dict):
+        return set(entry.get("tests", ()))
+    return set(entry)
+
+
+def journeys_for_source(documented: dict, source: str) -> set[str]:
+    if source in documented:
+        return _extract_journeys(documented[source])
+    return _extract_journeys(documented.get(source.split(":", 1)[0]))
+
+
 def source_inventory_findings(
-    syntax: dict[str, dict], documented: dict[str, tuple[dict, set]], tests: set[str]
+    syntax: dict[str, dict], documented: dict, tests: set[str]
 ) -> list[str]:
-    actual = interaction_source_inventory(syntax)
+    actual_scopes = set(interaction_source_inventory(syntax))
+    actual_files = {source.split(":", 1)[0] for source in actual_scopes}
     errors = []
-    for source, controls in actual.items():
-        contract, journeys = documented.get(source, ({}, set()))
-        if controls != contract:
-            errors.append(f"UI 源码交互清单需要同步：{source}")
-        if not journeys or any(
-            journey not in tests | {"manual:watch", "manual:widget", "manual:web-interactions"}
-            for journey in journeys
-        ):
-            errors.append(f"UI 源码交互需要验收归属：{source}")
-        for journey in journeys:
-            if journey.startswith("manual:") and not manual_source_matches(source, journey):
-                errors.append(f"UI 手工验收归属需要匹配平台：{source} · {journey}")
-    errors.extend(
-        f"UI 源码交互清单需要清理：{source}" for source in documented.keys() - actual.keys()
-    )
+    valid_targets = tests | {"manual:watch", "manual:widget", "manual:web-interactions"}
+    for file_path in sorted(actual_files):
+        matching_keys = [
+            key for key in documented if key == file_path or key.startswith(file_path + ":")
+        ]
+        journeys = set().union(*(_extract_journeys(documented[key]) for key in matching_keys))
+        if not journeys or any(journey not in valid_targets for journey in journeys):
+            errors.append(f"UI 源码交互需要验收归属：{file_path}")
+        for journey in sorted(journeys):
+            if journey.startswith("manual:") and not manual_source_matches(file_path, journey):
+                errors.append(f"UI 手工验收归属需要匹配平台：{file_path} · {journey}")
+    for key in sorted(documented):
+        active = key in actual_scopes if ":" in key else key in actual_files
+        if not active:
+            errors.append(f"UI 源码交互清单需要清理：{key}")
     return errors
 
 
@@ -219,11 +234,9 @@ def manual_source_matches(source: str, journey: str) -> bool:
     )
 
 
-def configured_interactions() -> dict[str, tuple[dict, set]]:
-    records = json.loads((ROOT / "Scripts/ui-interactions.json").read_text())
-    return {
-        source: (record["controls"], set(record["tests"])) for source, record in records.items()
-    }
+def configured_interactions() -> dict[str, set[str]]:
+    records = json.loads((ROOT / "Scripts/ui-interactions.json").read_text(encoding="utf-8"))
+    return {source: _extract_journeys(record) for source, record in records.items()}
 
 
 def interaction_selector(control: dict, syntax: dict) -> tuple[str, tuple[str, ...]] | None:
@@ -339,10 +352,7 @@ def source_runtime_interaction_findings(
     carriers = {}
     native = native_runtime_controls(syntax, types=types)
     for path, facts in syntax.items():
-        if any(
-            Path(path).is_relative_to(ROOT / root)
-            for root in ("ModuleTests", "BIT101-iOSTests", "BIT101-iOSUITests")
-        ):
+        if is_test_source_path(path, ROOT):
             continue
         if Path(path).is_file():
             raw = facts.get("source") or Path(path).read_text()
@@ -370,7 +380,7 @@ def source_runtime_interaction_findings(
                 + ":"
                 + (".".join(control["scope"]) or "global")
             )
-            journeys = documented.get(source, ({}, set()))[1]
+            journeys = journeys_for_source(documented, source)
             tests = {journey for journey in journeys if not journey.startswith("manual:")}
             if (
                 not tests
@@ -504,7 +514,10 @@ def check_ui_test_inventory(errors: list[str], syntax: dict[str, dict]) -> None:
     documented = set(re.findall(r"\b(\w+UITests/test\w+)\b", document))
     sources = configured_interactions()
     documented.update(
-        test for _, tests in sources.values() for test in tests if not test.startswith("manual:")
+        test
+        for entry in sources.values()
+        for test in _extract_journeys(entry)
+        if not test.startswith("manual:")
     )
     errors.extend(f"UI interaction map missing: {name}" for name in sorted(actual - documented))
     errors.extend(

@@ -120,10 +120,14 @@ class _BusinessMethodDiscovery:
         self.NATIVE_PRODUCT_ROOTS = NATIVE_PRODUCT_ROOTS
 
         self.test_roots = {"ModuleTests", *NATIVE_TEST_ROOTS}
+        from swift_scope_facts import is_test_source_path, forward_reachable
         from validation_compilation import active_network_source, active_swift_source
-        from validation_policy import NETWORK_CAPABILITIES
+        from validation_policy import EXPLICIT_CAPABILITY_METHODS, SERVICE_CAPABILITY_RULES
 
-        self.NETWORK_CAPABILITIES = NETWORK_CAPABILITIES
+        self.is_test_source_path = is_test_source_path
+        self.forward_reachable = forward_reachable
+        self.SERVICE_CAPABILITY_RULES = SERVICE_CAPABILITY_RULES
+        self.EXPLICIT_CAPABILITY_METHODS = EXPLICIT_CAPABILITY_METHODS
         from swift_type_index import (
             SwiftTypeIndex,
             SwiftBindingTypes,
@@ -138,7 +142,7 @@ class _BusinessMethodDiscovery:
         self.resolve_receiver = receiver_resolver(
             self.index, types=self.types, binding_types=self.binding_types
         )
-        self.network_owners = set(self.NETWORK_CAPABILITIES)
+        self.network_owners = set(self.SERVICE_CAPABILITY_RULES)
         self.dependencies = {}
         self.protocols = {
             self.types.resolve(path, ".".join(node["scope"] + [node["name"]]), aliases=False)
@@ -150,7 +154,7 @@ class _BusinessMethodDiscovery:
             identity = ".".join([target[0], *target[1]])
             for base in bases:
                 inherited = self.types.resolve(self.types.paths[target], base, target[1][:-1])
-                if inherited in self.protocols and identity not in self.NETWORK_CAPABILITIES:
+                if inherited in self.protocols and identity not in self.SERVICE_CAPABILITY_RULES:
                     self.dependencies.setdefault(
                         (".").join([inherited[0], *inherited[1]]), set()
                     ).add(identity)
@@ -230,12 +234,6 @@ class _BusinessMethodDiscovery:
             } - self.network_owners
             changed = bool(added)
             self.network_owners.update(added)
-        self.registered_methods = {
-            identity: {
-                signature.split(("("), 1)[0].removeprefix(("static ")) for signature in signatures
-            }
-            for identity, signatures in self.NETWORK_CAPABILITIES.items()
-        }
         self.helper_functions = {}
         for source_path, source_facts in self.index.items():
             for function in source_facts.get("functionRanges", []) + [
@@ -245,20 +243,19 @@ class _BusinessMethodDiscovery:
             ]:
                 if self.active(source_path, function):
                     self.helper_functions.setdefault(
-                        self.owner(source_path, function[("scope")]), []
+                        self.owner(source_path, function["scope"]), []
                     ).append((source_path, function))
+        self.registered_methods = {
+            identity: set(self.EXPLICIT_CAPABILITY_METHODS.get(identity, ())) | set(overrides)
+            for identity, (_, overrides) in self.SERVICE_CAPABILITY_RULES.items()
+        }
         self.protocol_helpers = {}
         for identity in self.dependencies.keys() & self.network_owners:
-            waiting, visited = list(self.dependencies[identity]), set()
-            while waiting:
-                implementation = waiting.pop()
-                if implementation in visited:
-                    continue
-                visited.add(implementation)
+            reachable_impls = self.forward_reachable(self.dependencies[identity], self.dependencies)
+            for implementation in reachable_impls:
                 self.protocol_helpers.setdefault(identity, []).extend(
                     self.helper_functions.get(implementation, [])
                 )
-                waiting.extend(self.dependencies.get(implementation, set()) - visited)
 
     def resolve_callbacks(self):
         self.executed_bodies = {}
@@ -432,25 +429,19 @@ class _BusinessMethodDiscovery:
                 == "URLRequest"
             ):
                 continue
+            explicit_names = self.EXPLICIT_CAPABILITY_METHODS.get(identity, frozenset())
+            is_explicit = function["name"] in explicit_names
             if (
                 function.get("isDeinitializer")
                 and contains_request(function)
                 or function.get("isExported")
-                and (
-                    function in callable_apis
-                    or contains_request(function)
-                    or method_signature(function) in self.NETWORK_CAPABILITIES.get(identity, {})
-                )
+                and (function in callable_apis or contains_request(function) or is_explicit)
                 or module in self.NATIVE_PRODUCT_ROOTS
                 and not function.get("isPrivate")
-                and (
-                    contains_request(function)
-                    or method_signature(function) in self.NETWORK_CAPABILITIES.get(identity, {})
-                )
+                and (contains_request(function) or is_explicit)
                 or not function.get("isPrivate")
-                and method_signature(function) in self.NETWORK_CAPABILITIES.get(identity, {})
-                and contains_request(function)
-                or identity not in self.NETWORK_CAPABILITIES
+                and is_explicit
+                or identity not in self.SERVICE_CAPABILITY_RULES
                 and not function.get("isPrivate")
                 and contains_request(function)
             ):

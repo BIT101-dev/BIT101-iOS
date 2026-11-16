@@ -12,6 +12,11 @@ from validation_inputs import (
     python_execution_modules,
     script_dependency_closure,
 )
+from validation_policy import (
+    manual_capabilities,
+    owner_capability_routes,
+    resolve_capability_target,
+)
 
 
 def _test_dependency_closure_and_inputs() -> None:
@@ -85,6 +90,21 @@ def _test_coverage_and_identities() -> None:
         [{"platform": "iOS Simulator", "deviceIdentifier": "SIM-1"}],
         "all",
         simulator=True,
+    )
+    assert resolve_capability_target("CourseFeature.CourseService", "fetchCourses") == (
+        "network",
+        None,
+    )
+    assert resolve_capability_target("CourseFeature.CourseService", "like") == (
+        "community-writes",
+        None,
+    )
+    assert owner_capability_routes("CourseFeature.CourseService") == {
+        "network",
+        "community-writes",
+    }
+    assert "BIT101-iOS.FeedbackSubmissionClient.submit" in manual_capabilities(
+        "feedback-delivery", "delivery"
     )
 
 

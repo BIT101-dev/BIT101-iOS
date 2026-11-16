@@ -3,6 +3,7 @@
 from __future__ import annotations
 import re
 from pathlib import Path
+from swift_scope_facts import forward_reachable
 from swift_source_index import (
     swift_code,
 )
@@ -149,13 +150,7 @@ def graph_errors(manifest: dict[str, set[str]]) -> list[str]:
             errors.append(f"{module} requires a declared architectural layer suffix")
         visit(module, ())
         if layer(module) in {"Domain", "Contracts"}:
-            pending, reachable = list(dependencies), set()
-            while pending:
-                dependency = pending.pop()
-                if dependency in reachable:
-                    continue
-                reachable.add(dependency)
-                pending.extend(manifest.get(dependency, set()) - reachable)
+            reachable = forward_reachable(dependencies, manifest)
             for dependency in sorted(reachable & SHARED_MODULES):
                 errors.append(f"pure {layer(module).lower()} boundary: {module} -> {dependency}")
         for dependency in dependencies:

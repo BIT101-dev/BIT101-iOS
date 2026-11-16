@@ -54,7 +54,8 @@ extension HTTPClient {
         makeDefaultNetworkWarningCenter(
             isolated: AppFileDirectories.isRunningIsolatedUnitTest
                 || (AppFileDirectories.isRunningUITest
-                    && !AppUITestBootstrap.usesProductionComposition))
+                    && !AppUITestBootstrap.usesProductionComposition)
+        )
     #else
     static let defaultNetworkWarningCenter: NetworkMagicWarningCenter? =
         makeDefaultNetworkWarningCenter(isolated: false)

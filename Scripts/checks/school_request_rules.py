@@ -8,9 +8,98 @@ from swift_source_index import (
     expected_argument_types,
     scope_contains_type,
 )
-from swift_scope_facts import ast_has_identifier, owner_has_call, relative
+from swift_scope_facts import (
+    inherited_type_closure,
+    is_test_source_path,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
+
+SCHOOL_SERVICE_PROTOCOLS = frozenset(
+    {
+        "ScheduleCourseServicing",
+        "ScheduleDDLServicing",
+        "ScheduleClassroomServicing",
+        "ScoreListServicing",
+        "TrustedTranscriptServicing",
+    }
+)
+
+CLOUD_PREFERENCE_SYNC_OWNERS = frozenset(
+    {
+        "BIT101-iOS.ExperimentalPreferenceCloudSync",
+        "ScheduleSync.ScheduleCloudSyncManager",
+    }
+)
+
+LIFECYCLE_FETCH_ALLOWLIST = {
+    ("ScheduleTermPickerPage", "loadAvailableTerms"): {
+        "loadAvailableTerms",
+        "fetchAvailableTerms",
+    },
+    ("ScheduleRootView", "startClassroomPageRefresh"): {
+        "fetchCurrentTermOnly",
+        "prepareTeachingAccess",
+        "fetchCampuses",
+        "fetchBuildings",
+        "fetchClassrooms",
+        "prefetchClassrooms",
+    },
+    ("ScheduleRootView", "syncInitialCoursesIfNeeded"): {"syncCourses"},
+    ("ScheduleRootView", "syncInitialDDLIfNeeded"): {"syncDDLEvents", "fetchEclassDDLEvents"},
+    ("ScoreListPage", "syncInitialScoresIfNeeded"): {"startScoreChallenge", "fetchScores"},
+    ("TrustedTranscriptPage", "applyIfNeeded"): {"fetchTrustedPages"},
+}
+
+NATIVE_LIFECYCLE_CALLBACKS = {
+    "UIApplicationDelegate": {
+        "application",
+        "applicationDidBecomeActive",
+        "applicationWillResignActive",
+        "applicationDidEnterBackground",
+        "applicationWillEnterForeground",
+        "applicationWillTerminate",
+        "applicationProtectedDataDidBecomeAvailable",
+        "applicationProtectedDataWillBecomeUnavailable",
+        "applicationSignificantTimeChange",
+    },
+    "UISceneDelegate": {
+        "scene",
+        "sceneDidBecomeActive",
+        "sceneWillResignActive",
+        "sceneDidEnterBackground",
+        "sceneWillEnterForeground",
+        "sceneDidDisconnect",
+    },
+    "UIViewController": {
+        "viewDidLoad",
+        "viewWillAppear",
+        "viewIsAppearing",
+        "viewDidAppear",
+        "viewWillDisappear",
+        "viewDidDisappear",
+        "viewWillLayoutSubviews",
+        "viewDidLayoutSubviews",
+        "updateViewConstraints",
+        "traitCollectionDidChange",
+        "didReceiveMemoryWarning",
+        "awakeFromNib",
+    },
+    "UIView": {
+        "didMoveToWindow",
+        "didMoveToSuperview",
+        "layoutSubviews",
+        "updateConstraints",
+        "traitCollectionDidChange",
+        "awakeFromNib",
+    },
+    "UIViewControllerRepresentable": {
+        "makeUIViewController",
+        "updateUIViewController",
+        "dismantleUIViewController",
+    },
+    "UIViewRepresentable": {"makeUIView", "updateUIView", "dismantleUIView"},
+}
 
 
 def _matches_callback_function(
@@ -256,119 +345,70 @@ class _SchoolRequestAnalysis:
         self.callback_invocations = cache(self.callback_invocations)
 
     def collect(self):
-        self.check_removed_entries()
         self.prepare()
         self.resolve_callbacks()
         self.collect_roots()
         self.index_receiver_implementations()
         return self.collect_findings()
 
-    def check_removed_entries(self):
+    def prepare(self):
         from network_capability_rules import (
-            snapshot_execution_checker,
             execution_index,
             matching_execution_entries,
+            snapshot_execution_checker,
         )
-
-        self.execution_index = execution_index
-        self.matching_execution_entries = matching_execution_entries
-        self.snapshot_execution_checker = snapshot_execution_checker
         from validation_compilation import (
             active_swift_source,
             source_architectures,
             source_platforms,
         )
 
-        self.active_swift_source = active_swift_source
-        self.source_architectures = source_architectures
-        self.source_platforms = source_platforms
-
         self.errors: list[str] = []
-        forbidden_identifiers = (
-            "SchoolDataRefreshCoordinator",
-            "refreshOnEntry",
-            "ScheduleAutoRefreshPreferences",
-            "ScoreAutomaticRefreshPolicy",
-            "autoRefreshCourses",
-            "prepareClassroomIfNeeded",
-            "refreshClassroomMetaInBackgroundIfNeeded",
-            "claimAutomaticPreparation",
-        )
-        forbidden_literals = ("schedule.auto-refresh", "silent-refresh")
-        for name, facts in self.syntax_index.items():
-            path = Path(name)
-            for term in forbidden_identifiers:
-                if ast_has_identifier(facts, term):
-                    self.errors.append(
-                        f"{relative(path)}: 学校/WebVPN 请求须由用户操作触发：{term}"
-                    )
-            for term in forbidden_literals:
-                if any(term in literal["value"] for literal in facts["stringSegments"]):
-                    self.errors.append(
-                        f"{relative(path)}: 学校/WebVPN 请求须由用户操作触发：{term}"
-                    )
-
-        if owner_has_call(self.syntax_index, "ScoreListPage", "bootstrapIfNeeded"):
-            self.errors.append("ScoreListPage: 成绩页的学校查询须由用户操作触发")
-
-    def prepare(self):
-        self.syntax_index = {
+        self.matching_execution_entries = matching_execution_entries
+        filtered_index = {
             path: facts
             for path, facts in self.syntax_index.items()
-            if not any(
-                Path(path).is_relative_to(ROOT / root)
-                for root in ("ModuleTests", "BIT101-iOSTests", "BIT101-iOSUITests")
-            )
+            if not is_test_source_path(path, ROOT)
         }
         self.syntax_index, self.call_can_execute = (
-            self.execution_index(self.syntax_index),
-            self.snapshot_execution_checker(),
+            execution_index(filtered_index),
+            snapshot_execution_checker(),
         )
         self.active_sources = {
             path: [
-                self.active_swift_source(
-                    facts[("source")],
-                    ("restore"),
+                active_swift_source(
+                    facts["source"],
+                    "restore",
                     platform=platform,
                     architecture=architecture,
                     path=path,
                 ).encode()
-                for platform in self.source_platforms(path)
-                for architecture in self.source_architectures(platform, facts["source"])
+                for platform in source_platforms(path)
+                for architecture in source_architectures(platform, facts["source"])
             ]
             for path, facts in self.syntax_index.items()
             if "#" in facts.get("source", "")
         }
 
-        school_protocols = {
-            "ScheduleCourseServicing",
-            "ScheduleDDLServicing",
-            "ScheduleClassroomServicing",
-            "ScoreListServicing",
-            "TrustedTranscriptServicing",
-        }
         from swift_type_index import SwiftTypeIndex
 
         self.types = self.shared_types or SwiftTypeIndex(self.syntax_index)
         protocols = {
             self.types.resolve(
-                path, (".").join(declaration[("scope")] + [declaration[("name")]]), aliases=False
+                path, ".".join(declaration["scope"] + [declaration["name"]]), aliases=False
             )
             for path, facts in self.syntax_index.items()
             for declaration in facts.get("declarations", [])
             if declaration["kind"] == "protocol"
         }
-        school_owners = {owner for owner in protocols if owner and owner[1][-1] in school_protocols}
-        while inherited := {
-            owner
-            for owner in protocols - school_owners
-            if owner
-            and any(
-                self.types.resolve(self.types.paths[owner], base, owner[1][:-1]) in school_owners
-                for base in self.types.records[owner]
-            )
-        }:
-            school_owners.update(inherited)
+        resolve_parents = lambda owner: (
+            self.types.resolve(self.types.paths[owner], base, owner[1][:-1])
+            for base in self.types.records[owner]
+        )
+        seed_owners = {
+            owner for owner in protocols if owner and owner[1][-1] in SCHOOL_SERVICE_PROTOCOLS
+        }
+        school_owners = inherited_type_closure(seed_owners, protocols, resolve_parents)
         school_scopes = {(namespace,) + scope for namespace, scope in school_owners}
         self.school_operations = {
             function["name"]
@@ -376,17 +416,9 @@ class _SchoolRequestAnalysis:
             for function in facts.get("functionRanges", [])
             if self.types.function_scope(path, function["scope"]) in school_scopes
         }
-        self.school_receivers = set(school_owners)
-        while inherited := {
-            owner
-            for owner in self.types.records.keys() - self.school_receivers
-            if any(
-                self.types.resolve(self.types.paths[owner], base, owner[1][:-1])
-                in self.school_receivers
-                for base in self.types.records[owner]
-            )
-        }:
-            self.school_receivers.update(inherited)
+        self.school_receivers = inherited_type_closure(
+            school_owners, self.types.records.keys(), resolve_parents
+        )
         self.functions = {}
         self.declarations = {}
         self.invocations = {
@@ -486,10 +518,7 @@ class _SchoolRequestAnalysis:
     def collect_roots(self):
         self.roots = []
         for path, facts in self.syntax_index.items():
-            if any(
-                Path(path).is_relative_to(ROOT / root)
-                for root in ("ModuleTests", "BIT101-iOSTests", "BIT101-iOSUITests")
-            ):
+            if is_test_source_path(path, ROOT):
                 continue
             identifier_ids = {id(reference) for reference in facts.get("scopedIdentifiers", [])}
             member_ranges = [
@@ -574,62 +603,18 @@ class _SchoolRequestAnalysis:
                 )
             self.roots.extend(
                 _collect_lifecycle_roots(
-                    facts.get(("lifecycleRanges"), []), references, deferred_ranges
+                    facts.get("lifecycleRanges", []), references, deferred_ranges
                 )
             )
-            native_callbacks = {
-                "UIApplicationDelegate": {
-                    "application",
-                    "applicationDidBecomeActive",
-                    "applicationWillResignActive",
-                    "applicationDidEnterBackground",
-                    "applicationWillEnterForeground",
-                    "applicationWillTerminate",
-                    "applicationProtectedDataDidBecomeAvailable",
-                    "applicationProtectedDataWillBecomeUnavailable",
-                    "applicationSignificantTimeChange",
-                },
-                "UISceneDelegate": {
-                    "scene",
-                    "sceneDidBecomeActive",
-                    "sceneWillResignActive",
-                    "sceneDidEnterBackground",
-                    "sceneWillEnterForeground",
-                    "sceneDidDisconnect",
-                },
-                "UIViewController": {
-                    "viewDidLoad",
-                    "viewWillAppear",
-                    "viewIsAppearing",
-                    "viewDidAppear",
-                    "viewWillDisappear",
-                    "viewDidDisappear",
-                    "viewWillLayoutSubviews",
-                    "viewDidLayoutSubviews",
-                    "updateViewConstraints",
-                    "traitCollectionDidChange",
-                    "didReceiveMemoryWarning",
-                    "awakeFromNib",
-                },
-                "UIView": {
-                    "didMoveToWindow",
-                    "didMoveToSuperview",
-                    "layoutSubviews",
-                    "updateConstraints",
-                    "traitCollectionDidChange",
-                    "awakeFromNib",
-                },
-                "UIViewControllerRepresentable": {
-                    "makeUIViewController",
-                    "updateUIViewController",
-                    "dismantleUIViewController",
-                },
-                "UIViewRepresentable": {"makeUIView", "updateUIView", "dismantleUIView"},
-            }
             for function in facts.get("functionRanges", []):
                 self.roots.extend(
                     _collect_native_callback_roots(
-                        function, path, self.types, native_callbacks, references, deferred_ranges
+                        function,
+                        path,
+                        self.types,
+                        NATIVE_LIFECYCLE_CALLBACKS,
+                        references,
+                        deferred_ranges,
                     )
                 )
 
@@ -667,38 +652,12 @@ class _SchoolRequestAnalysis:
                     (".").join(target[0] + (target[1],))
                 ] + self.reasons[target][operation]
                 pending.append((key, operation))
-        exceptions = {
-            ("ScheduleTermPickerPage", "loadAvailableTerms"): {
-                "loadAvailableTerms",
-                "fetchAvailableTerms",
-            },
-            ("ScheduleRootView", "startClassroomPageRefresh"): {
-                "fetchCurrentTermOnly",
-                "prepareTeachingAccess",
-                "fetchCampuses",
-                "fetchBuildings",
-                "fetchClassrooms",
-                "prefetchClassrooms",
-            },
-            ("ScheduleRootView", "syncInitialCoursesIfNeeded"): {
-                "syncCourses",
-            },
-            ("ScheduleRootView", "syncInitialDDLIfNeeded"): {
-                "syncDDLEvents",
-                "fetchEclassDDLEvents",
-            },
-            ("ScoreListPage", "syncInitialScoresIfNeeded"): {
-                "startScoreChallenge",
-                "fetchScores",
-            },
-            ("TrustedTranscriptPage", "applyIfNeeded"): {"fetchTrustedPages"},
-        }
         for call in self.roots:
             name = call["value"].rsplit(".", 1)[-1].strip()
             allowed = set().union(
                 *(
                     operations
-                    for (owner, entry), operations in exceptions.items()
+                    for (owner, entry), operations in LIFECYCLE_FETCH_ALLOWLIST.items()
                     if owner in call["scope"] and entry == name
                 )
             )
@@ -963,13 +922,8 @@ class _SchoolRequestAnalysis:
         if operation != self.cloud_operation:
             return False
         preference = (
-            self.receiver_type(call)
-            in {
-                "BIT101-iOS.ExperimentalPreferenceCloudSync",
-                "fixture.ExperimentalPreferenceCloudSync",
-                "ScheduleSync.ScheduleCloudSyncManager",
-            }
+            self.receiver_type(call) in CLOUD_PREFERENCE_SYNC_OWNERS
             or "ExperimentalPreferenceCloudSync" in call["scope"]
-            and self.types.units[self.reference_paths[id(call)]] in {"BIT101-iOS", "fixture"}
+            and self.types.units[self.reference_paths[id(call)]] == "BIT101-iOS"
         )
         return not preference

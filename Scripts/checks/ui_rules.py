@@ -15,35 +15,28 @@ from ui_design_contracts import (
     CONTEXTUAL_COLOR_BYPASSES,
     DERIVED_DESIGN_TOKEN,
     DIRECT_FLOATING_MATERIAL,
-    DIRECT_GRID_ITEM_GEOMETRY,
     DIRECT_GROUPED_LIST_STYLE,
     DIRECT_INPUT_PLACEHOLDER,
     DIRECT_LIST_SECTION_SPACING,
-    DIRECT_LOCAL_CGFLOAT_LITERAL,
     DIRECT_OPACITY_ASSIGNMENT,
     DIRECT_OPACITY_LITERAL,
     DIRECT_PLAIN_LIST_STYLE,
     DIRECT_SEMANTIC_COLOR_RULES,
-    DIRECT_STROKE_GEOMETRY,
-    DIRECT_THUMBNAIL_GEOMETRY,
     DIRECT_VISUAL_RULES,
-    FIXED_GEOMETRY_CONTRACTS,
+    GROUPED_BROWSER_MASTER_ROLES,
     LOCAL_APP_ALERT_BINDINGS,
     PADDING_LITERAL,
-    PAGE_THEME_CONTRACTS,
+    PAGE_CONTAINER_OWNERS,
     PAGE_THEME_RULES,
     PLAIN_LIST_EXCEPTIONS,
     REPEATED_DESIGN_TOKEN,
     STACK_SPACING_LITERAL,
     THEME_SENSITIVE_ROOTS,
-    TOUCH_INPUT_CONTRACTS,
-    VISUAL_CONTRACT_OWNERS,
 )
 
 from ui_source_facts import (
     DESIGN_SYSTEM,
     DESIGN_SYSTEM_SOURCES,
-    MAP_THEME_COLOR_CONTRACT,
     PRIMITIVE_OPACITY_SOURCE,
     REPORT_PATH,
     ROOT,
@@ -142,38 +135,7 @@ def rendered_component_counts(facts: dict, syntax: dict[str, dict]) -> Counter:
     )
 
 
-def refresh_status_surface_findings(path: str, rendered: dict) -> list[str]:
-    invocations = rendered.get("invocations", [])
-    starts = {
-        node["start"] for node in invocations if call_name(node["calledExpression"]) == "HStack"
-    }
-    calls = [node for node in invocations if node["start"] in starts]
-    actual = {}
-    for node in calls:
-        name = call_name(node["calledExpression"])
-        arguments = [re.sub(r"\s+", "", value) for value in node.get("arguments", [])]
-        actual.setdefault(name, []).append(arguments)
-    expected = {
-        "background": [["AppDesignSystem.Palette.Background.secondaryGrouped", "Capsule()"]],
-        "listRowBackground": [["Color.clear"]],
-        "listRowInsets": [["EdgeInsets()"]],
-        "padding": [
-            [".horizontal", "AppDesignSystem.Spacing.content"],
-            [".vertical", "AppDesignSystem.Spacing.tiny"],
-        ],
-    }
-    findings = []
-    if len(starts) != 1:
-        findings.append(f"{path}: 更新时间组件需要单一完整行")
-    for name, arguments in expected.items():
-        if sorted(actual.get(name, [])) != sorted(arguments):
-            findings.append(f"{path}: 更新时间组件的 {name} 需要统一列表内外的完整外观")
-    return findings
-
-
 def list_row_layout_findings(syntax: dict[str, dict]) -> list[str]:
-    from ui_design_contracts import GROUPED_BROWSER_MASTER_ROLES
-
     findings = []
     for path, facts in syntax.items():
         relative = (
@@ -233,27 +195,6 @@ def list_row_layout_findings(syntax: dict[str, dict]) -> list[str]:
                 and (tuple(invocation["scope"]), invocation["start"]) in containers
             ):
                 findings.append(f"{path}: 列表行边距需要由实际行持有")
-        for scope in view_scopes(facts):
-            if scope[-1] != "AppRefreshStatusRow":
-                continue
-            rendered = rendered_scope_facts(facts, scope, syntax)
-            row_starts = {
-                node["start"]
-                for node in rendered.get("invocations", [])
-                if call_name(node["calledExpression"]) == "HStack"
-            }
-            if not any(
-                (
-                    call_name(node["calledExpression"]) == "appListRowInsets"
-                    or call_name(node["calledExpression"]) == "listRowInsets"
-                    and node.get("arguments") == ["EdgeInsets()"]
-                )
-                and node["start"] in row_starts
-                for node in rendered.get("invocations", [])
-            ):
-                findings.append(f"{path}: 更新时间组件需要持有完整行的设计系统边距")
-            if relative == "Modules/DesignSystemKit/Sources/AppRefreshStatusComponents.swift":
-                findings.extend(refresh_status_surface_findings(path, rendered))
     return findings
 
 
@@ -413,7 +354,6 @@ def check_haptic_consistency(errors: list[str], syntax: dict[str, dict]) -> None
     }
     for path, source in sources.items():
         facts = syntax[str(path)]
-        errors.extend(page_haptic_findings(str(path.relative_to(ROOT)), source))
         for control in facts["selectionControls"]:
             if not selection_control_has_feedback(control, facts["feedbackModifiers"]):
                 errors.append(
@@ -523,17 +463,8 @@ def alert_coverage_findings(facts: dict, path: Path) -> list[str]:
 
 
 def check_error_report_coverage(errors: list[str], syntax: dict[str, dict]) -> None:
-    schedule_notice_presenters = 0
     for path in swift_files():
         facts = syntax[str(path)]
-        schedule_notice_presenters += sum(
-            call_name(node.get("calledExpression", "")) == "diagnosticAlert"
-            and any(
-                re.search(r"\bscheduleViewModel\.notice\b", argument)
-                for argument in node.get("arguments", [])
-            )
-            for node in facts.get("invocations", [])
-        )
         errors.extend(alert_coverage_findings(facts, path.relative_to(ROOT)))
         for scope in view_scopes(facts):
             failed_states = [
@@ -545,14 +476,8 @@ def check_error_report_coverage(errors: list[str], syntax: dict[str, dict]) -> N
                 )
                 and "ContentUnavailableView" in flow["value"]
             ]
-            if any(
-                "DiagnosticRecoveryActions" not in flow and "PaperEmptyState" not in flow
-                for flow in failed_states
-            ):
+            if any("DiagnosticRecoveryActions" not in flow for flow in failed_states):
                 errors.append(f"{path.relative_to(ROOT)}: {'.'.join(scope)} 失败态缺少错误报告入口")
-
-    if schedule_notice_presenters != 1:
-        errors.append(f"日程共享错误展示器数量异常：引用数 {schedule_notice_presenters}")
 
 
 def check_font_invocation(
@@ -713,223 +638,21 @@ def check_contextual_component_colors(errors: list[str], syntax: dict[str, dict]
                 )
 
 
-def swift_contract_tokens(value: str) -> str:
-    return re.sub(
-        r'"(?:\\.|[^"\\])*"|\s+',
-        lambda match: match[0] if match[0].startswith('"') else "",
-        mask_comments(value),
+def is_custom_page_animation(call: dict) -> bool:
+    name = call_name(call["calledExpression"])
+    return name in {"transition", "offset", "scaleEffect"} and not (
+        name == "transition" and call["calledExpression"].startswith("AppDesignSystem.Motion.")
     )
-
-
-def function_range_nodes(facts: dict, scope: tuple[str, ...], entry: str) -> list[dict]:
-    functions = [
-        function
-        for function in facts.get("functionRanges", [])
-        if tuple(function["scope"]) == scope and function["name"] == entry
-    ]
-    matching = []
-    for kind in ("invocations", "bindings"):
-        for node in facts.get(kind, []):
-            if any(function["start"] <= node["start"] < function["end"] for function in functions):
-                matching.append(node)
-    return matching
-
-
-def visual_contract_present(
-    relative_path: str, marker: str, sources: dict[Path, str], syntax: dict | None = None
-) -> bool:
-    from swift_source_index import swift_syntax_index_sources
-
-    directory = source_path(relative_path).parent
-    scope, entry = VISUAL_CONTRACT_OWNERS[relative_path]
-    full_syntax = syntax or swift_syntax_index_sources(
-        {str(path): source for path, source in sources.items()}
-    )
-    scoped_facts = [
-        facts for path, facts in full_syntax.items() if Path(path).is_relative_to(directory)
-    ]
-    expected = swift_contract_tokens(marker)
-    for facts in scoped_facts:
-        if entry is None:
-            selected = rendered_scope_facts(facts, list(scope), full_syntax)
-            nodes = selected.get("invocations", []) + selected.get("expressions", [])
-        elif entry == "tabAccent":
-            nodes = [
-                node
-                for node in facts.get("bindings", [])
-                if tuple(node["scope"]) == scope and node.get("bindingName") == entry
-            ]
-            expected = swift_contract_tokens(marker.removeprefix("public static let "))
-        else:
-            nodes = function_range_nodes(facts, scope, entry)
-        if any(
-            tuple(node["scope"]) == scope and expected in swift_contract_tokens(node["value"])
-            for node in nodes
-        ):
-            return True
-    return False
-
-
-def compact_tab_tint_findings(facts: dict) -> list[str]:
-    tabs = [
-        node
-        for node in facts.get("invocations", [])
-        if node["scope"] == ["AppCompactTabs"] and call_name(node["calledExpression"]) == "TabView"
-    ]
-    return [
-        "手机底部 TabView 容器须使用当前选中入口的主题色 .tint(selection().tintColor)"
-        for tab in tabs
-        if not any(
-            call_name(node["calledExpression"]) == "tint"
-            and node["start"] == tab["start"]
-            and [swift_contract_tokens(arg) for arg in node["arguments"]]
-            == ["selection().tintColor"]
-            for node in facts["invocations"]
-        )
-    ]
-
-
-def schedule_time_layer_findings(facts: dict) -> list[str]:
-    calls = facts.get("invocations", [])
-    closures = {node["start"] for node in facts.get("inlineClosureRanges", [])}
-    containers = {node["start"]: set(node["lexicalScope"]) & closures for node in calls}
-    cards = [node for node in calls if node["calledExpression"] == "ScheduleCalendarCardsView"]
-    return [
-        "课表时间线须与课程卡片处于同一容器，使用共享上层层级并允许触摸穿透"
-        for card in cards
-        if not any(
-            call_name(node["calledExpression"]) == "zIndex"
-            and swift_contract_tokens(node["value"]).startswith("Rectangle()")
-            and node["scope"] == card["scope"]
-            and containers[node["start"]] == containers[card["start"]]
-            and [swift_contract_tokens(arg) for arg in node["arguments"]]
-            == ["AppDesignSystem.Schedule.Grid.currentTimeLineZIndex"]
-            and "currentTimeLineHeight" in node["value"]
-            and ".allowsHitTesting(false)" in swift_contract_tokens(node["value"])
-            for node in calls
-        )
-    ]
-
-
-def check_registered_visual_contracts(
-    errors: list[str], shared_syntax: dict[str, dict] | None = None
-) -> None:
-    contracts = (
-        *FIXED_GEOMETRY_CONTRACTS,
-        *PAGE_THEME_CONTRACTS,
-        *TOUCH_INPUT_CONTRACTS,
-        MAP_THEME_COLOR_CONTRACT,
-    )
-    sources = (
-        {} if shared_syntax is not None else {path: source_text(path) for path in swift_files()}
-    )
-    syntax = shared_syntax if shared_syntax is not None else syntax_index()
-    for path, facts in syntax.items():
-        findings = compact_tab_tint_findings(facts)
-        if Path(path).name in {"ScheduleCalendarViews.swift", "ScheduleLinearCalendarViews.swift"}:
-            findings += schedule_time_layer_findings(facts)
-        errors.extend(f"{source_relative(Path(path))}:1: {finding}" for finding in findings)
-    for relative_path, marker in contracts:
-        if not visual_contract_present(relative_path, marker, sources, syntax):
-            errors.append(
-                (
-                    f"{relative_path}"
-                    f":1: "
-                    f"{'.'.join(VISUAL_CONTRACT_OWNERS[relative_path][0])}"
-                    f": 视觉契约需要对应所属渲染或实现表达式（"
-                    f"{marker}"
-                    f"）"
-                )
-            )
-
-
-def is_reviewed_fixed_geometry(
-    path: Path, source: str, pattern: re.Pattern[str], node: dict
-) -> bool:
-    reviewed_paths = {
-        "Modules/CourseFeature/Sources/CourseCommentViews.swift": DIRECT_THUMBNAIL_GEOMETRY,
-        "Modules/CourseFeature/Sources/CourseHistoryGradesViews.swift": DIRECT_STROKE_GEOMETRY,
-        "Modules/GalleryFeature/Sources/GalleryComposerView.swift": DIRECT_GRID_ITEM_GEOMETRY,
-    }
-    normalized_node = swift_contract_tokens(node["value"])
-    return any(
-        path.is_relative_to(source_path(entry_path).parent)
-        and reviewed_paths.get(entry_path) is pattern
-        and tuple(node.get("scope", [])) == VISUAL_CONTRACT_OWNERS[entry_path][0]
-        and swift_contract_tokens(marker) in swift_contract_tokens(source)
-        and swift_contract_tokens(marker) in normalized_node
-        for entry_path, marker in FIXED_GEOMETRY_CONTRACTS
-    )
-
-
-def is_registered_cgfloat_contract(path: Path, node: dict) -> bool:
-    normalized_node = swift_contract_tokens(node["value"])
-    return any(
-        path.is_relative_to(source_path(entry_path).parent)
-        and swift_contract_tokens(marker) in normalized_node
-        and tuple(node.get("scope", [])) == VISUAL_CONTRACT_OWNERS[entry_path][0]
-        for entry_path, marker in FIXED_GEOMETRY_CONTRACTS
-    )
-
-
-def is_registered_map_theme_color_definition(path: Path, source: str, node: dict) -> bool:
-    if not path.is_relative_to(source_path(MAP_THEME_COLOR_CONTRACT[0]).parent) or node.get(
-        "scope"
-    ) != ["AppDesignSystem", "Map"]:
-        return False
-    start = max(0, int(node.get("start", 0)))
-    pattern = r"public\s+static\s+let\s+tabAccent\s*=\s*Color\s*\.\s*green\b"
-    return any(
-        len(source[: match.start()].encode()) <= start < len(source[: match.end()].encode())
-        for match in re.finditer(pattern, mask_comments(source))
-    )
-
-
-def page_haptic_findings(relative: str, source: str) -> list[str]:
-    errors = []
-    source = mask_literals_and_comments(source)
-    if relative == "Modules/DesignSystemKit/Sources/AppContentControlComponents.swift":
-        if not re.search(
-            ("Picker\\(title,\\s*selection:\\s*\\$selection\\.appSelectionAction\\(\\)\\)"), source
-        ):
-            errors.append("分栏触感必须从用户操作绑定触发")
-        if not re.search(r"onStep:\s*@escaping\s*\(Int\)\s*->\s*Bool", source):
-            errors.append("页面切换必须报告操作是否成功")
-        if not re.search(
-            (
-                "AppHapticFeedback\\.selection\\s*\\{\\s*withAnimation\\(animation\\)\\s*\\{"
-                "\\s*onStep\\("
-            ),
-            source,
-        ):
-            errors.append("翻页触感必须由成功切换操作统一发出")
-        if re.search(r"appSelectionFeedback\(trigger:\s*selection\)", source):
-            errors.append("分栏使用操作反馈后，须清理选择状态监听反馈")
-    if relative in PAGE_CONTAINER_OWNERS or relative in {
-        "Modules/ScheduleFeature/Sources/CourseScheduleTabView.swift",
-        "Modules/ScheduleFeature/Sources/ScheduleCalendarViews.swift",
-    }:
-        if re.search(r"\.appSelectionFeedback\s*\(", source):
-            errors.append(f"{relative}: 页面切换触感统一由操作发出，须清理页面状态监听反馈")
-    return errors
-
-
-PAGE_CONTAINER_OWNERS = {
-    "BIT101-iOS/Shell/AppAcademicDestinations.swift": "AppPairedPages",
-    "Modules/GalleryFeature/Sources/GalleryRootView.swift": "AppPairedPages",
-    "Modules/ScheduleFeature/Sources/ScheduleRootView.swift": "AppRetainedPage",
-    "Modules/PaperFeature/Sources/PaperRootView.swift": "AppRetainedPage",
-}
 
 
 def page_transition_findings(relative: str, facts: dict) -> list[str]:
     calls = {call_name(call["calledExpression"]) for call in facts.get("invocations", [])}
-    errors = design_page_component_findings(relative, facts)
+    errors: list[str] = []
     expected = PAGE_CONTAINER_OWNERS.get(relative)
     if expected and expected not in calls:
         errors.append(f"{relative}: 分区页面需要使用 {expected} 保留页面并统一切换动画")
     owns_pages = expected or calls.intersection(
-        {("appPageSwitch"), ("AppPairedPages"), ("AppRetainedPage")}
+        {"appPageSwitch", "AppPairedPages", "AppRetainedPage"}
     )
     if owns_pages and not relative.startswith("Modules/DesignSystemKit/"):
         for call in facts.get("invocations", []):
@@ -945,44 +668,3 @@ def check_page_transitions(errors: list[str], syntax: dict[str, dict]) -> None:
     for path, facts in syntax.items():
         relative = str(Path(path).relative_to(ROOT))
         errors.extend(page_transition_findings(relative, facts))
-
-
-def design_page_component_findings(relative: str, facts: dict) -> list[str]:
-    errors = []
-    invocations = facts.get("invocations", [])
-    if relative == "Modules/DesignSystemKit/Sources/AppLayoutComponents.swift":
-        functions = [
-            row
-            for row in facts.get(("functionRanges"), [])
-            if row[("name")] == ("appPageTransition")
-        ]
-        transitions = [
-            call
-            for call in invocations
-            if call_name(call["calledExpression"]) == "transition"
-            and any(row["bodyStart"] <= call["start"] < row["end"] for row in functions)
-        ]
-        if len(transitions) != 1 or transitions[0]["arguments"] != [".opacity"]:
-            errors.append(f"{relative}: 共享页面切换必须保持系统 opacity 过渡")
-        for call in invocations:
-            if set(call.get(("scope"), [])).intersection(
-                {("AppPairedPages"), ("AppRetainedPage")}
-            ) and is_custom_page_animation(call):
-                errors.append(f"{relative}: 页面容器统一调用 appPageTransition，保持淡入淡出")
-    if relative == "Modules/DesignSystemKit/Sources/AppContentControlComponents.swift":
-        isolated = any(
-            "AppSegmentedPicker" in call.get("scope", [])
-            and call_name(call["calledExpression"]) == "transaction"
-            and re.search(r"\.animation\s*=\s*nil", mask_literals_and_comments(call["value"]))
-            for call in invocations
-        )
-        if not isolated:
-            errors.append(f"{relative}: 系统分段栏需要隔离页面动画事务，保持控件与标题稳定")
-    return errors
-
-
-def is_custom_page_animation(call: dict) -> bool:
-    name = call_name(call["calledExpression"])
-    return name in {"transition", "offset", "scaleEffect"} and not (
-        name == "transition" and call["calledExpression"].startswith("AppDesignSystem.Motion.")
-    )

@@ -114,7 +114,7 @@ struct CourseHistoryGradesChart: View {
                             AppDesignSystem.Palette.Status.danger.opacity(
                                 AppDesignSystem.Course.historyWarningOpacity)
                         )
-                        .lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 4]))
+                        .lineStyle(AppDesignSystem.Course.historyWarningStroke)
                 }
             }
             .chartYScale(domain: 0...1)

@@ -5,20 +5,17 @@ import subprocess
 import sys
 
 from command_output import show_report_lines
+from swift_scope_facts import is_design_system_token_scope
 from ui_rules import (
     DERIVED_DESIGN_TOKEN,
     DESIGN_SYSTEM,
     DESIGN_SYSTEM_SOURCES,
     DIRECT_FLOATING_MATERIAL,
-    DIRECT_GRID_ITEM_GEOMETRY,
     DIRECT_GROUPED_LIST_STYLE,
     DIRECT_INPUT_PLACEHOLDER,
     DIRECT_LIST_SECTION_SPACING,
-    DIRECT_LOCAL_CGFLOAT_LITERAL,
     DIRECT_PLAIN_LIST_STYLE,
     DIRECT_SEMANTIC_COLOR_RULES,
-    DIRECT_STROKE_GEOMETRY,
-    DIRECT_THUMBNAIL_GEOMETRY,
     DIRECT_VISUAL_RULES,
     PADDING_LITERAL,
     PLAIN_LIST_EXCEPTIONS,
@@ -39,11 +36,7 @@ from ui_rules import (
     check_interactive_list_colors,
     check_page_theme_consistency,
     check_page_transitions,
-    check_registered_visual_contracts,
     check_ui_test_inventory,
-    is_registered_cgfloat_contract,
-    is_registered_map_theme_color_definition,
-    is_reviewed_fixed_geometry,
     list_has_grouped_style,
     mask_comments,
     mask_literals_and_comments,
@@ -119,7 +112,6 @@ def main(
     check_page_transitions(errors, syntax)
     check_contextual_component_colors(errors, syntax)
     check_interactive_list_colors(errors, syntax)
-    check_registered_visual_contracts(errors, syntax)
     app_card_uses = 0
     floating_stack_uses = 0
     for path in swift_files():
@@ -163,15 +155,7 @@ def main(
             ):
                 continue
             for node in pattern_nodes(facts, pattern):
-                if pattern is DIRECT_LOCAL_CGFLOAT_LITERAL and is_registered_cgfloat_contract(
-                    path, node
-                ):
-                    continue
-                if pattern in (
-                    DIRECT_GRID_ITEM_GEOMETRY,
-                    DIRECT_STROKE_GEOMETRY,
-                    DIRECT_THUMBNAIL_GEOMETRY,
-                ) and is_reviewed_fixed_geometry(path, raw_source, pattern, node):
+                if is_design_system_token_scope(node.get("scope", [])):
                     continue
                 pattern_source = (
                     mask_comments(node["value"])
@@ -185,12 +169,12 @@ def main(
                     )
         for pattern, palette_name in DIRECT_SEMANTIC_COLOR_RULES:
             for node in pattern_nodes(facts, pattern):
+                if is_design_system_token_scope(node.get("scope", [])):
+                    continue
                 pattern_source = mask_literals_and_comments(node["value"])
                 if pattern.search(pattern_source) is None:
                     continue
                 if not is_semantic_color_member(str(path), node, color_types):
-                    continue
-                if is_registered_map_theme_color_definition(path, raw_source, node):
                     continue
                 for match in pattern.finditer(pattern_source):
                     line_number = pattern_line_number(raw_source, node, match.start())

@@ -74,7 +74,8 @@ private struct GalleryComposerScene: View {
             LazyVGrid(
                 columns: [
                     GridItem(
-                        .adaptive(minimum: 64), spacing: AppDesignSystem.Spacing.regular
+                        .adaptive(minimum: AppDesignSystem.Size.Control.tagGridMinimum),
+                        spacing: AppDesignSystem.Spacing.regular
                     )
                 ],
                 alignment: .leading,

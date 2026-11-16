@@ -142,9 +142,9 @@ extension UITestAccessibilityActions {
                 }
                 let data = try? AppFileDirectories.files.readData(at: url)
                 #if targetEnvironment(macCatalyst)
-                    let canPreview = data != nil
+                let canPreview = data != nil
                 #else
-                    let canPreview = QLPreviewController.canPreview(item)
+                let canPreview = QLPreviewController.canPreview(item)
                 #endif
                 return [
                     "index": index, "extension": url.pathExtension,

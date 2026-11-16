@@ -20,6 +20,7 @@ extension AppDesignSystem {
         public static let historyChartHeight: CGFloat = 240
         public static let metricSurfaceOpacity = AppDesignSystem.Opacity.subtle
         public static let historyWarningOpacity = AppDesignSystem.Opacity.emphasis
+        public static let historyWarningStroke = StrokeStyle(lineWidth: 2, dash: [5, 4])
         public static let accent = Color.pink
         public static let accentSurface = accent.opacity(AppDesignSystem.Opacity.subtle)
     }
@@ -40,6 +41,7 @@ extension AppDesignSystem {
             public static let navigationIcon: CGFloat = 24
             public static let compact: CGFloat = 28
             public static let touchTarget: CGFloat = 44
+            public static let tagGridMinimum: CGFloat = 64
             public static let refreshStatusRowHeight =
                 touchTarget + 2 * AppDesignSystem.Spacing.tiny
         }

@@ -13,10 +13,11 @@ import subprocess
 from validation_policy import (
     APP_TEST_GROUPS,
     DEFAULT_VERIFY_GROUPS,
-    NETWORK_CAPABILITIES,
     NETWORK_GROUPS,
+    SERVICE_CAPABILITY_RULES,
     SWIFT_SYNTAX_SOURCE_NAMES,
     VERIFY_GROUPS,
+    owner_capability_routes,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -461,8 +462,8 @@ def sampled_module_inputs(host: str) -> frozenset[str]:
         route = "community-writes" if host == "community-writes" else "network"
         roots = {
             owner.split(".")[0]
-            for owner, methods in NETWORK_CAPABILITIES.items()
-            if route in methods.values()
+            for owner in SERVICE_CAPABILITY_RULES
+            if route in owner_capability_routes(owner)
         } & modules.keys()
     pending, included = list(roots), set()
     while pending:

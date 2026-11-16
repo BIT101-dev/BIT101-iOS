@@ -39,7 +39,6 @@ from ui_design_contracts import (
     DIRECT_SEMANTIC_COLOR_RULES,
     DIRECT_STROKE_GEOMETRY,
     DIRECT_SYSTEM_COLOR,
-    DIRECT_THUMBNAIL_GEOMETRY,
     DIRECT_TOUCH_TARGET,
     PADDING_LITERAL,
     REPEATED_DESIGN_TOKEN,
@@ -78,12 +77,6 @@ DESIGN_SYSTEM_SOURCES = {
     ROOT / "Modules/ScheduleFeature/Sources/ScheduleDesignSystem.swift",
     ROOT / "Modules/GalleryFeature/Sources/GalleryDesignSystem.swift",
 }
-
-
-MAP_THEME_COLOR_CONTRACT = (
-    "Modules/MapFeature/Sources/CampusMapScreen.swift",
-    "public static let tabAccent = Color.green",
-)
 
 
 PRIMITIVE_OPACITY_SOURCE = ROOT / "Modules/DesignSystemKit/Sources/DesignPrimitives.swift"
@@ -546,7 +539,6 @@ CALL_RULE_NAMES = {
     DIRECT_GRID_ITEM_GEOMETRY: {"GridItem"},
     DIRECT_STROKE_GEOMETRY: {"StrokeStyle"},
     DIRECT_BLUR_GEOMETRY: {"blur"},
-    DIRECT_THUMBNAIL_GEOMETRY: {"thumbnailButton"},
     DIRECT_FLOATING_SIZE: {"frame"},
     DIRECT_TOUCH_TARGET: {"frame"},
     DIRECT_FLOATING_MATERIAL: {"background"},
@@ -825,13 +817,11 @@ class ViewHelperGraph:
 
     def ranges(self, origin):
         if origin not in self.results:
+            from swift_scope_facts import forward_reachable
+
             paths = self.index if origin is None else ((origin,) if origin in self.index else ())
-            reachable = set().union(*(self.seeds(path) for path in paths))
-            pending = list(reachable)
-            while pending:
-                for target in self.successors(pending.pop()) - reachable:
-                    reachable.add(target)
-                    pending.append(target)
+            seeds = set().union(*(self.seeds(path) for path in paths))
+            reachable = forward_reachable(seeds, self.successors)
             result = {path: set() for path in self.index}
             for path, start, end in reachable:
                 result[path].add((start, end))

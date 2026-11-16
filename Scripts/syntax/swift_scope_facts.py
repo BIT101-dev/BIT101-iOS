@@ -1,9 +1,67 @@
-"""Resolve compilation units, source fact queries and visible Swift variables."""
+"Resolve compilation units, source fact queries, visible variables, and shared call-graph closures."
 
+from collections import deque
 from functools import cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+TEST_SOURCE_ROOTS = ("ModuleTests", "BIT101-iOSTests", "BIT101-iOSUITests")
+
+
+def is_test_source_path(path: str | Path, root: Path = ROOT) -> bool:
+    candidate = Path(path)
+    if candidate.is_absolute():
+        return any(candidate.is_relative_to(root / name) for name in TEST_SOURCE_ROOTS)
+    return bool(candidate.parts) and candidate.parts[0] in TEST_SOURCE_ROOTS
+
+
+def is_design_system_token_scope(scope: list[str] | tuple[str, ...]) -> bool:
+    return bool(scope) and scope[0] == "AppDesignSystem"
+
+
+def enclosing_functions(functions: list[dict], offset: int) -> list[dict]:
+    result = []
+    for function in functions:
+        start_offset = function.get("bodyStart")
+        if start_offset is None:
+            start_offset = function["start"]
+        if start_offset <= offset < function["end"]:
+            result.append(function)
+    return result
+
+
+def forward_reachable(seeds, adjacency) -> set:
+    visited = set(seeds)
+    queue = deque(visited)
+    lookup = adjacency if callable(adjacency) else lambda node: adjacency.get(node, ())
+    while queue:
+        current = queue.popleft()
+        for target in lookup(current):
+            if target not in visited:
+                visited.add(target)
+                queue.append(target)
+    return visited
+
+
+def reverse_reachable(seeds, forward_edges: dict) -> set:
+    reverse_edges: dict = {}
+    for caller, callees in forward_edges.items():
+        for callee in callees:
+            reverse_edges.setdefault(callee, []).append(caller)
+    return forward_reachable(seeds, reverse_edges)
+
+
+def inherited_type_closure(seeds: set, candidates, resolve_parents) -> set:
+    closed = set(seeds)
+    while True:
+        added = {
+            owner
+            for owner in set(candidates) - closed
+            if owner and any(parent in closed for parent in resolve_parents(owner))
+        }
+        if not added:
+            return closed
+        closed.update(added)
 
 
 def ast_has_identifier(facts: dict, name: str) -> bool:

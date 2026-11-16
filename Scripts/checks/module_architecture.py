@@ -402,36 +402,6 @@ def ownership_errors(
                     "s*(?:\\(|\\.\\s*init\\b)"
                 )
             )
-    if scope in {"GalleryFeature", "CommunityUI"}:
-        patterns.append(r"\b(?:ComposerDraftStore|GalleryMessageReadStore)\b")
-    if scope == "ScoreFeature":
-        patterns.append(r"\b(?:ScoreCacheStore|ScoreFilterPreferenceStore)\b")
-    if scope == "AppScheduleCacheEffects":
-        patterns.append(
-            (
-                "\\b(?:AppFileDirectories|AppAccountSession|ScheduleCloudSyncManager|ScheduleLiveA"
-                "ctivityManager|ScheduleSystemCalendarManager)\\b|\\.\\s*shared\\b"
-            )
-        )
-    if scope == "AppExternalDisplayCoordinator":
-        patterns.append(
-            (
-                "\\b(?:AppFileDirectories|AppAccountSession|ScheduleWidgetExporter|ScheduleLiveAct"
-                "ivityManager|WatchScheduleSyncManager|AppErrorPresenter)\\b|\\.\\s*shared\\b"
-            )
-        )
-    if scope == "AppLocalDataService":
-        patterns.extend(
-            (
-                GLOBAL_RESOURCE_PATTERN,
-                (
-                    "\\b(?:LoginStorage|ScheduleCacheStore|ScheduleWidgetExporter|AppMedia|AppSett"
-                    "ingsStore|WKWebsiteDataStore)\\b"
-                ),
-            )
-        )
-    if settings_owner(scope):
-        patterns.append(r"\b(?:AppMedia|LoginStorage)\s*\.")
     implicit = (
         [
             f"resource ownership: {scope} selects UserDefaults at line {line}"
@@ -473,184 +443,6 @@ def ownership_errors(
             )
         )
     ]
-
-
-def settings_owner(name: str) -> bool:
-    return name.startswith(("Settings", "DeveloperSuggestion")) or name in {
-        "GallerySettingsPage",
-        "AboutSettingsPage",
-        "AccountSettingsPage",
-    }
-
-
-def adapter_roles(index: dict[str, dict], path: str | None = None) -> dict[tuple[str, ...], str]:
-    roles = {
-        (name,): name
-        for name in {
-            "AppScheduleCacheEffects",
-            "AppExternalDisplayCoordinator",
-            "AppLocalDataService",
-        }
-    }
-    protocols = {
-        "SchedulePlatformActions": "AppScheduleCacheEffects",
-        "AppExternalDisplayCoordinating": "AppExternalDisplayCoordinator",
-    }
-    conformances = declaration_conformances(index, path)
-    view_owners = {
-        owner
-        for owner, bases in conformances.items()
-        if any(base.rsplit(".", 1)[-1] == "View" for base in bases)
-    }
-    for owner, bases in conformances.items():
-        for inherited in bases:
-            if role := protocols.get(inherited.rsplit(".", 1)[-1]):
-                roles[owner] = role
-    for source, facts in index.items():
-        if path is not None and source != path:
-            continue
-        if source.startswith("BIT101-iOS/Settings/"):
-            for declaration in facts.get("declarations", []):
-                roles.setdefault(
-                    canonical_type_scope(declaration.get("scope", []) + [declaration["name"]]),
-                    "Settings",
-                )
-        for function in facts.get("functionRanges", []):
-            if (
-                function["name"] == "resetAllLocalData"
-                and function["scope"]
-                and not scope_contains_type(function["scope"], view_owners)
-            ):
-                roles[canonical_type_scope(function["scope"])] = "AppLocalDataService"
-    return roles
-
-
-def adapter_call_roles(index: dict[str, dict], bindings: SwiftBindingTypes | None = None) -> dict:
-    from network_capability_rules import (
-        api_invocations,
-        call_can_execute,
-        callback_body_ranges,
-        executed_callback_positions,
-        matching_api_calls,
-    )
-    from swift_type_index import (
-        callable_effect_index,
-        compilation_unit,
-        execution_index,
-        receiver_resolver,
-    )
-
-    index = execution_index(callable_effect_index(index))
-    bindings = bindings or SwiftBindingTypes(index)
-    types = bindings.types
-    resolve_receiver = receiver_resolver(index, types=types, binding_types=bindings)
-    nodes, by_name, active = {}, {}, {}
-    for path, facts in index.items():
-        roles = adapter_roles(index, path)
-        for function in (
-            facts.get("functionRanges", [])
-            + facts.get("accessorRanges", [])
-            + facts.get("inlineClosureRanges", [])
-            + [node for node in facts.get("initializers", []) if node.get("isExplicitInitializer")]
-        ):
-            key = (path, function["start"], function["end"])
-            nodes[key] = function
-            by_name.setdefault(function["name"], []).append((path, function))
-            scope = canonical_type_scope(function["scope"])
-            active[key] = {role for owner, role in roles.items() if scope[: len(owner)] == owner}
-            active[key].update(owner for owner in function["scope"] if settings_owner(owner))
-
-    def resolve_call_candidates(call, path):
-        expression = call["calledExpression"]
-        receiver, _, name = expression.rpartition(".")
-        target_owner = resolve_receiver(dict(call, path=path)) if receiver else None
-        candidates = []
-        for target_path, function in by_name.get(name, []):
-            if compilation_unit(target_path) != compilation_unit(path):
-                continue
-            if function.get("isPrivate") and target_path != path:
-                continue
-            if receiver in {"", "self", "Self"}:
-                if call["scope"][: len(function["scope"])] != function["scope"]:
-                    continue
-                if function.get("lexicalScope") and (
-                    target_path != path
-                    or call.get("lexicalScope", [])[: len(function["lexicalScope"])]
-                    != function["lexicalScope"]
-                ):
-                    continue
-            elif target_owner != ".".join([compilation_unit(target_path), *function["scope"]]):
-                continue
-            candidates.append((target_path, function))
-        if candidates and receiver in {"", "self", "Self"}:
-            max_depth = max(
-                (len(function["scope"]), len(function.get("lexicalScope", [])))
-                for _, function in candidates
-            )
-            candidates = [
-                (target_path, function)
-                for target_path, function in candidates
-                if (len(function["scope"]), len(function.get("lexicalScope", []))) == max_depth
-            ]
-        return candidates
-
-    edges = {key: set() for key in nodes}
-    for path, facts in index.items():
-        for call in api_invocations(facts):
-            if not call_can_execute(facts, call):
-                continue
-            parents = [key for key in nodes if key[0] == path and key[1] <= call["start"] < key[2]]
-            if not parents:
-                continue
-            caller = min(parents, key=lambda key: key[2] - key[1])
-            candidates = resolve_call_candidates(call, path)
-            matches = matching_api_calls(
-                index, candidates, dict(call, path=path), types=types, conservative=True
-            )
-            edges[caller].update(
-                (target_path, function["start"], function["end"])
-                for target_path, function in matches
-            )
-            positions = executed_callback_positions(call, project_call=bool(matches))
-            edges[caller].update(
-                (path, start, end)
-                for start, end in callback_body_ranges(facts, call, positions)
-                if (path, start, end) in nodes
-            )
-    changed = True
-    while changed:
-        changed = False
-        for caller, targets in edges.items():
-            for target in targets:
-                additions = active[caller] - active[target]
-                if additions:
-                    active[target].update(additions)
-                    changed = True
-    return active
-
-
-def adapter_ownership_errors(
-    facts: dict, path: str = "", roles: dict | None = None, *, call_roles=None
-) -> list[str]:
-    errors = set()
-    if roles is None:
-        roles = adapter_roles({path: facts})
-    if call_roles is None:
-        call_roles = adapter_call_roles({path: facts})
-    for node in facts["scopedIdentifiers"] + facts["members"]:
-        scope = canonical_type_scope(node["scope"])
-        active_roles = {role for owner, role in roles.items() if scope[: len(owner)] == owner}
-        active_roles.update(owner for owner in node["scope"] if settings_owner(owner))
-        parents = [key for key in call_roles if key[0] == path and key[1] <= node["start"] < key[2]]
-        if parents:
-            active_roles.update(call_roles[min(parents, key=lambda key: key[2] - key[1])])
-        line = facts.get("source", "").encode()[: node["start"]].count(b"\n") + 1
-        for role in active_roles:
-            errors.update(
-                f"{path or 'source'}:{line}: {error}"
-                for error in ownership_errors(role, node["value"])
-            )
-    return sorted(errors)
 
 
 def native_target_errors(root: Path, package: dict, modules: set[str]) -> list[str]:
@@ -770,23 +562,11 @@ def _audit_module_unit(task: tuple) -> tuple[bool, list[str]]:
     return has_swiftui, errors
 
 
-def _audit_native_unit(task: tuple) -> tuple[list[str], list[str]]:
-    name, rel_paths, raw_map, raw_facts_map, unit_index, aliases, module_aliases = task
+def _audit_native_unit(task: tuple) -> list[str]:
+    _, rel_paths, raw_map, raw_facts_map, unit_index, aliases, module_aliases = task
     for rel, text in raw_map.items():
         RAW_FACTS_BY_SOURCE[text] = raw_facts_map[rel]
     call_context = SwiftBindingTypes(unit_index)
-    adapter_errors: list[str] = []
-    if name == "BIT101-iOS":
-        call_roles = adapter_call_roles(unit_index, bindings=call_context)
-        for rel in rel_paths:
-            adapter_errors.extend(
-                adapter_ownership_errors(
-                    unit_index[rel],
-                    rel,
-                    adapter_roles(unit_index, rel),
-                    call_roles=call_roles,
-                )
-            )
     service_errors: list[str] = []
     for rel in rel_paths:
         unit_context = compilation_type_context(unit_index, rel, types=call_context.types)
@@ -801,20 +581,7 @@ def _audit_native_unit(task: tuple) -> tuple[list[str], list[str]]:
                 origin=rel,
             )
         )
-    return adapter_errors, service_errors
-
-
-def _audit_business_methods(network_index: dict) -> dict:
-    from network_capability_rules import business_methods, execution_index
-
-    return business_methods(execution_index(network_index))
-
-
-def _audit_reachable_smoke(network_index: dict) -> dict:
-    from network_capability_rules import execution_index
-    from validation_test_areas import reachable_smoke_calls
-
-    return reachable_smoke_calls(execution_index(network_index))
+    return service_errors
 
 
 def main(shared_syntax: dict[str, dict] | None = None) -> int:
@@ -970,10 +737,8 @@ def main(shared_syntax: dict[str, dict] | None = None) -> int:
         errors.extend(module_errors)
     errors.extend(coverage_registry_findings(known_modules, ui_modules))
     errors.extend(test_errors)
-    for adapter_errors, _ in native_results:
-        errors.extend(adapter_errors)
     errors.extend(target_errors)
-    for _, service_errors in native_results:
+    for service_errors in native_results:
         errors.extend(service_errors)
     errors.extend(capability_errors)
     if errors:

@@ -232,281 +232,202 @@ def coverage_registry_findings(modules: set[str], ui_modules: set[str] | None = 
     return errors
 
 
-CAPABILITY_CONTRACTS = {
-    "MediaKit.MediaEnvironment": {"verifyRemoteImage(at:URL)": "network"},
-    "MediaKit.CachedRemoteImageLoader": {
-        (
-            "load(url:URL?,fallbackURL:URL?,media:MediaEnvironment,maximumPixelSize:Int?,"
-            "viewport:MediaImageViewport?)"
-        ): "network",
-    },
-    "MediaKit.CachedRemoteImageStore": {
-        "image(for:URL,maximumPixelSize:Int?,viewport:MediaImageViewport?)": "network",
-        "loadImage(for:URL,maximumPixelSize:Int?,viewport:MediaImageViewport?)": "network",
-    },
-    "ClientCore.NativeSchoolAuthenticator": {
-        "authenticate(:SchoolServiceTarget)": ("first-login", "registered-account"),
-        "verifyIdentity()": ("first-login", "registered-account"),
-    },
-    "BIT101-iOS.AppNativeSchoolAuthentication": {
-        "static verifyIdentity(studentID:String,password:String)": (
-            "first-login",
-            "registered-account",
-        ),
-        (
-            "static verifyIdentity(studentID:String,password:String,state:TeachingCenterSessionSta"
-            "te,transport:anyHTTPTransport,activateSession:@escaping([HTTPCookie])->Void)"
-        ): (
-            "first-login",
-            "registered-account",
-        ),
-    },
-    "ScoreInfrastructure.NativeSchoolScoreReader": {
-        "fetch(detail:Bool,session:SchoolAuthenticatedSession)": "network"
-    },
-    "BIT101-iOS.BIT101APIClient": {
-        "fetchSchoolLoginPage()": ("first-login", "registered-account"),
-        "loginSchool(credentials:anySchoolCredentialsProviding,page:SchoolCASLoginPage)": (
-            "first-login",
-            "registered-account",
-        ),
-        "webVPNVerifyInit(studentID:String)": ("first-login", "registered-account"),
-        (
-            "webVPNVerify(studentID:String,password:String,execution:String,cookie:Strin"
-            "g,salt:String)"
-        ): (
-            "first-login",
-            "registered-account",
-        ),
-        "register(password:String,token:String,code:String,loginMode:Bool)": (
-            "first-login",
-            "new-account-registration",
-        ),
-        "mailVerify(studentID:String)": ("first-login", "new-account-registration"),
-        "loginCommunity(studentID:String,passwordDigest:String)": (
-            "first-login",
-            "registered-account",
-        ),
-        "checkBIT101Login(fakeCookie:String)": ("account-lifecycle", "sign-in-a"),
-    },
-    "BIT101-iOS.FeedbackSubmissionClient": {
-        "static submit(:Payload)": ("feedback-delivery", "delivery"),
-    },
-    "BIT101-iOS.NetworkDiagnosisRunner": {"run()": ("web-interactions", "network-diagnosis")},
-    "BIT101-iOS.AppUpdatePromptCoordinator": {
-        "noticeToPresentAtLaunch()": ("web-interactions", "update-launch"),
-        "checkManually()": ("web-interactions", "update-manual"),
-    },
-    "BIT101-iOS.AppUpdateChecker": {
-        "releaseToPresentAtLaunch()": ("web-interactions", "update-launch"),
-        "checkManually()": ("web-interactions", "update-manual"),
-    },
-    "BIT101-iOS.EmergencyUpdateChecker": {
-        "noticeToPresentAtLaunch()": ("web-interactions", "update-launch")
-    },
-    "BIT101-iOS.LoginService": {
-        "checkLogin()": "network",
-        "restoreSchoolSession()": "network",
-        "login(studentID:String,password:String)": ("first-login", "registered-account"),
-        "sendRegistrationEmail(studentID:String)": ("first-login", "new-account-registration"),
-        "verifyRegistration(studentID:String,password:String)": (
-            "first-login",
-            "new-account-registration",
-        ),
-        (
-            "registerAccount(studentID:String,password:String,token:String,code:String,schoolPassw"
-            "ord:String?)"
-        ): (
-            "first-login",
-            "new-account-registration",
-        ),
-        "renewCommunitySession(observed:CommunityCredentials)": (
-            "account-lifecycle",
-            "refresh-credentials-a",
-        ),
-        "recoverCommunitySession(observed:CommunityCredentials)": (
-            "account-lifecycle",
-            "refresh-credentials-a",
-        ),
-    },
-    "BIT101-iOS.SettingsNetworkService": {
-        "fetchMyInfo()": ("profile-writes", "restore-profile"),
-        "updateUser(nickname:String?,motto:String?,avatarMid:String?)": (
-            "profile-writes",
-            "nickname-save",
-        ),
-        "uploadAvatar(data:Data,filename:String)": ("profile-writes", "avatar-bind"),
-        "checkLogin()": ("account-lifecycle", "sign-in-b"),
-    },
-    "GalleryFeature.GalleryWebCoordinator": {
-        "webView(:WKWebView,didFinish:WKNavigation?)": ("web-interactions", "gallery-login"),
-        "synchronizeCredentials(in:WKWebView)": ("web-interactions", "gallery-sign-out"),
-        "webView(:WKWebView,didFail:WKNavigation?,withError:Error)": (
-            "web-interactions",
-            "gallery-login",
-        ),
-        "webView(:WKWebView,didFailProvisionalNavigation:WKNavigation?,withError:Error)": (
-            "web-interactions",
-            "gallery-login",
-        ),
-        "webViewWebContentProcessDidTerminate(:WKWebView)": ("web-interactions", "gallery-login"),
-    },
-    "GalleryFeature.GalleryDependencies": {
-        "prepareWebContent(size:CGSize)": ("web-interactions", "gallery-account-switch"),
-        "attachPreparedWebContent(to:UIView)": ("web-interactions", "gallery-login"),
-    },
-    "GalleryFeature.GalleryWebContainer": {
-        "update(to:URL)": ("web-interactions", "gallery-login"),
-    },
-    "GalleryFeature.GalleryWebPreparationHost": {
-        "makeUIView(context:Context)": ("web-interactions", "gallery-login"),
-        "updateUIView(:UIView,context:Context)": ("web-interactions", "gallery-account-switch"),
-    },
-    "GalleryFeature@Modules/GalleryFeature/Sources/GalleryRootView.swift.GalleryWebView": {
-        "updateUIView(:GalleryWebContainer,context:Context)": ("web-interactions", "gallery-login"),
-    },
-    "CourseFeature.CourseService": {
-        "fetchCourses(search:String,page:Int)": "network",
-        "fetchCourse(id:Int)": "network",
-        "fetchCourseHistories(number:String)": "network",
-        "fetchComments(courseID:Int,page:Int?)": "network",
-        "like(objectID:String)": "community-writes",
-        (
-            "createComment(objectID:String,text:String,replyObjectID:String?,replyUID:Int?,anonymo"
-            "us:Bool,rate:Int?)"
-        ): ("community-writes"),
-    },
-    "GalleryFeature.GalleryService": {
-        "fetchFeed(kind:GalleryFeedKind,page:Int?)": "network",
-        "fetchRecommendPage(sourcePage:Int)": "network",
-        "searchPosters(query:GallerySearchQuery,page:Int?)": "network",
-        "fetchBotFeed(startPage:Int)": "network",
-        "fetchClaims()": "network",
-        "fetchSubscriptions(page:Int)": "network",
-        "setSubscription(objectID:String,level:GallerySubscriptionLevel)": "community-writes",
-        "uploadImage(data:Data,filename:String)": "community-writes",
-        (
-            "createPoster(title:String,text:String,imageMids:[String],anonymous:Bool,tags:[String]"
-            ",claimID:Int,isPublic:Bool)"
-        ): ("community-writes"),
-        "fetchPoster(id:Int)": "network",
-        "deletePoster(id:Int)": "community-writes",
-        (
-            "updatePoster(id:Int,title:String,text:String,imageMids:[String],plugins:String,anonym"
-            "ous:Bool,tags:[String],claimID:Int,isPublic:Bool)"
-        ): ("community-writes"),
-        "fetchReportTypes()": "network",
-        "report(objectID:String,typeID:Int,text:String)": ("gallery-report", "submit-and-confirm"),
-        "fetchComments(objectID:String,order:CommunityCommentOrder,page:Int?)": "network",
-        "fetchRawComments(objectID:String,order:CommunityCommentOrder,page:Int?)": (
-            "community-writes"
-        ),
-        "like(objectID:String)": "community-writes",
-        (
-            "createComment(objectID:String,text:String,replyObjectID:String?,replyUID:Int?,anonymo"
-            "us:Bool,imageMids:[String])"
-        ): ("community-writes"),
-        "uploadCommentImage(data:Data,filename:String)": "community-writes",
-        "deleteComment(id:Int)": "community-writes",
-        "fetchMessageUnreadCounts()": "network",
-        "fetchMessages(type:GalleryMessageType,lastID:Int?)": ("message-read", "first-open"),
-    },
-    "MineFeature.MineService": {
-        "fetchMyInfo()": "network",
-        "fetchUserInfo(id:Int)": "network",
-        "followUser(id:Int)": "community-writes",
-        "fetchFollowings(page:Int)": "network",
-        "fetchFollowers(page:Int)": "network",
-        "fetchMyPosters(page:Int)": "network",
-        "fetchUserPosters(userID:Int,page:Int)": "network",
-    },
-    "PaperFeature.PaperService": {
-        "fetchPapers(search:String?,order:PaperSortOrder,page:Int)": "network",
-        "fetchPreviewMetadata(id:Int)": "network",
-        "fetchPaper(id:Int)": "network",
-        "fetchComments(paperID:Int,order:CommunityCommentOrder,page:Int?)": "network",
-        "likePaper(id:Int)": "community-writes",
-        "sendLike(objectID:String)": "community-writes",
-        (
-            "createComment(objectID:String,text:String,replyObjectID:String?,replyUID:Int?,anonymo"
-            "us:Bool)"
-        ): ("community-writes"),
-        "createPaper(title:String,intro:String,content:String,anonymous:Bool,publicEdit:Bool)": (
-            "community-writes"
-        ),
-        (
-            "updatePaper(id:Int,title:String,intro:String,content:String,anonymous:Bool,publicEdit"
-            ":Bool,lastUpdatedAt:String)"
-        ): ("community-writes"),
-        "deletePaper(id:Int)": "community-writes",
-    },
-    "ScheduleInfrastructure.ScheduleService": {
-        "fetchEclassDDLEvents(schoolSMSCodeHandler:SchoolSMSCodeHandler?)": "network",
-        "probeEclassEvents()": "network",
-        (
-            "finishSchoolAuth(:SchoolSecondFactorContext,acceptingServiceTicket:Bool,handler:@esca"
-            "pingSchoolSMSCodeHandler)"
-        ): (
-            "web-interactions",
-            "school-sms",
-        ),
-        "syncCourses(term:String?)": "network",
-        "fetchAvailableTerms()": "network",
-        "submitTeachingCode(:String,for:BITLoginAuthenticationChallenge)": (
-            "web-interactions",
-            "school-sms",
-        ),
-        "fetchCurrentTermOnly()": "network",
-        "prepareTeachingAccess()": "network",
-        "fetchCampuses()": "network",
-        "fetchBuildings(campusCode:String?)": "network",
-        "fetchClassrooms(buildingID:String,term:String,date:Date)": "network",
-        "prefetchClassrooms(buildingID:String,term:String,date:Date)": "network",
-        (
-            "syncDDLEvents(existingEvents:[DDLEventRecord],storedURL:String,schoolSMSCodeHandler:S"
-            "choolSMSCodeHandler?,onSource:DDLSyncSourceDelivery?)"
-        ): (
-            "web-interactions",
-            "school-calendar",
-        ),
-        "syncDDLEventsForPreflight(existingEvents:[DDLEventRecord],storedURL:String)": "network",
-        "refreshLexueCalendarURL(schoolSMSCodeHandler:SchoolSMSCodeHandler?)": (
-            "web-interactions",
-            "school-calendar",
-        ),
-        "probeLexueCalendarURL()": "network",
-    },
-    "ScoreInfrastructure.ScoreService": {
-        "startScoreChallenge()": "network",
-        "fetchScores(detail:Bool,authenticatedBy:BITLoginAuthenticationChallenge)": "network",
-        "submitScoreCode(:String,for:BITLoginAuthenticationChallenge)": "network",
-        "fetchTrustedPages(onPage:TrustedTranscriptPageDelivery?)": "network",
-        (
-            "fetchTrustedPages(authenticatedBy:BITLoginAuthenticationChallenge,onPage:TrustedTrans"
-            "criptPageDelivery?)"
-        ): ("network"),
-        "submitTranscriptCode(:String,for:BITLoginAuthenticationChallenge)": "network",
-    },
+# Declarative network verification routing:
+#   owner -> (default_target, {method_name: override_target})
+# Targets are either an automated group name (e.g. "network", "community-writes")
+# or a manual (check, scenario) pair. Parameter types are inferred from Swift AST.
+SERVICE_CAPABILITY_RULES: dict[
+    str, tuple[str | tuple[str, str], dict[str, str | tuple[str, str]]]
+] = {
+    "MediaKit.MediaEnvironment": ("network", {"verifyRemoteImage": "network"}),
+    "MediaKit.CachedRemoteImageLoader": ("network", {}),
+    "MediaKit.CachedRemoteImageStore": ("network", {}),
+    "ScoreInfrastructure.NativeSchoolScoreReader": ("network", {"fetch": "network"}),
+    "ScoreInfrastructure.ScoreService": ("network", {}),
+    "ClientCore.NativeSchoolAuthenticator": (
+        ("first-login", "registered-account"),
+        {
+            "authenticate": ("first-login", "registered-account"),
+            "verifyIdentity": ("first-login", "registered-account"),
+        },
+    ),
+    "BIT101-iOS.AppNativeSchoolAuthentication": (
+        ("first-login", "registered-account"),
+        {"verifyIdentity": ("first-login", "registered-account")},
+    ),
+    "BIT101-iOS.BIT101APIClient": (
+        ("first-login", "registered-account"),
+        {
+            "fetchSchoolLoginPage": ("first-login", "registered-account"),
+            "loginSchool": ("first-login", "registered-account"),
+            "webVPNVerifyInit": ("first-login", "registered-account"),
+            "webVPNVerify": ("first-login", "registered-account"),
+            "loginCommunity": ("first-login", "registered-account"),
+            "register": ("first-login", "new-account-registration"),
+            "mailVerify": ("first-login", "new-account-registration"),
+            "checkBIT101Login": ("account-lifecycle", "sign-in-a"),
+        },
+    ),
+    "BIT101-iOS.FeedbackSubmissionClient": (
+        ("feedback-delivery", "delivery"),
+        {"submit": ("feedback-delivery", "delivery")},
+    ),
+    "BIT101-iOS.NetworkDiagnosisRunner": (
+        ("web-interactions", "network-diagnosis"),
+        {"run": ("web-interactions", "network-diagnosis")},
+    ),
+    "BIT101-iOS.AppUpdatePromptCoordinator": (
+        ("web-interactions", "update-launch"),
+        {
+            "noticeToPresentAtLaunch": ("web-interactions", "update-launch"),
+            "checkManually": ("web-interactions", "update-manual"),
+        },
+    ),
+    "BIT101-iOS.AppUpdateChecker": (
+        ("web-interactions", "update-launch"),
+        {
+            "releaseToPresentAtLaunch": ("web-interactions", "update-launch"),
+            "checkManually": ("web-interactions", "update-manual"),
+        },
+    ),
+    "BIT101-iOS.EmergencyUpdateChecker": (
+        ("web-interactions", "update-launch"),
+        {"noticeToPresentAtLaunch": ("web-interactions", "update-launch")},
+    ),
+    "BIT101-iOS.LoginService": (
+        "network",
+        {
+            "login": ("first-login", "registered-account"),
+            "sendRegistrationEmail": ("first-login", "new-account-registration"),
+            "verifyRegistration": ("first-login", "new-account-registration"),
+            "registerAccount": ("first-login", "new-account-registration"),
+            "renewCommunitySession": ("account-lifecycle", "refresh-credentials-a"),
+            "recoverCommunitySession": ("account-lifecycle", "refresh-credentials-a"),
+        },
+    ),
+    "BIT101-iOS.SettingsNetworkService": (
+        ("profile-writes", "restore-profile"),
+        {
+            "fetchMyInfo": ("profile-writes", "restore-profile"),
+            "updateUser": ("profile-writes", "nickname-save"),
+            "uploadAvatar": ("profile-writes", "avatar-bind"),
+            "checkLogin": ("account-lifecycle", "sign-in-b"),
+        },
+    ),
+    "GalleryFeature.GalleryWebCoordinator": (
+        ("web-interactions", "gallery-login"),
+        {
+            "webView": ("web-interactions", "gallery-login"),
+            "webViewWebContentProcessDidTerminate": ("web-interactions", "gallery-login"),
+            "synchronizeCredentials": ("web-interactions", "gallery-sign-out"),
+        },
+    ),
+    "GalleryFeature.GalleryDependencies": (
+        ("web-interactions", "gallery-login"),
+        {
+            "prepareWebContent": ("web-interactions", "gallery-account-switch"),
+            "attachPreparedWebContent": ("web-interactions", "gallery-login"),
+        },
+    ),
+    "GalleryFeature.GalleryWebContainer": (
+        ("web-interactions", "gallery-login"),
+        {"update": ("web-interactions", "gallery-login")},
+    ),
+    "GalleryFeature.GalleryWebPreparationHost": (
+        ("web-interactions", "gallery-login"),
+        {
+            "makeUIView": ("web-interactions", "gallery-login"),
+            "updateUIView": ("web-interactions", "gallery-account-switch"),
+        },
+    ),
+    "GalleryFeature@Modules/GalleryFeature/Sources/GalleryRootView.swift.GalleryWebView": (
+        ("web-interactions", "gallery-login"),
+        {"updateUIView": ("web-interactions", "gallery-login")},
+    ),
+    "CourseFeature.CourseService": (
+        "network",
+        {"like": "community-writes", "createComment": "community-writes"},
+    ),
+    "GalleryFeature.GalleryService": (
+        "network",
+        {
+            "setSubscription": "community-writes",
+            "uploadImage": "community-writes",
+            "createPoster": "community-writes",
+            "deletePoster": "community-writes",
+            "updatePoster": "community-writes",
+            "report": ("gallery-report", "submit-and-confirm"),
+            "fetchRawComments": "community-writes",
+            "like": "community-writes",
+            "createComment": "community-writes",
+            "uploadCommentImage": "community-writes",
+            "deleteComment": "community-writes",
+            "fetchMessages": ("message-read", "first-open"),
+        },
+    ),
+    "MineFeature.MineService": ("network", {"followUser": "community-writes"}),
+    "PaperFeature.PaperService": (
+        "network",
+        {
+            "likePaper": "community-writes",
+            "sendLike": "community-writes",
+            "createComment": "community-writes",
+            "createPaper": "community-writes",
+            "updatePaper": "community-writes",
+            "deletePaper": "community-writes",
+        },
+    ),
+    "ScheduleInfrastructure.ScheduleService": (
+        "network",
+        {
+            "finishSchoolAuth": ("web-interactions", "school-sms"),
+            "submitTeachingCode": ("web-interactions", "school-sms"),
+            "syncDDLEvents": ("web-interactions", "school-calendar"),
+            "refreshLexueCalendarURL": ("web-interactions", "school-calendar"),
+        },
+    ),
+}
+
+# Non-exported, delegated, or WKWebView entrypoints without direct HTTPTransport calls.
+EXPLICIT_CAPABILITY_METHODS: dict[str, frozenset[str]] = {
+    "MediaKit.CachedRemoteImageLoader": frozenset({"load"}),
+    "MediaKit.CachedRemoteImageStore": frozenset({"image", "loadImage"}),
+    "ScoreInfrastructure.NativeSchoolScoreReader": frozenset({"fetch"}),
+    ("BIT101-iOS.BIT101APIClient"): frozenset(
+        SERVICE_CAPABILITY_RULES[("BIT101-iOS.BIT101APIClient")][1]
+    ),
+    "BIT101-iOS.SettingsNetworkService": frozenset({"checkLogin"}),
+    "PaperFeature.PaperService": frozenset({"fetchPaper", "fetchPreviewMetadata"}),
+    "GalleryFeature.GalleryWebCoordinator": frozenset(
+        SERVICE_CAPABILITY_RULES["GalleryFeature.GalleryWebCoordinator"][1]
+    ),
+    "GalleryFeature.GalleryDependencies": frozenset(
+        SERVICE_CAPABILITY_RULES["GalleryFeature.GalleryDependencies"][1]
+    ),
+    "GalleryFeature.GalleryWebContainer": frozenset({"update"}),
+    "GalleryFeature.GalleryWebPreparationHost": frozenset({"makeUIView", "updateUIView"}),
+    "GalleryFeature@Modules/GalleryFeature/Sources/GalleryRootView.swift.GalleryWebView": frozenset(
+        {"updateUIView"}
+    ),
 }
 
 
-NETWORK_CAPABILITIES = {
-    owner: {
-        method: value[0] if isinstance(value, tuple) else value for method, value in methods.items()
-    }
-    for owner, methods in CAPABILITY_CONTRACTS.items()
-}
-MANUAL_CAPABILITY_SCENARIOS = {
-    owner: {method: value[1] for method, value in methods.items() if isinstance(value, tuple)}
-    for owner, methods in CAPABILITY_CONTRACTS.items()
-    if any(isinstance(value, tuple) for value in methods.values())
-}
+def resolve_capability_target(owner: str, method_name: str) -> tuple[str, str | None]:
+    default_target, overrides = SERVICE_CAPABILITY_RULES[owner]
+    target = overrides.get(method_name, default_target)
+    return target if isinstance(target, tuple) else (target, None)
+
+
+def owner_capability_routes(owner: str) -> set[str]:
+    default_target, overrides = SERVICE_CAPABILITY_RULES[owner]
+    targets = [default_target, *overrides.values()]
+    return {target[0] if isinstance(target, tuple) else target for target in targets}
 
 
 def manual_capabilities(check: str, scenario: str) -> set[str]:
     return {
         f"{owner}.{method}"
-        for owner, methods in MANUAL_CAPABILITY_SCENARIOS.items()
-        for method, assigned in methods.items()
-        if assigned == scenario and NETWORK_CAPABILITIES.get(owner, {}).get(method) == check
+        for owner, (_, overrides) in SERVICE_CAPABILITY_RULES.items()
+        for method, target in overrides.items()
+        if isinstance(target, tuple) and target == (check, scenario)
     }

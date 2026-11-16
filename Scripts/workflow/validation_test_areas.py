@@ -12,13 +12,14 @@ from smoke_call_graph import (
     reachable_smoke_calls as reachable_smoke_calls,
     smoke_receiver_resolver,
 )
+from swift_scope_facts import forward_reachable
 from swift_source_index import swift_test_index_sources
 from validation_compilation import active_swift_source
 from validation_media import fixture_resource_findings as fixture_resource_findings
 from validation_policy import (
-    MANUAL_CAPABILITY_SCENARIOS,
-    NETWORK_CAPABILITIES,
+    SERVICE_CAPABILITY_RULES,
     manual_capabilities as manual_capabilities,
+    resolve_capability_target,
 )
 from validation_provenance import normalized_test_id
 
@@ -188,12 +189,8 @@ def _collect_reachable_capabilities(
                 matches = matching_api_calls(index, functions, dict(call, path=path), types=types)
                 if len(matches) == 1:
                     edges[key].add((owner, method_signature(matches[0][1])))
-    for calls in reachable_capabilities.values():
-        waiting = list(calls)
-        while waiting:
-            for target in edges.get(waiting.pop(), set()) - calls:
-                calls.add(target)
-                waiting.append(target)
+    for route, calls in reachable_capabilities.items():
+        reachable_capabilities[route] = forward_reachable(calls, edges)
     return reachable_capabilities, all_functions
 
 
@@ -216,31 +213,22 @@ def network_capability_findings(
     )
     errors = [
         f"新增生产服务需要网络能力验收归属：{owner}"
-        for owner in actual.keys() - NETWORK_CAPABILITIES.keys()
+        for owner in sorted(actual.keys() - SERVICE_CAPABILITY_RULES.keys())
     ]
-    expected_manual = {
-        (owner, method)
-        for owner, methods in NETWORK_CAPABILITIES.items()
-        for method, route in methods.items()
-        if route in MANUAL_DEVICE_CHECKS
-    }
-    registered_manual = {
-        (owner, method)
-        for owner, methods in MANUAL_CAPABILITY_SCENARIOS.items()
-        for method in methods
-    }
-    if expected_manual != registered_manual:
-        errors.append(
-            "人工网络能力需要逐方法登记验收场景："
-            + str(sorted(expected_manual ^ registered_manual))
-        )
-    for name, routes in NETWORK_CAPABILITIES.items():
-        signatures = {method_signature(function) for _, function in actual.get(name, [])}
-        if signatures != set(routes):
-            added = sorted(signatures - routes.keys())
-            removed = sorted(routes.keys() - signatures)
-            errors.append(f"网络能力需要验收归属：{name} 新增 {added}；清理 {removed}")
-        for signature, route in routes.items():
+    errors.extend(
+        f"网络能力登记需要清理已不存在的服务：{owner}"
+        for owner in sorted(SERVICE_CAPABILITY_RULES.keys() - actual.keys())
+    )
+    for name, (_, overrides) in SERVICE_CAPABILITY_RULES.items():
+        functions = actual.get(name, [])
+        actual_names = {function["name"] for _, function in functions}
+        stale_overrides = sorted(set(overrides) - actual_names)
+        if stale_overrides:
+            errors.append(f"网络能力需要清理无效方法标注：{name} 清理 {stale_overrides}")
+        for _, function in functions:
+            signature = method_signature(function)
+            method_name = function["name"]
+            route, scenario = resolve_capability_target(name, method_name)
             if route not in reachable_capabilities.keys() | MANUAL_DEVICE_CHECKS:
                 errors.append(f"网络能力需要有效验收入口：{name}.{signature} → {route}")
             elif (
@@ -250,12 +238,15 @@ def network_capability_findings(
                 errors.append(
                     f"网络能力需要对应入口中的静态可达服务调用：{name}.{signature} → {route}"
                 )
-            elif route in MANUAL_DEVICE_CHECKS and MANUAL_CAPABILITY_SCENARIOS.get(name, {}).get(
-                signature
-            ) not in MANUAL_SCENARIOS.get(
-                route, {"delivery"} if route == "feedback-delivery" else set()
-            ):
-                errors.append(f"人工网络能力需要有效验收场景：{name}.{signature} → {route}")
+            elif route in MANUAL_DEVICE_CHECKS:
+                valid_scenarios = MANUAL_SCENARIOS.get(
+                    route, {"delivery"} if route == "feedback-delivery" else set()
+                )
+                if (
+                    scenario not in valid_scenarios
+                    or f"{name}.{method_name}" not in manual_capabilities(route, scenario)
+                ):
+                    errors.append(f"人工网络能力需要有效验收场景：{name}.{signature} → {route}")
     feed_cases = {
         case["name"]
         for facts in index.values()
