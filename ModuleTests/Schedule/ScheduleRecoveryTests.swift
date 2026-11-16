@@ -197,7 +197,7 @@ struct ScheduleRecoveryTests {
         course["manualFirstDayStringsByTerm"] = 7
         root["courseData"] = course
         var sync = try #require(root["syncData"] as? [String: Any])
-        sync["cloudSyncAnchorAt"] = "damaged date"
+        sync["cloudSyncBaselineAt"] = "damaged date"
         root["syncData"] = wholeSyncBlock ? 7 : sync
         let bytes = try JSONSerialization.data(withJSONObject: root)
         let url = store.cacheFileURL(for: account.accountStorageIdentifier)

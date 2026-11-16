@@ -149,8 +149,11 @@ public nonisolated struct ScheduleSyncData: Codable, Equatable, Sendable {
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case iCloudSyncEnabled, cloudSyncAnchorAt, cloudSyncAnchorRecordTag
-        case cloudSyncAnchorUserState, hasUnpushedCloudChanges
+        case iCloudSyncEnabled
+        case cloudSyncAnchorAt = "cloudSyncBaselineAt"
+        case cloudSyncAnchorRecordTag = "cloudSyncBaselineRecordTag"
+        case cloudSyncAnchorUserState = "cloudSyncBaselineUserState"
+        case hasUnpushedCloudChanges
     }
 
     public init(from decoder: Decoder) throws {
@@ -267,8 +270,8 @@ nonisolated struct LegacyScheduleCache: Decodable, Sendable {
         case sharedSchedules
         case iCloudSyncEnabled
         case updatedAt
-        case cloudSyncAnchorAt
-        case cloudSyncAnchorRecordTag
+        case cloudSyncAnchorAt = "cloudSyncBaselineAt"
+        case cloudSyncAnchorRecordTag = "cloudSyncBaselineRecordTag"
         case hasUnpushedCloudChanges
     }
 

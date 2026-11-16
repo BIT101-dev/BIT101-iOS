@@ -52,7 +52,7 @@ public actor SchedulePersistenceStore {
             "showCourseLiveActivityReminder", "courseLiveActivityLeadMinutes",
         ],
         "syncData": [
-            "iCloudSyncEnabled", "cloudSyncAnchorAt", "cloudSyncAnchorRecordTag",
+            "iCloudSyncEnabled", "cloudSyncBaselineAt", "cloudSyncBaselineRecordTag",
             "hasUnpushedCloudChanges",
         ],
     ]
@@ -459,8 +459,8 @@ public actor SchedulePersistenceStore {
             "lexueCalendarURL", "ddlEvents", "lexueDDLCompletionByID", "lexueDDLRetiredAtByID",
             "ddlUpdatedAt", "ddlBeforeDay",
             "ddlAfterDay", "group", "text", "dueAt", "done", "start", "end", "iCloudSyncEnabled",
-            "cloudSyncAnchorAt",
-            "cloudSyncAnchorRecordTag", "cloudSyncAnchorUserState", "hasUnpushedCloudChanges",
+            "cloudSyncBaselineAt",
+            "cloudSyncBaselineRecordTag", "cloudSyncBaselineUserState", "hasUnpushedCloudChanges",
         ]
         let location = path.map { key in
             key.intValue != nil ? "[]" : fields.contains(key.stringValue) ? key.stringValue : "*"

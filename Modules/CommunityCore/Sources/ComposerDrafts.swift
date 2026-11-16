@@ -139,6 +139,12 @@ public nonisolated struct PaperComposerDraftSnapshot: Codable, Equatable, Sendab
     public let content: String
     public let anonymous: Bool
 
+    private enum CodingKeys: String, CodingKey {
+        case paperID
+        case anchorUpdatedAt = "baselineUpdatedAt"
+        case title, intro, content, anonymous
+    }
+
     public init(
         paperID: Int?, anchorUpdatedAt: String?, title: String, intro: String, content: String,
         anonymous: Bool

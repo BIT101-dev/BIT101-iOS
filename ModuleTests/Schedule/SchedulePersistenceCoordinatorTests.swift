@@ -306,7 +306,7 @@ struct ScheduleSchemaAndEditingTests {
             "schoolCoursesByTerm": try json([original.term: [original]]),
             "termSchedulesByTerm": try json([original.term: snapshot([obsolete])]),
             "primaryScheduleTitle": "  标题  ", "ddlBeforeDay": 12, "selectedBuildingID": "building",
-            "courseLiveActivityLeadMinutes": 100, "cloudSyncAnchorRecordTag": "tag",
+            "courseLiveActivityLeadMinutes": 100, "cloudSyncBaselineRecordTag": "tag",
         ]
         let cache = try JSONDecoder().decode(
             ScheduleCache.self, from: JSONSerialization.data(withJSONObject: object))
