@@ -166,6 +166,17 @@
     "LoginAndScheduleUITests/testCalendarOfflineTermFailureAndCancel",
     "ServiceInteractionUITests/testCommunityFailedRequestsRetryState"
   ],
+  "Modules/DesignSystemKit/Sources/AppSurfaceComponents.swift": [
+    "CommunityEditingRecoveryUITests/testDdlPhotosSurviveRelaunch",
+    "CommunityInteractionUITests/testPaperImagePreviewCommentsSortAndShare",
+    "LandscapeLayoutUITests/testAcademicBrowsersKeepTheSharedChrome",
+    "LandscapeLayoutUITests/testLandscapeDetailBackUseRightPanePane",
+    "LandscapeLayoutUITests/testWindowUsesAdaptivePanes",
+    "LoginAndScheduleUITests/testCourseDetailsUseEdgeBack",
+    "ScheduleEditingUITests/testCourseEditorFieldsPickersSaveDetail",
+    "ScheduleLayoutUITests/testSideToolbarUsesSpaceAboveNavigation",
+    "ScoreInteractionUITests/testScoreIndividualFiltersRefreshCancel"
+  ],
   "Modules/DesignSystemKit/Sources/AppVerificationComponents.swift": [
     "ScoreInteractionUITests/testScoreIndividualFiltersRefreshCancel",
     "ScoreInteractionUITests/testTrustedTranscriptSmsRetryPreview",
@@ -234,6 +245,12 @@
     "CommunityEditingRecoveryUITests/testDdlPhotosSurviveRelaunch",
     "CommunityEditingRecoveryUITests/testUploadedCommentImageCanBePreviewed",
     "CommunityRecoveryUITests/testPreviewPageRecoversNativeRetryButton"
+  ],
+  "Modules/MineFeature/Sources/MineCollectionViews.swift": [
+    "CommunityEditingRecoveryUITests/testContentControlsRemainSizes",
+    "InteractionCoverageUITests/testAccountProfileSaveLoginCheckAndLogout",
+    "LandscapeLayoutUITests/testWindowUsesAdaptivePanes",
+    "MineInteractionUITests/testMinePublicProfileFollowAndPostDeletion"
   ],
   "Modules/MineFeature/Sources/MineRootView.swift": [
     "CommunityEditingRecoveryUITests/testContentControlsRemainSizes",
@@ -320,6 +337,13 @@
     "CalendarInteractionUITests/testSchoolTermsClassroomPickersRefresh",
     "LandscapeLayoutUITests/testLandscapeDetailBackUseRightPanePane",
     "ScheduleLayoutUITests/testRefreshStatusRowsUseConsistentGeometry"
+  ],
+  "Modules/ScheduleFeature/Sources/ScheduleCalendarControls.swift": [
+    "LoginAndScheduleUITests/testScheduleCopyImportRenameCycle",
+    "LoginAndScheduleUITests/testScheduleDayHolidayCancel",
+    "LoginAndScheduleUITests/testScheduleWeekButtonsAndSectionSwipes",
+    "ScheduleEditingUITests/testLongPressOpensScheduleContextMenu",
+    "ScheduleNavigationUITests/testScheduleWeekStripScroll"
   ],
   "Modules/ScheduleFeature/Sources/ScheduleCalendarViews.swift": [
     "LoginAndScheduleUITests/testScheduleCopyImportRenameCycle",

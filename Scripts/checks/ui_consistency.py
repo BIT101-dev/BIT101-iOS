@@ -148,10 +148,13 @@ def main(
                 errors.append(f"{relative}: 右下角操作组必须使用 AppFloatingActionStack")
         emitted_rule_findings: set[tuple[str, int, str]] = set()
         for pattern, message in DIRECT_VISUAL_RULES:
-            if path.name == "AppLayoutComponents.swift" and pattern in (
-                DIRECT_GROUPED_LIST_STYLE,
-                DIRECT_LIST_SECTION_SPACING,
-                DIRECT_FLOATING_MATERIAL,
+            if path.name in {"AppLayoutComponents.swift", "AppSurfaceComponents.swift"} and (
+                pattern
+                in (
+                    DIRECT_GROUPED_LIST_STYLE,
+                    DIRECT_LIST_SECTION_SPACING,
+                    DIRECT_FLOATING_MATERIAL,
+                )
             ):
                 continue
             for node in pattern_nodes(facts, pattern):

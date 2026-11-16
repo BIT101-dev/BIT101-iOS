@@ -60,7 +60,12 @@ DIRECT_STDOUT_LOG = re.compile(r"\b(?:print|debugPrint|NSLog)\s*\(")
 
 DIRECT_VIEW_REQUEST = re.compile(r"\bURLRequest\s*\(")
 
-STDOUT_EXCEPTIONS = frozenset({"BIT101-iOS/Shared/Client/ReleaseNetworkDrill.swift"})
+STDOUT_EXCEPTIONS = frozenset(
+    {
+        "BIT101-iOS/Shared/Client/ReleaseNetworkDrill.swift",
+        "BIT101-iOS/Shared/Client/ReleaseNetworkDrillCommunity.swift",
+    }
+)
 
 CACHE_WRITE_EXCEPTIONS = frozenset(
     {

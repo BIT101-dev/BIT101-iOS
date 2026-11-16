@@ -793,20 +793,6 @@ def scope_contains_type(scope: list[str], owners) -> bool:
     return any(parts[: len(owner)] == owner for owner in owners)
 
 
-def resource_context_type(value: str, resource: str = "UserDefaults") -> bool:
-    value = re.sub(r"\s+|@(?:Sendable|MainActor)\b", "", value).rstrip("?!").removeprefix("Swift.")
-    for wrapper in ("Optional", "Array"):
-        if value.startswith(wrapper + "<") and value.endswith(">"):
-            return resource_context_type(value[len(wrapper) + 1 : -1], resource)
-    if value.startswith("[") and value.endswith("]"):
-        return resource_context_type(value[1:-1].rsplit(":", 1)[-1], resource)
-    if value.startswith("Dictionary<") and value.endswith(">"):
-        return resource_context_type(value[len("Dictionary<") : -1].rsplit(",", 1)[-1], resource)
-    if "->" in value:
-        return resource_context_type(value.rsplit("->", 1)[-1].strip("()"), resource)
-    return value.removeprefix("Foundation.").removeprefix("StorageCore.") == resource
-
-
 def matching_functions(facts: dict, name: str, call: dict) -> list[dict]:
     return [
         function
@@ -817,108 +803,6 @@ def matching_functions(facts: dict, name: str, call: dict) -> list[dict]:
         == function["lexicalScope"]
         and argument_parameter_bindings(function["parameters"], call.get("argumentLabels", []))
     ]
-
-
-def compilation_type_context(index: dict, path: str | None = None, types=None) -> tuple:
-    from swift_type_index import SwiftTypeIndex
-
-    types = types or SwiftTypeIndex(index)
-    path = path or next(iter(index), "")
-    owners = types.conformances(path) if path else {}
-
-    def visible(source, value):
-        name = ".".join(value["scope"])
-        return types.resolve(source, name, aliases=False) == types.resolve(
-            path, name, aliases=False
-        )
-
-    properties = {
-        (canonical_type_scope(value["scope"]), value["name"], value["type"])
-        for source, facts in index.items()
-        for value in facts["typedVariables"]
-        if not value.get("lexicalScope")
-        and canonical_type_scope(value["scope"]) in owners
-        and visible(source, value)
-    }
-    methods = {
-        (canonical_type_scope(value["scope"]), value["name"])
-        for source, facts in index.items()
-        for value in facts["functionRanges"]
-        if not value.get("lexicalScope")
-        and canonical_type_scope(value["scope"]) in owners
-        and visible(source, value)
-    }
-    for owner, bases in owners.items():
-        for base in bases:
-            target = next(
-                (
-                    owner[:depth] + canonical_type_scope([base])
-                    for depth in range(len(owner) - 1, -1, -1)
-                    if owner[:depth] + canonical_type_scope([base]) in owners
-                ),
-                (),
-            )
-            properties.update(
-                (owner, name, kind) for scope, name, kind in list(properties) if scope == target
-            )
-            methods.update((owner, name) for scope, name in list(methods) if scope == target)
-    return tuple(sorted(properties)), tuple(sorted(methods))
-
-
-def resolve_variable_type(facts, call, var_name, owner, properties):
-    for binding in facts["bindings"]:
-        value = re.match(re.escape(var_name) + r"\s*=\s*([\w.]+)\s*\(", binding["value"])
-        binding_lexical = binding.get("lexicalScope", [])
-        if (
-            value
-            and binding["start"] < call["start"]
-            and binding["scope"] == call["scope"]
-            and call.get("lexicalScope", [])[: len(binding_lexical)] == binding_lexical
-        ):
-            return value[1]
-    for scope, name, kind in properties:
-        if scope == owner and name == var_name:
-            return kind
-    return None
-
-
-def local_member_calls(source: str, names: tuple, context: tuple = ((), ())) -> set[int]:
-    facts = (
-        FACTS_BY_SOURCE.get(source)
-        or RAW_FACTS_BY_SOURCE.get(source)
-        or swift_syntax_index_sources({"resource-source": source}, resolve_tests=False)[
-            "resource-source"
-        ]
-    )
-    own_context = compilation_type_context({"local-methods": facts})
-    methods = set(context[1]) | set(own_context[1])
-    properties = set(context[0]) | set(own_context[0])
-    result = set()
-    for call in facts["invocations"]:
-        match = re.match(
-            r"(.+?)(\.\s*`?(" + "|".join(names) + r")`?\s*\()", call["value"], re.DOTALL
-        )
-        if not match:
-            continue
-        receiver = re.sub(r"^(?:try[!?]?\s+|await\s+)+", "", match[1].strip()).rstrip("?!")
-        owner = canonical_type_scope(call["scope"])
-        kind = None
-        if receiver == "self":
-            kind = ".".join(owner)
-        elif constructor := re.fullmatch(r"([\w.]+)\s*\(.*\)", receiver, re.DOTALL):
-            kind = constructor[1]
-        elif variable := re.fullmatch(r"(?:self\.)?(\w+)", receiver):
-            visible = visible_variables(facts, call, variable[1], receiver.startswith("self."))
-            if visible:
-                kind = visible[-1]["type"]
-            if kind is None:
-                kind = resolve_variable_type(facts, call, variable[1], owner, properties)
-        if kind is None:
-            continue
-        kind = canonical_type_scope([kind.rstrip("?!")])
-        if any((owner[:depth] + kind, match[3]) in methods for depth in range(len(owner), -1, -1)):
-            result.add(call["start"] + len(call["value"][: match.start(2)].encode()))
-    return result
 
 
 def _eval_if_atom(atom: str, debug: bool, platform: str) -> bool:

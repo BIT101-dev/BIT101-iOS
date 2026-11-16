@@ -285,7 +285,7 @@ SERVICE_CAPABILITY_RULES: dict[
             "updateUIView": ("web-interactions", "gallery-account-switch"),
         },
     ),
-    "GalleryFeature@Modules/GalleryFeature/Sources/GalleryRootView.swift.GalleryWebView": (
+    "GalleryFeature@Modules/GalleryFeature/Sources/GalleryWebViews.swift.GalleryWebView": (
         ("web-interactions", "gallery-login"),
         {"updateUIView": ("web-interactions", "gallery-login")},
     ),
@@ -351,7 +351,7 @@ EXPLICIT_CAPABILITY_METHODS: dict[str, frozenset[str]] = {
     ),
     "GalleryFeature.GalleryWebContainer": frozenset({"update"}),
     "GalleryFeature.GalleryWebPreparationHost": frozenset({"makeUIView", "updateUIView"}),
-    "GalleryFeature@Modules/GalleryFeature/Sources/GalleryRootView.swift.GalleryWebView": frozenset(
+    "GalleryFeature@Modules/GalleryFeature/Sources/GalleryWebViews.swift.GalleryWebView": frozenset(
         {"updateUIView"}
     ),
 }
