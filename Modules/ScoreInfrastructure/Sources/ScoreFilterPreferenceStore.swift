@@ -1,7 +1,6 @@
 import Combine
 import Foundation
 import ScoreDomain
-import ScorePorts
 import StorageCore
 
 public final class ScoreFilterPreferenceStore: ScoreFilterPreferencesStoring {

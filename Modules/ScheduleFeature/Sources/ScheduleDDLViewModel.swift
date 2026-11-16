@@ -2,7 +2,6 @@ import ClientCore
 import Foundation
 import Observation
 import ScheduleDomain
-import SchedulePorts
 import TransportCore
 
 private nonisolated struct DDLPersistenceFailure: Error {}

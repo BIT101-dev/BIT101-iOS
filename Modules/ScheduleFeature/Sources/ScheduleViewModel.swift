@@ -2,7 +2,6 @@ import ClientCore
 import Foundation
 import Observation
 import ScheduleDomain
-import SchedulePorts
 import TransportCore
 
 /// 周视图的自动定位范围。

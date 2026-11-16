@@ -10,7 +10,7 @@ import MediaKit
 import ScheduleDomain
 import ScheduleFeature
 import ScheduleModels
-import ScorePorts
+import ScoreDomain
 import StorageCore
 import Testing
 import TransportCore

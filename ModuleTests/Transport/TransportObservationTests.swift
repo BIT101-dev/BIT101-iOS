@@ -4,7 +4,6 @@ import CommunityTransport
 import Foundation
 import Network
 import ScheduleDomain
-import SchedulePorts
 import Testing
 import os
 

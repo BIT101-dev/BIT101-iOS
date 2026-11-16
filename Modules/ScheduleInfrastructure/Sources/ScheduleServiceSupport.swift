@@ -1,5 +1,5 @@
 import Foundation
-import SchedulePorts
+import ScheduleDomain
 import TransportCore
 
 private func containsUnderlyingError(

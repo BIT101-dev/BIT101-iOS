@@ -1,7 +1,6 @@
 import EventKit
 import Foundation
 import ScheduleModels
-import SchedulePorts
 import Testing
 
 @testable import BIT101_iOS

@@ -1,7 +1,6 @@
 import DesignSystemKit
 import ScoreDomain
 import ScoreFeature
-import ScorePorts
 import SwiftUI
 import TransportCore
 

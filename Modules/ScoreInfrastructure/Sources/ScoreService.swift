@@ -1,7 +1,6 @@
 import ClientCore
 import Foundation
 import ScoreDomain
-import ScorePorts
 import TransportCore
 
 /// 成绩接口层。

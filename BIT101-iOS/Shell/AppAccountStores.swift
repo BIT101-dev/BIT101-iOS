@@ -7,7 +7,6 @@ import ScheduleDomain
 import ScoreDomain
 import ScoreFeature
 import ScoreInfrastructure
-import ScorePorts
 import StorageCore
 
 struct AppAccountStores {

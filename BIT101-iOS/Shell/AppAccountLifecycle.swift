@@ -9,7 +9,6 @@ import ScheduleFeature
 import ScoreDomain
 import ScoreFeature
 import ScoreInfrastructure
-import ScorePorts
 import StorageCore
 
 /// 应用生命周期持有场景依赖，集中处理账号切换和外部日程展示。

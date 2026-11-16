@@ -4,12 +4,10 @@ import ClientCore
 @testable import ScheduleInfrastructure
 import StorageCore
 import MediaKit
-import SchedulePorts
-import ScorePorts
+import ScheduleDomain
 import ScoreDomain
 import UIKit
 import Testing
-import ScheduleDomain
 import TransportCore
 import CommunityCore
 import CommunityTransport

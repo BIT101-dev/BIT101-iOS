@@ -13,11 +13,9 @@ import PaperFeature
 import ScheduleModels
 import ScheduleDomain
 import ScheduleInfrastructure
-import SchedulePorts
 import ScheduleSharedStore
 import ScoreDomain
 import ScoreInfrastructure
-import ScorePorts
 import StorageCore
 import TransportCore
 

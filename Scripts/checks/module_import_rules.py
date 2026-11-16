@@ -69,12 +69,11 @@ LAYERS = {
     "UI": {"Core", "Kit", "UI"},
     "Models": {"Core", "Models"},
     "Domain": {"Core", "Models", "Domain"},
-    "Ports": {"Core", "Models", "Domain", "Ports"},
     "Persistence": {"Core", "Models", "Domain", "Persistence"},
     "SharedStore": {"Core", "Models"},
-    "Infrastructure": {"Core", "Transport", "Models", "Domain", "Ports", "Infrastructure"},
-    "Sync": {"Core", "Models", "Domain", "Persistence", "Ports"},
-    "Feature": {"Core", "Transport", "Kit", "UI", "Models", "Domain", "Ports"},
+    "Infrastructure": {"Core", "Transport", "Models", "Domain", "Infrastructure"},
+    "Sync": {"Core", "Models", "Domain", "Persistence"},
+    "Feature": {"Core", "Transport", "Kit", "UI", "Models", "Domain"},
 }
 
 
@@ -116,7 +115,6 @@ def platform_errors(module: str, imports: set[str]) -> list[str]:
         "Transport",
         "Models",
         "Domain",
-        "Ports",
         "Persistence",
         "SharedStore",
         "Infrastructure",
@@ -149,7 +147,7 @@ def graph_errors(manifest: dict[str, set[str]]) -> list[str]:
         if layer(module) is None:
             errors.append(f"{module} requires a declared architectural layer suffix")
         visit(module, ())
-        if layer(module) in {"Domain", "Models"}:
+        if layer(module) == "Models":
             reachable = forward_reachable(dependencies, manifest)
             for dependency in sorted(reachable & SHARED_MODULES):
                 errors.append(f"pure {layer(module).lower()} border: {module} -> {dependency}")

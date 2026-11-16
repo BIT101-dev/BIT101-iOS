@@ -3,7 +3,6 @@ import DesignSystemKit
 import Foundation
 import Observation
 import ScheduleDomain
-import SchedulePorts
 import TransportCore
 
 enum ScheduleAuthenticationContinuation: Equatable {

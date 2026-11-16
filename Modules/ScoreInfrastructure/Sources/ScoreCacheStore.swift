@@ -2,7 +2,6 @@ import Combine
 import Foundation
 import OSLog
 import ScoreDomain
-import ScorePorts
 import StorageCore
 
 nonisolated struct ScoreCacheLegacyData: Sendable {

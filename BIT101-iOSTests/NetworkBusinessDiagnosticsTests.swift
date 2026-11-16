@@ -1,11 +1,10 @@
 import ClientCore
 import DesignSystemKit
 import Foundation
+import ScheduleDomain
 import ScheduleInfrastructure
-import SchedulePorts
 import ScoreDomain
 import ScoreInfrastructure
-import ScorePorts
 import Testing
 import TransportCore
 

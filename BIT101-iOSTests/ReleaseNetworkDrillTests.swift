@@ -7,9 +7,7 @@ import Darwin
 import Foundation
 import MediaKit
 import ScoreDomain
-import ScorePorts
 import ScheduleDomain
-import SchedulePorts
 import StorageCore
 import Testing
 import TransportCore

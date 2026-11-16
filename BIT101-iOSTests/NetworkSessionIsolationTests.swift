@@ -3,7 +3,7 @@ import DesignSystemKit
 import Foundation
 import GalleryFeature
 import Network
-import SchedulePorts
+import ScheduleDomain
 import Testing
 import UIKit
 import os

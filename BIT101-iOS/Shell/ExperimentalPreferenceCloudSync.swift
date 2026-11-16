@@ -6,7 +6,6 @@ import Foundation
 import Observation
 import ScoreDomain
 import ScoreInfrastructure
-import ScorePorts
 import StorageCore
 import TransportCore
 import os

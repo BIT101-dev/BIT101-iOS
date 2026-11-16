@@ -1,7 +1,7 @@
 import BIT101TestSupport
 import ClientCore
 import Foundation
-import SchedulePorts
+import ScheduleDomain
 import Testing
 
 @testable import ScheduleInfrastructure

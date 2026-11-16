@@ -1,6 +1,5 @@
 import Foundation
 import ScheduleDomain
-import SchedulePorts
 import StorageCore
 
 extension ScheduleViewModel {

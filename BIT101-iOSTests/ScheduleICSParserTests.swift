@@ -1,6 +1,5 @@
 import Foundation
 import ScheduleDomain
-import SchedulePorts
 import Testing
 
 @testable import BIT101_iOS

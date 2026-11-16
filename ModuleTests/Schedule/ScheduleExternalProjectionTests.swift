@@ -1,7 +1,6 @@
 import Foundation
 import ScheduleDomain
 import ScheduleModels
-import SchedulePorts
 import Testing
 
 @testable import ScheduleFeature

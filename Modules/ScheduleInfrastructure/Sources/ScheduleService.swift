@@ -1,7 +1,6 @@
 import ClientCore
 import Foundation
 import ScheduleDomain
-import SchedulePorts
 import TransportCore
 
 @MainActor

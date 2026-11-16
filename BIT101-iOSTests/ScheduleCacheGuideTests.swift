@@ -3,7 +3,6 @@ import CommunityTransport
 import Foundation
 import ScheduleDomain
 import ScheduleModels
-import SchedulePorts
 import ScheduleSharedStore
 import StorageCore
 import Testing

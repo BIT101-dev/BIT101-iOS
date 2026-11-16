@@ -1,6 +1,5 @@
 import Foundation
 import ScheduleDomain
-import SchedulePorts
 
 extension ScheduleViewModel {
     public func syncCourses(term: String? = nil, showUnchangedNotice: Bool = true) async {

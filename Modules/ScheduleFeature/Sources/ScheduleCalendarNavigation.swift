@@ -1,7 +1,6 @@
 import Foundation
 import ScheduleDomain
 import ScheduleModels
-import SchedulePorts
 
 nonisolated struct ScheduleSystemCalendarNavigationRequest: Equatable {
     let markerID: String

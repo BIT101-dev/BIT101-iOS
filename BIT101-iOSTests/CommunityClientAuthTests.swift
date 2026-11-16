@@ -2,7 +2,6 @@ import ClientCore
 import CommunityTransport
 import Foundation
 import ScheduleDomain
-import SchedulePorts
 import ScoreDomain
 import ScoreInfrastructure
 import Testing

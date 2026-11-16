@@ -6,11 +6,9 @@ import DesignSystemKit
 import ScheduleDomain
 import ScheduleFeature
 import ScheduleInfrastructure
-import SchedulePorts
 import ScheduleSync
 import ScoreDomain
 import ScoreInfrastructure
-import ScorePorts
 import SwiftUI
 import UIKit
 import os

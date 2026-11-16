@@ -5,7 +5,6 @@ import CommunityCore
 import Foundation
 import ScoreDomain
 import ScoreInfrastructure
-import ScorePorts
 import StorageCore
 import Testing
 import TransportCore

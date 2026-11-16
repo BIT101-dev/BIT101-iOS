@@ -6,7 +6,6 @@ import DesignSystemKit
 import Foundation
 import ScheduleDomain
 import ScoreDomain
-import ScorePorts
 import StorageCore
 import Testing
 import TransportCore

@@ -3,7 +3,6 @@ import ClientCore
 import Combine
 import Foundation
 import ScoreDomain
-import ScorePorts
 import StorageCore
 import Testing
 import TransportCore

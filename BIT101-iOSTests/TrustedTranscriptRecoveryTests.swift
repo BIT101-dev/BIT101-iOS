@@ -1,7 +1,7 @@
 import ClientCore
 import Foundation
 import MediaKit
-import ScorePorts
+import ScoreDomain
 import Testing
 import UIKit
 

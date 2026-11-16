@@ -2,7 +2,6 @@ import ClientCore
 import CoreFoundation
 import Foundation
 import ScheduleDomain
-import SchedulePorts
 import TransportCore
 
 private nonisolated enum ScheduleJSONResponseResult<Value: Sendable>: Sendable {

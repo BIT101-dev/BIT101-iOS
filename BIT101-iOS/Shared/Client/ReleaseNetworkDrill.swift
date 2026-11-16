@@ -11,11 +11,9 @@ import PaperFeature
 import ScheduleModels
 import ScheduleDomain
 import ScheduleInfrastructure
-import SchedulePorts
 import ScoreDomain
 import ScoreFeature
 import ScoreInfrastructure
-import ScorePorts
 import TransportCore
 
 // MARK: - Release network drill

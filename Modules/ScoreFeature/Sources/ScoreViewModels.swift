@@ -4,7 +4,6 @@ import DesignSystemKit
 import Foundation
 import Observation
 import ScoreDomain
-import ScorePorts
 import StorageCore
 import TransportCore
 

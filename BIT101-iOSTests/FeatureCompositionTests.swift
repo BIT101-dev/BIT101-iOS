@@ -9,7 +9,6 @@ import Foundation
 import ScheduleDomain
 import ScoreDomain
 import ScoreInfrastructure
-import ScorePorts
 import StorageCore
 import SwiftUI
 import Testing

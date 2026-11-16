@@ -1,7 +1,7 @@
 import Combine
 import Foundation
 import ScheduleDomain
-import ScorePorts
+import ScoreDomain
 import StorageCore
 
 protocol LoginServicing {

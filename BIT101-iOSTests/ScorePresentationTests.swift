@@ -8,9 +8,7 @@ import Network
 import ScheduleActivityModels
 import ScheduleDomain
 import ScheduleModels
-import SchedulePorts
 import ScoreDomain
-import ScorePorts
 import Security
 import StorageCore
 import SwiftUI

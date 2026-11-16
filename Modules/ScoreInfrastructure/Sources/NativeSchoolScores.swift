@@ -1,7 +1,6 @@
 import ClientCore
 import Foundation
 import ScoreDomain
-import ScorePorts
 import TransportCore
 
 /// 教务系统 HTML 表格协议；列名参与校验，字段扩展沿学校表头保留。

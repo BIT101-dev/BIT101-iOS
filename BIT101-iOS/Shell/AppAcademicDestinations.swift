@@ -4,7 +4,6 @@ import MediaKit
 import ScheduleDomain
 import ScoreDomain
 import ScoreFeature
-import ScorePorts
 import SwiftUI
 
 nonisolated enum ScoreSurface: String, CaseIterable, Identifiable, Hashable, Sendable {

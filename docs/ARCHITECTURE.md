@@ -7,15 +7,13 @@ BIT101-iOS 由 App 宿主、本地 SwiftPM 模块、Widget、Live Activity 与 W
 | 模块或目录 | 职责 |
 | --- | --- |
 | `BIT101-iOS/` | 启动、登录、账号生命周期、设置、路由与平台适配 |
-| `ScheduleDomain` | 课程、考试、个人日程、DDL、缓存格式、编辑和同步合并规则 |
-| `SchedulePorts` | 学校服务、缓存及日程平台动作端口 |
+| `ScheduleDomain` | 课程、考试、个人日程、DDL、缓存格式、编辑、同步合并及学校服务与平台动作端口 |
 | `ScheduleFeature` | 课表、DDL、空教室、编辑与认证续接的场景状态和页面 |
-| `ScheduleInfrastructure` | 学校 CAS、教学中心、课程中心、乐学及响应映射 |
-| `SchedulePersistence` | 账号日程文件的串行读写、迁移与版本比较 |
+| `ScheduleInfrastructure` | 学校 CAS、教学中心、课程中心、乐学响应映射及账号日程文件串行读写与迁移 |
 | `ScheduleSync` | 课表云同步状态机、冲突决策、推送与拉取协调 |
 | `ScheduleModels`、`ScheduleSharedStore` | 扩展共用快照、日程发生时间、持久化与版本范围 |
 | `ScheduleActivityModels` | ActivityKit 共用属性与状态 |
-| `ScoreDomain`、`ScorePorts` | 成绩模型、比较、筛选及查询与缓存端口 |
+| `ScoreDomain` | 成绩模型、比较、筛选及查询与缓存端口 |
 | `ScoreInfrastructure`、`ScoreFeature` | 学校成绩请求、缓存、筛选、统计、可信成绩单与页面 |
 | `CommunityCore` | 社区模型、分页状态、草稿与消息已读端口 |
 | `CommunityTransport` | 社区请求、会话恢复、请求重放与账号归属 |

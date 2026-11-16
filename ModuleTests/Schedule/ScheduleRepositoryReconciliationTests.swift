@@ -2,7 +2,7 @@ import BIT101TestSupport
 import Combine
 import Foundation
 import ScheduleDomain
-import SchedulePersistence
+import ScheduleInfrastructure
 import StorageCore
 import Testing
 

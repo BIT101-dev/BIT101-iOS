@@ -6,9 +6,7 @@ import DesignSystemKit
 import GalleryFeature
 import PaperFeature
 import ScheduleDomain
-import SchedulePorts
 import ScoreDomain
-import ScorePorts
 import SwiftUI
 import TransportCore
 import UIKit

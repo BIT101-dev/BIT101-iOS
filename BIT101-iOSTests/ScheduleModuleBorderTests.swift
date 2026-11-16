@@ -6,8 +6,6 @@ import CommunityUI
 import Foundation
 import GalleryFeature
 import ScheduleDomain
-import SchedulePersistence
-import SchedulePorts
 import ScheduleSync
 import ScoreDomain
 import ScoreFeature

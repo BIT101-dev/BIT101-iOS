@@ -1,5 +1,4 @@
 import Foundation
-import ScheduleDomain
 import StorageCore
 
 /// 用户操作触发的平台能力，由应用组合层提供。

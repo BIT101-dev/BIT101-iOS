@@ -11,7 +11,7 @@ import Observation
 import PaperFeature
 import ScheduleDomain
 import ScheduleFeature
-import ScorePorts
+import ScoreDomain
 import StorageCore
 import SwiftUI
 import TransportCore

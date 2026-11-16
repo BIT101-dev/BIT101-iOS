@@ -2,7 +2,6 @@ import BIT101TestSupport
 import ClientCore
 import Foundation
 import ScheduleDomain
-import SchedulePorts
 import StorageCore
 import Testing
 import TransportCore

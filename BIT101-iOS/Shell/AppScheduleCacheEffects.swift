@@ -4,7 +4,6 @@ import Foundation
 import ScheduleDomain
 import ScheduleFeature
 import ScheduleInfrastructure
-import SchedulePorts
 import ScheduleSync
 import StorageCore
 import TransportCore

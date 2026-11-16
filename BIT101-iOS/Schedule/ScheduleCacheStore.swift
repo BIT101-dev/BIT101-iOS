@@ -2,7 +2,7 @@ import Combine
 import CommunityTransport
 import Foundation
 import ScheduleDomain
-import SchedulePersistence
+import ScheduleInfrastructure
 import ScheduleSync
 import StorageCore
 

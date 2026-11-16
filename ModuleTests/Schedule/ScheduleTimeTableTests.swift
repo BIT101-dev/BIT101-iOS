@@ -1,8 +1,7 @@
 import BIT101TestSupport
 import Foundation
 import ScheduleDomain
-import SchedulePersistence
-import SchedulePorts
+import ScheduleInfrastructure
 import StorageCore
 import Testing
 

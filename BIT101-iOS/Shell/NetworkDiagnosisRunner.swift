@@ -5,9 +5,7 @@ import GalleryFeature
 import Observation
 import PaperFeature
 import ScheduleDomain
-import SchedulePorts
 import ScoreDomain
-import ScorePorts
 import TransportCore
 
 struct NetworkDiagnosisReport: Equatable, Sendable {

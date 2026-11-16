@@ -1,8 +1,8 @@
 import ClientCore
 import DesignSystemKit
 import Foundation
+import ScheduleDomain
 import ScheduleInfrastructure
-import SchedulePorts
 import SwiftUI
 import TransportCore
 import UIKit

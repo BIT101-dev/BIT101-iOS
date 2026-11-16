@@ -1,6 +1,6 @@
 import DesignSystemKit
 import Foundation
-import SchedulePorts
+import ScheduleDomain
 import TransportCore
 
 /// 日程页统一使用的提示模型。

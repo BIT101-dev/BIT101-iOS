@@ -1,8 +1,7 @@
-import SchedulePorts
+import ScheduleDomain
 
 #if os(iOS)
 import DesignSystemKit
-import ScheduleDomain
 import TransportCore
 import SwiftUI
 

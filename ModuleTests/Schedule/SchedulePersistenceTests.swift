@@ -2,9 +2,8 @@ import BIT101TestSupport
 import ClientCore
 import Foundation
 import ScheduleDomain
+import ScheduleInfrastructure
 import ScheduleModels
-import SchedulePersistence
-import SchedulePorts
 import Testing
 
 @testable import ScheduleFeature

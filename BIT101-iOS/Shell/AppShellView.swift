@@ -11,7 +11,6 @@ import ScheduleDomain
 import ScheduleFeature
 import ScoreDomain
 import ScoreFeature
-import ScorePorts
 import StorageCore
 import SwiftUI
 import UIKit

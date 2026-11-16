@@ -6,9 +6,7 @@ import SwiftUI
 import WebKit
 import ClientCore
 import ScoreDomain
-import ScorePorts
 import ScheduleDomain
-import SchedulePorts
 @testable import ScheduleInfrastructure
 import MediaKit
 import CommunityCore

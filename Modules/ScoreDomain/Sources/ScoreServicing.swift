@@ -1,7 +1,6 @@
 import ClientCore
 import Combine
 import Foundation
-import ScoreDomain
 import StorageCore
 
 public protocol ScoreListServicing {

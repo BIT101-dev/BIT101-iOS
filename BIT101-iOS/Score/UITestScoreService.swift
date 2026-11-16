@@ -3,7 +3,6 @@ import ClientCore
 import Foundation
 import ScoreDomain
 import ScoreFeature
-import ScorePorts
 import UIKit
 
 struct UITestScoreService: ScoreListServicing, TrustedTranscriptServicing {

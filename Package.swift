@@ -8,8 +8,6 @@ let package = Package(
     platforms: [.iOS(.v17), .watchOS(.v10), .macOS(.v14)],
     products: [
         .library(name: "ScoreDomain", targets: ["ScoreDomain"]),
-        .library(name: "ScorePorts", targets: ["ScorePorts"]),
-        .library(name: "SchedulePorts", targets: ["SchedulePorts"]),
         .library(name: "ScheduleFeature", targets: ["ScheduleFeature"]),
         .library(name: "GalleryFeature", targets: ["GalleryFeature"]),
         .library(name: "CourseFeature", targets: ["CourseFeature"]),
@@ -22,7 +20,6 @@ let package = Package(
         .library(name: "MapFeature", targets: ["MapFeature"]),
         .library(name: "ScheduleDomain", targets: ["ScheduleDomain"]),
         .library(name: "ScheduleSync", targets: ["ScheduleSync"]),
-        .library(name: "SchedulePersistence", targets: ["SchedulePersistence"]),
         .library(name: "ScheduleInfrastructure", targets: ["ScheduleInfrastructure"]),
         .library(name: "CommunityCore", targets: ["CommunityCore"]),
         .library(name: "CommunityPersistence", targets: ["CommunityPersistence"]),
@@ -37,20 +34,14 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "SchedulePorts", dependencies: ["ClientCore", "ScheduleDomain", "StorageCore"],
-            path: "Modules/SchedulePorts/Sources",
-            swiftSettings: mainActorIsolation),
-        .target(
-            name: "ScorePorts",
-            dependencies: ["ScoreDomain", "ClientCore", "StorageCore", "TransportCore"],
-            path: "Modules/ScorePorts/Sources", swiftSettings: mainActorIsolation),
-        .target(
-            name: "ScoreDomain", dependencies: [], path: "Modules/ScoreDomain/Sources",
+            name: "ScoreDomain",
+            dependencies: ["ClientCore", "StorageCore", "TransportCore"],
+            path: "Modules/ScoreDomain/Sources",
             swiftSettings: mainActorIsolation),
         .target(
             name: "ScheduleFeature",
             dependencies: [
-                "SchedulePorts", "ClientCore", "DesignSystemKit", "MediaKit", "ScheduleDomain",
+                "ClientCore", "DesignSystemKit", "MediaKit", "ScheduleDomain",
                 "ScheduleModels", "StorageCore", "TransportCore",
             ], path: "Modules/ScheduleFeature/Sources",
             swiftSettings: mainActorIsolation),
@@ -95,13 +86,13 @@ let package = Package(
         .target(
             name: "ScoreInfrastructure",
             dependencies: [
-                "ClientCore", "ScoreDomain", "ScorePorts", "StorageCore", "TransportCore",
+                "ClientCore", "ScoreDomain", "StorageCore", "TransportCore",
             ], path: "Modules/ScoreInfrastructure/Sources",
             swiftSettings: mainActorIsolation),
         .target(
             name: "ScoreFeature",
             dependencies: [
-                "ScoreDomain", "ScorePorts", "ClientCore", "DesignSystemKit", "MediaKit",
+                "ScoreDomain", "ClientCore", "DesignSystemKit", "MediaKit",
                 "StorageCore", "TransportCore",
             ], path: "Modules/ScoreFeature/Sources",
             swiftSettings: mainActorIsolation),
@@ -115,17 +106,14 @@ let package = Package(
             path: "Modules/ScheduleSync/Sources", swiftSettings: mainActorIsolation
         ),
         .target(
-            name: "SchedulePersistence", dependencies: ["ScheduleDomain", "StorageCore"],
-            path: "Modules/SchedulePersistence/Sources",
-            swiftSettings: mainActorIsolation),
-        .target(
-            name: "ScheduleDomain", dependencies: ["ScheduleModels"],
+            name: "ScheduleDomain",
+            dependencies: ["ClientCore", "ScheduleModels", "StorageCore"],
             path: "Modules/ScheduleDomain/Sources",
             swiftSettings: mainActorIsolation),
         .target(
             name: "ScheduleInfrastructure",
             dependencies: [
-                "SchedulePorts", "ClientCore", "ScheduleDomain", "ScheduleModels",
+                "ClientCore", "ScheduleDomain", "ScheduleModels", "StorageCore",
                 "TransportCore",
             ], path: "Modules/ScheduleInfrastructure/Sources",
             swiftSettings: mainActorIsolation),
@@ -170,7 +158,7 @@ let package = Package(
             name: "TransportModuleTests",
             dependencies: [
                 "BIT101TestSupport", "ClientCore", "CommunityTransport", "ScheduleDomain",
-                "ScheduleFeature", "ScheduleInfrastructure", "SchedulePorts", "StorageCore",
+                "ScheduleFeature", "ScheduleInfrastructure", "StorageCore",
                 "TransportCore",
             ], path: "ModuleTests/Transport", swiftSettings: mainActorIsolation),
         .testTarget(
@@ -184,7 +172,7 @@ let package = Package(
             name: "ScheduleModuleTests",
             dependencies: [
                 "BIT101TestSupport", "ClientCore", "ScheduleModels", "ScheduleDomain",
-                "ScheduleFeature", "SchedulePersistence", "SchedulePorts", "StorageCore",
+                "ScheduleFeature", "ScheduleInfrastructure", "StorageCore",
                 "TransportCore",
             ], path: "ModuleTests/Schedule", swiftSettings: mainActorIsolation),
         .testTarget(
@@ -197,7 +185,7 @@ let package = Package(
             name: "ScoreModuleTests",
             dependencies: [
                 "BIT101TestSupport", "ClientCore", "CommunityCore", "DesignSystemKit",
-                "ScoreDomain", "ScoreFeature", "ScoreInfrastructure", "ScorePorts", "StorageCore",
+                "ScoreDomain", "ScoreFeature", "ScoreInfrastructure", "StorageCore",
                 "TransportCore",
             ], path: "ModuleTests/Score", swiftSettings: mainActorIsolation),
         .testTarget(
@@ -206,7 +194,7 @@ let package = Package(
         .testTarget(
             name: "SyncModuleTests",
             dependencies: [
-                "BIT101TestSupport", "ScheduleDomain", "SchedulePersistence", "ScheduleSync",
+                "BIT101TestSupport", "ScheduleDomain", "ScheduleInfrastructure", "ScheduleSync",
                 "StorageCore",
             ], path: "ModuleTests/Sync", swiftSettings: mainActorIsolation),
     ]

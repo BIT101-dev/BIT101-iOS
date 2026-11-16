@@ -6,7 +6,6 @@ import Foundation
 import ScheduleSync
 import ScoreDomain
 import ScoreInfrastructure
-import ScorePorts
 import StorageCore
 import Testing
 

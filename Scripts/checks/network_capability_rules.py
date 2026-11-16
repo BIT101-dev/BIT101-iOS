@@ -93,13 +93,13 @@ INFRASTRUCTURE_TRANSPORT_MODULES = {
     "TransportCore",
     "CommunityTransport",
     "CommunityPersistence",
-    "SchedulePersistence",
     "ScheduleSharedStore",
     "StorageCore",
 }
 
 INFRASTRUCTURE_TRANSPORT_OWNERS = {
-    "ScorePorts.TrustedTranscriptReport",
+    "ScoreDomain.TrustedTranscriptReport",
+    "ScheduleInfrastructure.SchedulePersistenceStore",
     "BIT101-iOS.AppScheduleSchoolSessionRestorer",
     "MediaKit.RemoteImageCache",
     "MediaKit.RemoteStillImageLoader",

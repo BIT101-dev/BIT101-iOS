@@ -4,11 +4,10 @@ import CommunityCore
 import CommunityPersistence
 import Foundation
 import ScheduleDomain
-import SchedulePersistence
+import ScheduleInfrastructure
 import ScheduleSync
 import ScoreDomain
 import ScoreInfrastructure
-import ScorePorts
 import StorageCore
 import Testing
 import XCTest

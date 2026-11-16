@@ -1,7 +1,6 @@
 import Foundation
 import ScheduleDomain
 import ScheduleModels
-import SchedulePorts
 
 /// 当前学期接口响应体。
 nonisolated struct CurrentTermResponse: Decodable, Sendable {

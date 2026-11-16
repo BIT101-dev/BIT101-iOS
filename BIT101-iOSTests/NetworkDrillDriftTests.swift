@@ -4,7 +4,7 @@ import Combine
 import CommunityCore
 import CommunityTransport
 import Foundation
-import ScorePorts
+import ScoreDomain
 import Testing
 import TransportCore
 import UIKit
