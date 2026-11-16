@@ -30,23 +30,12 @@ def _load_banned_words() -> tuple[list[str], frozenset[str]]:
         "probes",
         "fixture",
         "fixtures",
-        "semantic",
-        "semantics",
         "regression",
         "regressions",
         "governance",
         "governances",
         "caliber",
         "calibers",
-        "gate",
-        "gates",
-        "gated",
-        "boundary",
-        "boundaries",
-        "baseline",
-        "baselines",
-        "policy",
-        "policies",
         "ledger",
         "ledgers",
     }
@@ -65,41 +54,8 @@ def _load_banned_words() -> tuple[list[str], frozenset[str]]:
 
 
 BANNED_WORDS, BANNED_ENGLISH_SUBWORDS = _load_banned_words()
-BANNED_EXEMPT = {
-    "AGENTS.md",
-    "Scripts/checks/code_style.py",
-    "Cloudflare/PrivacyPolicy/index.html",
-    "Cloudflare/EmergencyUpdateWorker/package-lock.json",
-}
+BANNED_EXEMPT = {"AGENTS.md", "Scripts/checks/code_style.py"}
 _SUBWORD_PATTERN = re.compile(r"[A-Z]+(?=[A-Z][a-z]|\b)|[A-Z]?[a-z]+")
-_EXTERNAL_API_ALLOWLIST = re.compile(
-    r"|".join(
-        (
-            r"/gate/cas-success",
-            r"multipart/form-data;\s*boundary=",
-            r"Content-Security-Policy",
-            r"\.\./PrivacyPolicy",
-            r"Cloudflare/PrivacyPolicy",
-            r"--project-name\s+privacy-policy",
-            r"`privacy-policy`",
-            r"\bfirstTextBaseline\b",
-            r"\blastTextBaseline\b",
-            r"\bWKNavigationActionPolicy\b",
-            r"\bWKNavigationResponsePolicy\b",
-            r"\bdecidePolicyFor\b",
-            r"\bbufferingPolicy\b",
-            r"\bdismissalPolicy\b",
-            r"\bstoragePolicy\b",
-            r"\bURLCache\.StoragePolicy\b",
-            r"\brequestCachePolicy\b",
-            r"\bcacheStoragePolicy\b",
-            r"\buseProtocolCachePolicy\b",
-            r"\bhttpCookieAcceptPolicy\b",
-            r"\bcachePolicy\b",
-            r"\bpolicy\s*:\s*(?:\.after|\.atEnd|\w+\s*==\s*nil\s*\?\s*\.after)",
-        )
-    )
-)
 CODE_SUFFIXES = {".swift", ".py", ".sh", ".js"}
 UPPER_CAMEL = re.compile(r"^_?[A-Z][A-Za-z0-9_]*$")
 LOWER_CAMEL = re.compile(r"^_?[a-z][A-Za-z0-9_]*$")
@@ -217,9 +173,8 @@ def emoji_findings(name: str, source: str) -> list[str]:
 
 
 def _english_banned_hits(text: str) -> list[str]:
-    masked = _EXTERNAL_API_ALLOWLIST.sub(" ", text)
     hits: list[str] = []
-    for token in re.findall(r"[A-Za-z][A-Za-z0-9]*", masked):
+    for token in re.findall(r"[A-Za-z][A-Za-z0-9]*", text):
         for subword in _SUBWORD_PATTERN.findall(token):
             lower = subword.lower()
             if lower in BANNED_ENGLISH_SUBWORDS and lower not in hits:

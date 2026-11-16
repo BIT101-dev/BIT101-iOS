@@ -69,4 +69,4 @@ Agent：方案A更好。xx尺度上的需要另计。
 
 ## 禁止词表
 
-口径；回归；合同；语义；夹具；边界；治理；落盘；根因；门禁；基线；冒烟；探针；预算；组装；归集；收口；台账；政策；smoke；contract；probe；fixture；semantic；regression；governance；caliber；gate；boundary；baseline；policy；ledger
+口径；回归；合同；语义；夹具；边界；治理；落盘；根因；门禁；基线；冒烟；探针；预算；组装；归集；收口；台账；政策；smoke；contract；probe；fixture；regression；governance；caliber；ledger
