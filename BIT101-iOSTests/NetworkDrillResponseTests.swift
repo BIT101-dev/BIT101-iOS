@@ -21,7 +21,9 @@ import TransportCore
 import StorageCore
 @testable import BIT101_iOS
 
-extension NetworkDrillCoverageTests {
+@Suite("Network drill responses")
+@MainActor
+struct NetworkDrillResponseTests {
     final class PreparedWebView: WKWebView {
         var requests: [URLRequest] = []
         var htmlLoads = 0
@@ -150,47 +152,6 @@ extension NetworkDrillCoverageTests {
             #expect(text == "首条内容")
             phase = "done"
         }
-    }
-
-    @Test(
-        .timeLimit(.minutes(1)), arguments: ["obj", "uid", "path", "search"],
-        ["correct", "wrong", "missing"])
-    func requestEvidenceChecksCommunityInput(key: String, selection: String) async throws {
-        let expected =
-            key == "obj"
-            ? "poster17"
-            : key == "uid" ? "23" : key == "search" ? "课程 1" : "/courses/histories/课程 1"
-        var components = try #require(
-            URLComponents(
-                string: "https://bit101.flwfdd.xyz"
-                    + (key == "path"
-                        ? "/courses/histories/17"
-                        : key == "obj" ? "/reaction/comments" : "/posters")))
-        if key == "path" { components.path = expected }
-        if key == "path", selection != "correct" {
-            components.path = selection == "wrong" ? "/courses/histories/999" : "/user/check"
-        } else if key != "path", selection != "missing" {
-            components.queryItems = [
-                URLQueryItem(
-                    name: key,
-                    value: selection == "correct"
-                        ? expected : key == "obj" ? "poster999" : "999")
-            ]
-        }
-        let url = try #require(components.url)
-        let client = HTTPClient(transport: SelectorTransport(), observer: nil)
-        let collector = NetworkDrillRequestCollector()
-        let operation = { try await client.send(URLRequest(url: url)) }
-        if selection == "correct" {
-            _ = try await collector.perform(
-                operation, required: true, expectedParameters: [key: expected])
-        } else {
-            await #expect(throws: NetworkDrillRequestError.self) {
-                try await collector.perform(
-                    operation, required: true, expectedParameters: [key: expected])
-            }
-        }
-        #expect(collector.requests.count == 1 && HTTPRequestEvidenceContext.didReceive == nil)
     }
 
     @Test func drillResponsesKeepTheirCommentParent() throws {

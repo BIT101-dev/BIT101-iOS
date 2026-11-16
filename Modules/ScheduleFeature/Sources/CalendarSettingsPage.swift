@@ -47,7 +47,6 @@ public struct CalendarSettingsPage<PreferenceSyncControls: View>: View {
     }
 
     private var viewModel: ScheduleViewModel
-    @Environment(\.appInteractionEvidence) private var interactionEvidence
     @AppStorage("schedule.calendar.axisMode") private var storedCalendarAxisMode =
         ScheduleCalendarAxisMode.quantized.rawValue
     @State private var isShowingTimeTableEditor = false
@@ -184,7 +183,6 @@ public struct CalendarSettingsPage<PreferenceSyncControls: View>: View {
                 .appInteractiveListRow()
             }
             .onDelete { offsets in
-                interactionEvidence?("interaction.CalendarSettingsPage.onDelete", "delete")
                 let schedules = viewModel.settingsSnapshot.sharedSchedules
                 let ids = offsets.compactMap { index in
                     schedules.indices.contains(index) ? schedules[index].id : nil

@@ -34,7 +34,6 @@ final class ReleaseNetworkDrillRunner {
     var executedPings: [String] = []
     var skippedPings: [String] = []
     var coverageGaps: [String] = []
-    var requestEvidence: [NetworkDrillRequestEvidence] = []
     var schoolSMSHandler: SchoolSMSCodeHandler?
     var schoolSMSSchedule: (any NetworkDrillScheduleServicing)?
     var smsSubmissions = 0
@@ -86,7 +85,6 @@ final class ReleaseNetworkDrillRunner {
         executedPings = []
         skippedPings = []
         coverageGaps = []
-        requestEvidence = []
         smsSubmissions = 0
         submittedSMSPurposes = []
         verifiedSMSPings = []

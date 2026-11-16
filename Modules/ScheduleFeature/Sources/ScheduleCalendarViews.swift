@@ -6,7 +6,6 @@ import UIKit
 
 /// 空白课表区域的原生操作菜单，按真实长按坐标定位菜单。
 struct ScheduleBlankContextMenuView: UIViewRepresentable {
-    @Environment(\.appInteractionEvidence) private var interactionEvidence
     let onShare: () -> Void
     let onImport: () -> Void
     let onMenuWillPresent: () -> Void
@@ -23,7 +22,6 @@ struct ScheduleBlankContextMenuView: UIViewRepresentable {
         view.onMenuWillPresent = onMenuWillPresent
         view.onShare = onShare
         view.onImport = onImport
-        view.interactionEvidence = interactionEvidence
         return view
     }
 
@@ -31,12 +29,10 @@ struct ScheduleBlankContextMenuView: UIViewRepresentable {
         uiView.onMenuWillPresent = onMenuWillPresent
         uiView.onShare = onShare
         uiView.onImport = onImport
-        uiView.interactionEvidence = interactionEvidence
     }
 }
 
 struct ScheduleEntryInteractionView: UIViewRepresentable {
-    @Environment(\.appInteractionEvidence) private var interactionEvidence
     let entry: ScheduleCalendarEntry
     let onTap: () -> Void
     var onMenuWillPresent: (() -> Void)? = nil
@@ -50,14 +46,12 @@ struct ScheduleEntryInteractionView: UIViewRepresentable {
     func updateUIView(_ uiView: ScheduleBlankContextMenuControl, context: Context) {
         uiView.configure(
             entry: entry, contentMode: contentMode, onTap: onTap,
-            onMenuWillPresent: onMenuWillPresent, onShare: onShare,
-            interactionEvidence: interactionEvidence)
+            onMenuWillPresent: onMenuWillPresent, onShare: onShare)
     }
 
 }
 
 final class ScheduleBlankContextMenuControl: UIControl {
-    var interactionEvidence: ((String, String) -> Void)?
     var shareTitle = "分享课表"
     var showsImport = true
     var onTap: (() -> Void)? {
@@ -124,8 +118,7 @@ final class ScheduleBlankContextMenuControl: UIControl {
 
     func configure(
         entry: ScheduleCalendarEntry, contentMode: ScheduleCardContentMode?,
-        onTap: @escaping () -> Void, onMenuWillPresent: (() -> Void)?, onShare: (() -> Void)?,
-        interactionEvidence: ((String, String) -> Void)?
+        onTap: @escaping () -> Void, onMenuWillPresent: (() -> Void)?, onShare: (() -> Void)?
     ) {
         let displaysWeeks =
             entry.subtitleDisplaysWeeks || entry.id.hasPrefix("course-overview-")
@@ -165,7 +158,6 @@ final class ScheduleBlankContextMenuControl: UIControl {
         self.onTap = onTap
         self.onMenuWillPresent = onMenuWillPresent
         self.onShare = onShare
-        self.interactionEvidence = interactionEvidence
         configureText(entry: entry, contentMode: contentMode)
     }
 
@@ -313,7 +305,6 @@ final class ScheduleBlankContextMenuControl: UIControl {
     }
 
     @objc private func handleTap() {
-        interactionEvidence?("interaction.ScheduleBlankContextMenuControl.tap", "tap")
         onTap?()
     }
 
@@ -345,8 +336,6 @@ final class ScheduleBlankContextMenuControl: UIControl {
                     identifier: UIAction.Identifier(
                         self.showsImport ? "schedule.menu.share" : "schedule.course.menu.share")
                 ) { [weak self] _ in
-                    self?.interactionEvidence?(
-                        "interaction.ScheduleBlankContextMenuControl.share", "tap")
                     self?.onShare?()
                 }
             ]
@@ -357,8 +346,6 @@ final class ScheduleBlankContextMenuControl: UIControl {
                         image: Self.coloredMenuImage("square.and.arrow.down"),
                         identifier: UIAction.Identifier("schedule.menu.import")
                     ) { [weak self] _ in
-                        self?.interactionEvidence?(
-                            "interaction.ScheduleBlankContextMenuControl.import", "tap")
                         self?.onImport?()
                     })
             }

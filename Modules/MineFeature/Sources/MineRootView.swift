@@ -58,7 +58,6 @@ public struct MineRootView: View {
 }
 
 private struct MineRootViewScene: View {
-    @Environment(\.appInteractionEvidence) private var interactionEvidence
     private let dependencies: MineDependencies
     private let destinations: CommunitySettingsDestinations
     private let posters: CommunityPosterDestination
@@ -115,7 +114,6 @@ private struct MineRootViewScene: View {
             .accessibilityIdentifier("interaction.MineRootViewScene.list")
             .appGroupedListStyle()
             .refreshable {
-                interactionEvidence?("interaction.MineRootViewScene.refreshable", "refresh")
                 await viewModel.refreshAll()
             }
         } detail: { destination in
@@ -266,7 +264,6 @@ public struct UserProfileRootView: View {
 }
 
 private struct UserProfileRootViewScene: View {
-    @Environment(\.appInteractionEvidence) private var interactionEvidence
     private let dependencies: MineDependencies
     private let destinations: CommunityPosterDestination
     private let media: MediaEnvironment
@@ -348,7 +345,6 @@ private struct UserProfileRootViewScene: View {
         .accessibilityIdentifier("interaction.UserProfileRootViewScene.list")
         .appGroupedListStyle()
         .refreshable {
-            interactionEvidence?("interaction.UserProfileRootViewScene.refreshable", "refresh")
             await viewModel.refreshAll()
         }
         .communityReadRecovery(networkPath: dependencies.networkPath) {
@@ -589,7 +585,6 @@ private struct MineProfileCard: View {
 ///
 /// 页面展示一类用户数组，刷新和分页操作由上层 ViewModel 传入。
 private struct MineUserListView: View {
-    @Environment(\.appInteractionEvidence) private var interactionEvidence
     @Environment(MineDependencies.self) private var dependencies
     let title: String
     let state: MinePagedState<CommunityUser>
@@ -667,8 +662,6 @@ private struct MineUserListView: View {
         .accessibilityIdentifier("interaction.MineUserListView.list")
         .appGroupedListStyle()
         .refreshable {
-            interactionEvidence?("interaction.MineUserListView.refreshable", "refresh")
-
             await onRefresh()
         }
     }
@@ -720,7 +713,6 @@ private struct MineUserListView: View {
 ///
 /// 复用话题卡片与详情实现，统一“我的帖子”和“话题详情”的视觉和交互逻辑。
 private struct MinePosterListView: View {
-    @Environment(\.appInteractionEvidence) private var interactionEvidence
     @Environment(MineDependencies.self) private var dependencies
     @Environment(CommunityPosterDestination.self) private var destinations
     let state: MinePagedState<CommunityPoster>
@@ -822,7 +814,6 @@ private struct MinePosterListView: View {
         }
         .accessibilityIdentifier("interaction.MinePosterListView.scroll")
         .refreshable {
-            interactionEvidence?("interaction.MinePosterListView.refreshable", "refresh")
             await onRefresh()
         }
         .communityReadRecovery(

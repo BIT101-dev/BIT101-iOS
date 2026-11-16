@@ -667,7 +667,7 @@ struct LoginStorageTests {
         #expect(storage.hasResolvedSession == false)
         var readiness: [Bool] = []
         let observer = storage.changes.sink { _ in
-            readiness.append(AppRestoreReadiness.sessionIsReady(.signedOut, storage: storage))
+            readiness.append(storage.isSessionReady(.signedOut))
         }
         backend.failsReads = false
         storage.retrySessionReadIfNeeded()
@@ -680,7 +680,7 @@ struct LoginStorageTests {
             defaults: defaults, credentials: backend, clearSchoolCookies: { _ in })
         #expect(pending.hasResolvedSession == false)
         pending.clearSession()
-        #expect(AppRestoreReadiness.sessionIsReady(.signedOut, storage: pending))
+        #expect(pending.isSessionReady(.signedOut))
     }
 
     @Test(.timeLimit(.minutes(1))) func foregroundAndProtectedRestorePresentation() async throws {
@@ -703,7 +703,7 @@ struct LoginStorageTests {
                     apiClient: BIT101APIClient(httpClient: http, noRedirectHTTPClient: http)))
             await model.bootstrapIfNeeded()
             #expect(model.screenState == .signedOut && reopened.credentialReadIssue != nil)
-            #expect(!AppRestoreReadiness.sessionIsReady(model.screenState, storage: reopened))
+            #expect(!reopened.isSessionReady(model.screenState))
             let delegate = AppDelegate()
             delegate.restoreLoginSession = { reopened.retrySessionReadIfNeeded() }
             backend.failsReads = false
@@ -714,7 +714,7 @@ struct LoginStorageTests {
             }
             #expect(model.screenState == .signedIn(studentID: "A"))
             #expect(reopened.fakeCookie == "cookie-A" && reopened.credentialReadIssue == nil)
-            #expect(AppRestoreReadiness.sessionIsReady(model.screenState, storage: reopened))
+            #expect(reopened.isSessionReady(model.screenState))
         }
     }
 }

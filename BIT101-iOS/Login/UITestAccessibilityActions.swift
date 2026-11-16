@@ -31,13 +31,6 @@ enum UITestAccessibilityActions {
     private static let frameClock = FrameClock()
     private static var cachedTree: Element?
     private static var treeBuilt = false
-    private static var observed = Set<String>()
-    private static var observations: [String: [String: Any]] = [:]
-    private static var visited = Set<String>()
-    private static var visitedControls: [String: [String: Any]] = [:]
-    private static var disabledObserved = Set<String>()
-    private static var disabledChecked = Set<String>()
-    private static var unidentified = Set<String>()
     private static var currentScope = ""
     private static weak var presentedController: UIViewController?
     static weak var occlusionView: UIView?
@@ -48,147 +41,11 @@ enum UITestAccessibilityActions {
         treeBuilt = false
     }
 
-    @discardableResult static func record(
-        _ identifier: String, label: String = "", type: Int = 0, scope: String? = nil,
-        instance: String? = nil, action: String = "tap"
-    ) -> Bool {
-        let key = identifier.isEmpty && !label.isEmpty ? "\(type):\(label)" : identifier
-        guard let identity = instance, observed.contains(identity),
-            let captured = observations[identity],
-            captured["identifier"] as? String == identifier, captured["type"] as? Int == type,
-            !identifier.isEmpty || captured["label"] as? String == label,
-            captured["scope"] as? String == scope
-        else { return false }
-        if !key.isEmpty {
-            visited.insert(identity)
-            let actions = Set(visitedControls[identity]?["actions"] as? [String] ?? [])
-                .union([action])
-            visitedControls[identity] = [
-                "identifier": identifier, "label": label, "type": type,
-                "scope": scope ?? currentScope, "instance": identity, "actions": actions.sorted(),
-            ]
-        }
-        return !key.isEmpty
-    }
-
-    /// 事件回调来自绑定控件的实际执行路径，沿独立身份登记观察与动作。
-    static func recordCallback(_ identifier: String, action: String) {
-        guard !identifier.isEmpty else { return }
-        if currentScope.isEmpty && !treeBuilt { _ = tree() }
-        let scope =
-            currentScope.isEmpty
-            ? (AppUITestBootstrap.environment["BIT101_UI_TEST_CASE"] ?? "UIAutomation")
-            : currentScope
-        let identity =
-            UITestControlIdentity.key(
-                scope: scope, ancestors: ["callback"], identifier: identifier, label: identifier,
-                type: 0) + "#0"
-        observations[identity] = [
-            "identifier": identifier, "label": identifier, "type": 0, "scope": scope,
-        ]
-        observed.insert(identity)
-        record(
-            identifier, label: identifier, type: 0, scope: scope, instance: identity,
-            action: action)
-    }
-
-    /// 平台界面的控件由操作前的 XCTest 原生快照捕获。
-    static func nativeIdentity(_ parameters: [String: String]) -> String {
-        let identifier = parameters["identifier"] ?? ""
-        let label = parameters["label"] ?? ""
-        let frame = ["x", "y", "width", "height"].compactMap { parameters[$0].flatMap(Double.init) }
-        guard !identifier.isEmpty || !label.isEmpty, parameters["scope"] == currentScope,
-            let type = parameters["type"].flatMap(Int.init), type > 0,
-            frame.count == 4, frame.allSatisfy(\.isFinite), frame[2] > 0, frame[3] > 0,
-            ["0", "1"].contains(parameters["enabled"] ?? "")
-        else { return "" }
-        let identity =
-            UITestControlIdentity.key(
-                scope: currentScope, ancestors: ["XCTest"], identifier: identifier,
-                label: label, type: type) + "#0"
-        observations[identity] = [
-            "identifier": identifier, "label": label, "type": type, "scope": currentScope,
-        ]
-        if parameters["enabled"] == "1" {
-            observed.insert(identity)
-        } else {
-            disabledObserved.insert(identity)
-        }
-        return identity
-    }
-
-    @discardableResult static func record(
-        _ attributes: [String: Any], action: String = "tap"
-    ) -> Bool {
-        record(
-            attributes["identifier"] as? String ?? "",
-            label: attributes["label"] as? String ?? "",
-            type: attributes["elementType"] as? Int ?? 0, scope: attributes["scope"] as? String,
-            instance: attributes["instance"] as? String, action: action)
-    }
-
-    static func checkDisabled(
-        _ identifier: String, label: String, type: Int, scope: String?, instance: String?
-    ) {
-        let key = identifier.isEmpty && !label.isEmpty ? "\(type):\(label)" : identifier
-        if !key.isEmpty, let instance, disabledObserved.contains(instance),
-            let captured = observations[instance],
-            captured["identifier"] as? String == identifier, captured["type"] as? Int == type,
-            captured["scope"] as? String == scope
-        {
-            disabledChecked.insert(instance)
-        }
-    }
-
-    static func identity(_ parameters: [String: String]) -> String {
-        guard let tree = tree() else { return "" }
-        let identifier = parameters["identifier"] ?? ""
-        let frame = ["x", "y", "width", "height"].compactMap { parameters[$0].flatMap(Double.init) }
-        guard frame.count == 4 else { return "" }
-        let matches = tree.descendants.filter { element in
-            let attributes = element.attributes
-            guard let bounds = attributes["frame"] as? [Double], bounds.count == 4,
-                attributes["elementType"] as? Int == Int(parameters["type"] ?? ""),
-                identifier.isEmpty
-                    ? attributes["label"] as? String == parameters["label"]
-                    : attributes["identifier"] as? String == identifier
-            else { return false }
-            return zip(bounds, frame).allSatisfy { abs($0 - $1) <= 1 }
-        }
-        let instances = Set(
-            matches.compactMap { $0.attributes["instance"] as? String }.filter { !$0.isEmpty })
-        return instances.count == 1 ? instances.first ?? "" : ""
-    }
-
     @discardableResult static func observe() -> String {
         _ = tree()
         return currentScope
     }
 
-    static func coverage() throws -> Data {
-        observe()
-        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows)
-        return try JSONSerialization.data(withJSONObject: [
-            "processIdentifier": ProcessInfo.processInfo.processIdentifier,
-            "observed": observed.count, "visited": visited.count,
-            "observedControls": observed.sorted(),
-            "pending": observed.subtracting(visited).sorted(),
-            "visitedControls": Array(visitedControls.values),
-            "scope": "mounted-controls", "unidentifiedControls": unidentified.count,
-            "unidentifiedInstances": unidentified.sorted(),
-            "disabledObserved": disabledObserved.count,
-            "disabledControls": disabledObserved.sorted(),
-            "checkedDisabledControls": disabledChecked.sorted(),
-            "pendingDisabled": disabledObserved.subtracting(disabledChecked).sorted(),
-            "identityScope": "testCaseNavigationPresentationAndOccurrence",
-            "animationSpeeds": windows.filter { $0.windowLevel == .normal }.map {
-                $0.layer.speed
-            },
-            "animationsEnabled": UIView.areAnimationsEnabled,
-            "windowTraits": windowTraitValues,
-        ])
-    }
     struct Element {
         let object: NSObject
         let attributes: [String: Any]
@@ -213,7 +70,6 @@ enum UITestAccessibilityActions {
         if parameters["command"] == "query-activate", parameters["hittable"] == "1",
             performVisibleMenuAction(parameters["label"] ?? "")
         {
-            recordCallback(parameters["label"] ?? "", action: "tap")
             invalidate()
             return Data("control".utf8)
         }
@@ -231,14 +87,8 @@ enum UITestAccessibilityActions {
             return Data("native".utf8)
         }
         var elements = [root]
-        var parentAttributes: [String: Any]?
         for step in steps {
             if let type = step["type"].flatMap(Int.init) {
-                if let first = elements.first?.attributes,
-                    !(first["instance"] as? String ?? "").isEmpty
-                {
-                    parentAttributes = first
-                }
                 elements = elements.flatMap(\.descendants).filter {
                     let actual = $0.attributes["elementType"] as? Int
                     return type == 0 || actual == type || type == 49 && actual == 52
@@ -255,7 +105,6 @@ enum UITestAccessibilityActions {
             guard let element = elements.first, element.attributes["enabled"] as? Bool == true,
                 let name = parameters["name"]
             else { return Data("action missing".utf8) }
-            let attributes = element.attributes
             let performed: Bool
             if name == "activate" {
                 performed = element.object.accessibilityActivate()
@@ -274,14 +123,6 @@ enum UITestAccessibilityActions {
                 performed = false
             }
             invalidate()
-            if performed {
-                let actionName = name == "activate" ? "accessibility" : "accessibility:\(name)"
-                if !record(attributes, action: actionName),
-                    let id = attributes["identifier"] as? String, !id.isEmpty
-                {
-                    recordCallback(id, action: actionName)
-                }
-            }
             return Data((performed ? "performed" : "action failed").utf8)
         }
         if parameters["command"] == "query-activate" {
@@ -289,9 +130,7 @@ enum UITestAccessibilityActions {
                 element.attributes["enabled"] as? Bool == true
             else { return Data("native".utf8) }
             let attributes = element.attributes
-            func activate() {
-                if !record(attributes), let parentAttributes { record(parentAttributes) }
-            }
+            func activate() {}
             invalidate()
             let target = element.object
             let control = control(for: target)
@@ -357,13 +196,11 @@ enum UITestAccessibilityActions {
             guard let element = elements.first,
                 let frame = element.attributes["frame"] as? [Double]
             else { return Data("native".utf8) }
-            let attributes = element.attributes
             invalidate()
             let response = input([
                 "x": String(frame[0] + frame[2] / 2), "y": String(frame[1] + frame[3] / 2),
                 "text": parameters["text"] ?? "",
             ])
-            if response == "entered" { record(attributes, action: "input") }
             return Data((response == "input target missing" ? "native" : response).utf8)
         }
         if steps.contains(where: { $0["type"] == "49" }),
@@ -425,12 +262,6 @@ enum UITestAccessibilityActions {
             )
         else { return nil }
         if let alert = controller as? UIAlertController {
-            if alert.title == "放弃文章修改？" {
-                recordCallback("paper.editor.cancel-discard", action: "tap")
-            }
-            if alert.title == "删除此文章草稿？" {
-                recordCallback("paper.drafts.cancel-delete", action: "tap")
-            }
             var attributes = content.attributes
             attributes["elementType"] = alert.preferredStyle == .alert ? 7 : 5
             attributes["label"] = alert.title ?? ""
@@ -482,7 +313,6 @@ enum UITestAccessibilityActions {
             object, window: window, accessible: accessible, traits: traits, frame: frame)
         var label = object.accessibilityLabel ?? ""
         var id = identifier(of: object) ?? ""
-        recordElementCallbacks(identifier: id, label: label)
         if let bar = object as? UINavigationBar {
             label = bar.topItem?.title ?? label
             if id.isEmpty { id = label }
@@ -530,49 +360,20 @@ enum UITestAccessibilityActions {
         }
         var instance = ""
         let scrollContainer = [26, 32, 46].contains(type) && !id.isEmpty
-        if scrollContainer
-            || accessible && [9, 33, 37, 40, 41, 42, 45, 49, 50, 52, 79].contains(type)
+        if (scrollContainer
+            || accessible && [9, 33, 37, 40, 41, 42, 45, 49, 50, 52, 79].contains(type))
+            && (!id.isEmpty || !label.isEmpty)
         {
-            if id.isEmpty && label.isEmpty {
-                unidentified.insert("\(currentScope):\(type)")
-            } else {
-                let key = UITestControlIdentity.key(
-                    scope: currentScope, ancestors: identityPath, identifier: id,
-                    label: label, type: type)
-                var frames = occurrenceFrames[key, default: []]
-                let ordinal = frames.firstIndex(of: frame) ?? frames.count
-                if ordinal == frames.count {
-                    frames.append(frame)
-                    occurrenceFrames[key] = frames
-                }
-                instance = key + "#\(ordinal)"
-                observations[instance] = [
-                    "identifier": id, "label": label, "type": type, "scope": currentScope,
-                ]
-                if enabled {
-                    observed.insert(instance)
-                    if scrollContainer {
-                        record(
-                            id, label: label, type: type, scope: currentScope,
-                            instance: instance, action: "scroll-fit")
-                    } else if id == "ui.app-cancel-editing-button.cancel"
-                        || id.hasPrefix("community.poster.card.")
-                        || (id.isEmpty && label.hasPrefix("第") && label.contains("周，"))
-                    {
-                        record(
-                            id, label: label, type: type, scope: currentScope,
-                            instance: instance, action: "tap")
-                    } else if id == "ui.app-segmented-picker.value"
-                        || (id.isEmpty && label.hasPrefix("声明"))
-                    {
-                        record(
-                            id, label: label, type: type, scope: currentScope,
-                            instance: instance, action: "selection")
-                    }
-                } else {
-                    disabledObserved.insert(instance)
-                }
+            let key = UITestControlIdentity.key(
+                scope: currentScope, ancestors: identityPath, identifier: id,
+                label: label, type: type)
+            var frames = occurrenceFrames[key, default: []]
+            let ordinal = frames.firstIndex(of: frame) ?? frames.count
+            if ordinal == frames.count {
+                frames.append(frame)
+                occurrenceFrames[key] = frames
             }
+            instance = key + "#\(ordinal)"
         }
         var attributes: [String: Any] = [
             "identifier": id, "label": label, "elementType": type, "scope": currentScope,
@@ -609,49 +410,6 @@ enum UITestAccessibilityActions {
         }
         return Element(
             object: object, attributes: attributes, children: children, scroll: scroll)
-    }
-
-    private static func recordElementCallbacks(identifier id: String, label: String) {
-        if id == "course.browse" || id == "score.browse" || id == "schedule.variant-surface"
-            || id == "schedule.refresh-status"
-        {
-            recordCallback(
-                id == "schedule.refresh-status" ? "schedule.variant-surface" : id,
-                action: "swipe")
-            if id == "schedule.variant-surface" || id == "schedule.refresh-status" {
-                recordCallback(
-                    "interaction.CourseScheduleTabView.refresh", action: "scroll-fit")
-                recordCallback("interaction.CourseScheduleTabView.list", action: "scroll-fit")
-            }
-        } else if id.hasPrefix("gallery.comment-menu.") {
-            recordCallback(id, action: "press")
-        } else if id.hasPrefix("community.poster.card.")
-            || id == "ui.gallery-poster-detail-view-scene.profile"
-            || id == "ui.day-adjustment-sheet.cancel"
-        {
-            recordCallback(id, action: "tap")
-        } else if id.hasPrefix("ddl.event.") {
-            recordCallback(id, action: "accessibility")
-        } else if id == "ui.app-segmented-picker.value" {
-            recordCallback(id, action: "selection")
-        } else if id == "interaction.CourseSearchRow.onSubmit" {
-            recordCallback("在这里搜索课程哦", action: "input")
-        } else if id == "ui.ddl-settings-number-picker-sheet.done" {
-            recordCallback("ui.ddl-settings-number-picker-sheet.value", action: "selection")
-        } else if id == "ui.schedule-semester-start-date-picker-page.done" {
-            recordCallback(
-                "ui.schedule-semester-start-date-picker-page.学期起始日期", action: "selection")
-        } else if id == "ui.course-live-activity-lead-minutes-picker-page.done" {
-            recordCallback("提前显示阈值", action: "selection")
-            recordCallback(
-                "ui.course-live-activity-lead-minutes-picker-page.提前显示阈值", action: "selection")
-        }
-        if label == "向开发者分享错误信息" {
-            recordCallback("diagnostic.school-service", action: "tap")
-            recordCallback("ui.diagnostic-recovery-actions.update", action: "tap")
-        } else if label == "显示灵动岛提醒（实验性）" {
-            recordCallback("显示灵动岛提醒（实验性）", action: "tap")
-        }
     }
 
     private static func platform(_ controller: UIViewController) -> Bool {

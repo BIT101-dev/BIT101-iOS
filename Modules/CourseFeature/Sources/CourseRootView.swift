@@ -61,7 +61,6 @@ public struct CourseBrowserPage: View {
 /// 课程列表与搜索由原生浏览分栏承载。
 public struct CoursePageContent: View {
     @Environment(\.appPageIsVisible) private var isVisible
-    @Environment(\.appInteractionEvidence) private var interactionEvidence
     private let dependencies: CourseDependencies
     @Bindable var viewModel: CourseListViewModel
     @Binding private var selection: CourseSummary?
@@ -78,7 +77,6 @@ public struct CoursePageContent: View {
         .accessibilityIdentifier("interaction.CoursePageContent.list")
         .appGroupedListStyle()
         .refreshable {
-            interactionEvidence?("interaction.CoursePageContent.refreshable", "refresh")
             await viewModel.refresh()
         }
         .task(id: isVisible) {
@@ -392,7 +390,6 @@ private struct CourseEvaluationScene: View {
 
 /// 课程页顶部搜索栏。
 private struct CourseSearchRow: View {
-    @Environment(\.appInteractionEvidence) private var interactionEvidence
     @Binding var text: String
     let onSubmit: () -> Void
 
@@ -407,8 +404,6 @@ private struct CourseSearchRow: View {
                 .autocorrectionDisabled()
                 .submitLabel(.search)
                 .onSubmit {
-                    interactionEvidence?("interaction.CourseSearchRow.onSubmit", "submit")
-
                     onSubmit()
                 }
 

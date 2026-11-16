@@ -5,7 +5,6 @@ import DesignSystemKit
 import SwiftUI
 
 public struct ScheduleTermPickerPage: View {
-    @Environment(\.appInteractionEvidence) private var interactionEvidence
     var viewModel: ScheduleViewModel
     @State private var selectionFeedbackToken = 0
 
@@ -26,8 +25,6 @@ public struct ScheduleTermPickerPage: View {
             await viewModel.loadAvailableTerms()
         }
         .refreshable {
-            interactionEvidence?("interaction.ScheduleTermPickerPage.refreshable", "refresh")
-
             await viewModel.loadAvailableTerms()
         }
     }

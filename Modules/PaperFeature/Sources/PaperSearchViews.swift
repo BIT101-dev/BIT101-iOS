@@ -17,7 +17,6 @@ struct PaperSearchView: View {
 }
 
 private struct PaperSearchScene: View {
-    @Environment(\.appInteractionEvidence) private var interactionEvidence
     private let dependencies: PaperDependencies
     private let media: MediaEnvironment
     @Environment(\.dismiss) private var dismiss
@@ -154,8 +153,6 @@ private struct PaperSearchScene: View {
         .accessibilityIdentifier("interaction.PaperSearchScene.scroll")
         .background(AppDesignSystem.Palette.Background.grouped)
         .refreshable {
-            interactionEvidence?("interaction.PaperSearchScene.refreshable", "refresh")
-
             await viewModel.enqueueSearch().value
         }
         .safeAreaInset(edge: .top, spacing: AppDesignSystem.Spacing.none) {

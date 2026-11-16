@@ -443,4 +443,12 @@ final class LoginStorage: SchoolCredentialsProviding {
         if let installed { defaults.set(installed, forKey: DefaultsKey.installationMarker) }
     }
 
+    func isSessionReady(_ state: LoginScreenState) -> Bool {
+        guard hasResolvedSession else { return false }
+        switch state {
+        case .signedOut: return !hasCachedSession
+        case .signedIn(let studentID):
+            return hasCachedSession && studentID == currentStudentID
+        }
+    }
 }

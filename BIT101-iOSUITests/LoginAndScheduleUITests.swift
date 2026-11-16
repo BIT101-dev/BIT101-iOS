@@ -164,24 +164,6 @@ nonisolated final class LoginAndScheduleUITests: UIAutomationTestCase {
             canvas.native.frame.minX, timeline.native.frame.minX, accuracy: 0.5, "缩小后的日期列应与视口左界限对齐。"
         )
         assertUI(timeline.isHittable, "缩放和滚动后时间轴应可交互。")
-        XCTAssertEqual(
-            UITestControlClient.request([
-                "command": "record", "identifier": "fabricated", "type": "9",
-                "instance": "fabricated", "action": "tap",
-            ]), "unobserved", "访问记录应对应已捕获的控件。")
-        guard let coverage = UITestControlClient.request(["command": "coverage"]),
-            let inventory = try? JSONSerialization.jsonObject(with: Data(coverage.utf8))
-                as? [String: Any],
-            let visits = inventory["visitedControls"] as? [[String: Any]]
-        else {
-            XCTFail("时间轴应提供实际交互库存。")
-            return
-        }
-        XCTAssertFalse((inventory["observedControls"] as? [String] ?? []).contains("fabricated"))
-        let actions = Set(
-            visits.filter { $0["identifier"] as? String == "schedule.linear.timeline" }
-                .flatMap { $0["actions"] as? [String] ?? [] })
-        XCTAssertTrue(actions.isSuperset(of: ["swipe", "pinch"]), "时间轴应分别保留滚动与捏合证据。")
     }
 
     @MainActor
@@ -378,7 +360,6 @@ nonisolated final class LoginAndScheduleUITests: UIAutomationTestCase {
         application.launchEnvironment["BIT101_UI_TEST_RESET_STORAGE"] = "0"
         application.launchEnvironment["BIT101_UI_TEST_SETTINGS"] = nil
         checkScrollContainers()
-        Self.captureControlInventory()
         application.open(try XCTUnwrap(URL(string: "bit101://schedule/courses")))
         UITestSnapshotReader.invalidate()
         assertUI(

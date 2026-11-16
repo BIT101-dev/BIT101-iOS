@@ -32,7 +32,6 @@ public struct CourseDetailView: View {
 }
 
 private struct CourseDetailViewScene: View {
-    @Environment(\.appInteractionEvidence) private var interactionEvidence
     private let dependencies: CourseDependencies
     private let destinations: CommunityProfileDestination
     private let media: MediaEnvironment
@@ -119,7 +118,6 @@ private struct CourseDetailViewScene: View {
         }
         .accessibilityIdentifier("interaction.CourseDetailViewScene.scroll")
         .refreshable {
-            interactionEvidence?("interaction.CourseDetailViewScene.refreshable", "refresh")
             await viewModel.refresh()
         }
         .background(AppDesignSystem.Palette.Background.grouped)

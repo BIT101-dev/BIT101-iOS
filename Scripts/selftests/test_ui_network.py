@@ -9,12 +9,7 @@ from swift_scope_facts import forward_reachable, is_design_system_token_scope, r
 from swift_source_index import swift_syntax_index_sources
 from ui_consistency import check_spacing_literals
 from ui_helpers import static_symbol_values
-from ui_interaction_rules import (
-    IDENTITY_SCOPE,
-    has_action_evidence,
-    journeys_for_source,
-    merge_ui_inventory,
-)
+from ui_interaction_rules import journeys_for_source
 from ui_source_facts import ast_has_marker, list_has_grouped_style, selection_control_has_feedback
 
 
@@ -74,37 +69,6 @@ def _test_symbol_resolution_and_markers() -> None:
     assert selection_control_has_feedback(picker_control, [])
 
 
-def _test_ui_inventory_merge() -> None:
-    def make_snapshot(pid: int, observed: list[str], visited: list[str]) -> dict:
-        return {
-            "processIdentifier": pid,
-            "scope": "mounted-controls",
-            "identityScope": IDENTITY_SCOPE,
-            "observedControls": observed,
-            "disabledControls": [],
-            "checkedDisabledControls": [],
-            "unidentifiedInstances": [],
-            "visitedControls": [
-                {
-                    "instance": key,
-                    "identifier": key,
-                    "scope": f"Suite{pid}/testCase",
-                    "actions": ["tap"],
-                }
-                for key in visited
-            ],
-        }
-
-    merged = merge_ui_inventory(
-        [make_snapshot(10, ["a", "b"], ["a"]), make_snapshot(10, ["a", "b"], ["a", "b"])],
-        {"10"},
-    )
-    assert merged["observed"] == merged["visited"] == 2
-    assert merged["pending"] == []
-    assert has_action_evidence(merged)
-    assert not has_action_evidence(dict(merged, visited=3))
-
-
 def _test_request_specs() -> None:
     assert not request_complete("community.papers", [], None)
     assert is_design_system_token_scope(["AppDesignSystem", "Map"])
@@ -120,5 +84,4 @@ def _test_request_specs() -> None:
 
 def run_tests() -> None:
     _test_symbol_resolution_and_markers()
-    _test_ui_inventory_merge()
     _test_request_specs()

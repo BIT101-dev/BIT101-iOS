@@ -34,10 +34,8 @@ struct AppExternalDisplayTests {
                 && snapshot.deadlines.map(\.id) == ["school"])
         #expect(
             ScheduleDeadlineResolver.resolvedSnapshot(from: snapshot).contentState == .ready)
-        #expect(
-            AppRestoreReadiness.sessionIsReady(
-                .signedIn(studentID: "external-school"), storage: storage))
-        #expect(!AppRestoreReadiness.sessionIsReady(.signedOut, storage: storage))
+        #expect(storage.isSessionReady(.signedIn(studentID: "external-school")))
+        #expect(!storage.isSessionReady(.signedOut))
         storage.clearSession()
         let loggedOut = try #require(
             ScheduleWidgetExporter.makeSnapshot(
@@ -46,10 +44,8 @@ struct AppExternalDisplayTests {
         #expect(
             ScheduleDeadlineResolver.resolvedSnapshot(from: loggedOut).contentState
                 == .loggedOut)
-        #expect(AppRestoreReadiness.sessionIsReady(.signedOut, storage: storage))
-        #expect(
-            !AppRestoreReadiness.sessionIsReady(
-                .signedIn(studentID: "external-school"), storage: storage))
+        #expect(storage.isSessionReady(.signedOut))
+        #expect(!storage.isSessionReady(.signedIn(studentID: "external-school")))
     }
     #endif
 

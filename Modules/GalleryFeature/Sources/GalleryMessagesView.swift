@@ -9,7 +9,6 @@ import SwiftUI
 struct GalleryMessagesView: View {
     let papers: CommunityPaperDestination
     let courses: CommunityCourseDestination
-    @Environment(\.appInteractionEvidence) private var interactionEvidence
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(GalleryDependencies.self) private var dependencies
     @Environment(MediaEnvironment.self) private var media
@@ -95,9 +94,6 @@ struct GalleryMessagesView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .refreshable {
-            interactionEvidence?(
-                "interaction.GalleryMessagesView.refreshable", "refresh")
-
             await viewModel.refreshSelectedType()
         }
     }

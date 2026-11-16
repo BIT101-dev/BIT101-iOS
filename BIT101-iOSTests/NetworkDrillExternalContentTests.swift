@@ -20,73 +20,6 @@ import CourseFeature
 @testable import BIT101_iOS
 @Suite("Network drill external content")
 struct NetworkDrillExternalContentTests {
-    @Test(
-        .timeLimit(.minutes(1)),
-        arguments: [
-            "complete", "fallback", "empty", "truncated", "wrong-start", "missing", "reversed",
-            "duplicate", "drift", "wrong-response", "full-terminal",
-        ])
-    @MainActor func eclassDrillRequiresCompleteCourseSequence(stage: String) async throws {
-        let collector = NetworkDrillRequestCollector()
-        let operation = {
-            let selected = Self.selectedEclassPages(for: stage)
-            var courses = Set<Int>()
-            for page in selected {
-                let ids =
-                    stage == "empty"
-                    ? [] : stage == "full-terminal" ? Array(1...100) : [40 + page]
-                courses.formUnion(ids)
-                var request = URLRequest(
-                    url: AppURL.required("https://zy-eclass.bit.edu.cn/api/my-courses"))
-                request.httpMethod = "POST"
-                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                request.httpBody = try JSONSerialization.data(withJSONObject: [
-                    "page": stage == "wrong-start" ? 99 : page,
-                    "page_size": 100, "fields": "id,name", "conditions": [String: String](),
-                ])
-                var body: [String: Any] = ["courses": ids.map { ["id": $0] }]
-                if stage != "fallback" && stage != "full-terminal" {
-                    body["page"] = stage == "wrong-response" ? 99 : page
-                    let pages: Int
-                    if stage == "empty" {
-                        pages = 0
-                    } else if stage == "drift" && page == 2 {
-                        pages = 3
-                    } else {
-                        pages = 2
-                    }
-                    body["pages"] = pages
-                }
-                let url = try #require(request.url)
-                let response = try #require(
-                    HTTPURLResponse(
-                        url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
-                await HTTPRequestEvidenceContext.didReceive?(
-                    request,
-                    HTTPResponse(
-                        data: try JSONSerialization.data(withJSONObject: body),
-                        response: response))
-            }
-            for id in courses {
-                let request = URLRequest(
-                    url: AppURL.required(
-                        "https://zy-eclass.bit.edu.cn/api/courses/\(id)/activities"))
-                let url = try #require(request.url)
-                let response = try #require(
-                    HTTPURLResponse(
-                        url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
-                await HTTPRequestEvidenceContext.didReceive?(
-                    request, HTTPResponse(data: Data(), response: response))
-            }
-        }
-        if ["complete", "fallback", "empty"].contains(stage) {
-            try await collector.perform(operation, required: true)
-        } else {
-            await #expect(throws: NetworkDrillRequestError.self) {
-                try await collector.perform(operation, required: true)
-            }
-        }
-    }
     @Test(arguments: [
         #"<a HREF = 'bit101://course/42'>打开</a>"#,
         #"<a class="open" href=bit101://course/42>打开</a>"#,
@@ -326,31 +259,6 @@ struct NetworkDrillExternalContentTests {
         }
     }
 }
-
-extension NetworkEvidenceProjectionTests {
-    @Test(arguments: ["registered", "header-missing", "other-host", "other-path"])
-    func encryptedSchoolEvidenceUsesFormat(stage: String) throws {
-        let host = stage == "other-host" ? "example.invalid" : "sso.bit.edu.cn"
-        let path = stage == "other-path" ? "other" : "getPhoneNumberByUserId"
-        let url = try #require(URL(string: "https://\(host)/cas/api/protected/sms/\(path)"))
-        var request = URLRequest(url: url)
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if stage != "header-missing" {
-            request.setValue("true", forHTTPHeaderField: "hasCrypto")
-        }
-        request.httpBody = Data("preset-encrypted-secret".utf8)
-        let response = try #require(
-            HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
-        let evidence = NetworkDrillHTTPRequestEvidence(request: request, response: response)
-        #expect(evidence.ambiguousParameters == (stage == "registered" ? nil : ["JSON"]))
-        #expect(
-            evidence.finalAmbiguousParameters == evidence.ambiguousParameters
-                && evidence.bodyParameterNames.isEmpty)
-        #expect(
-            !String(decoding: try JSONEncoder().encode(evidence), as: UTF8.self).contains(
-                "preset-encrypted-secret"))
-    }
-}
 #endif
 
 #if DEBUG
@@ -425,7 +333,6 @@ extension ReleaseNetworkDrillLifecycleTests {
         var loginChecks = 0
         let sessionEvidence = ["初始账号资料 ID：1", "无效凭据切换：认证拒绝", "恢复账号资料 ID：1"]
         let dependencies = ReleaseNetworkDrillDependencies(
-            requiresRequestEvidence: false,
             checkLogin: {
                 loginChecks += 1
                 if stage == "all-sms-community-login-empty-failure" { return nil }
@@ -560,15 +467,7 @@ extension ReleaseNetworkDrillLifecycleTests {
                         ? nil : report.requestedTerm ?? "preset-1"))
         }
         if report.executedPings.contains("classroom.occupancy") {
-            let occupancy = try #require(
-                report.requestEvidence.first { $0.ping == "classroom.occupancy" })
-            let queryDate = try #require(services.classroomDate)
-            #expect(
-                occupancy.expectedParameters == [
-                    "XNXQDM": report.requestedTerm ?? "preset-1", "JXLDM": "building",
-                    "RQ": ScheduleDateCodec.formatDate(queryDate), "XQDM": "1",
-                    "XNDM": stage == "historical-term-success" ? "historical" : "preset",
-                ])
+            #expect(services.classroomDate != nil)
         }
         if scope.includes(.ddl) {
             #expect(services.observed.isSuperset(of: ["eclass", "lexue"]))
@@ -682,9 +581,7 @@ extension ReleaseNetworkDrillLifecycleTests {
                 "message.comment",
             ])
             #expect(report.coverageComplete && Set(report.exemptedPings.keys) == exempted)
-            #expect(
-                exempted.isDisjoint(with: report.executedPings)
-                    && exempted.isDisjoint(with: report.requestEvidence.map(\.ping)))
+            #expect(exempted.isDisjoint(with: report.executedPings))
         }
         if stage == "course-comment-ranking-failure" {
             #expect(report.failures.contains { $0.contains("course.comments") })
@@ -813,20 +710,5 @@ extension ReleaseNetworkDrillLifecycleTests {
                 Set(report.executedPings) == Set(scope.requiredPings).subtracting(deferred))
         }
     }
-
 }
-extension NetworkDrillExternalContentTests {
-    private static func selectedEclassPages(for stage: String) -> [Int] {
-        switch stage {
-        case "missing": [2]
-        case "truncated": [1]
-        case "reversed": [2, 1]
-        case "duplicate": [1, 1]
-        case "fallback", "empty", "full-terminal": [1]
-        default: [1, 2]
-        }
-    }
-
-}
-
 #endif

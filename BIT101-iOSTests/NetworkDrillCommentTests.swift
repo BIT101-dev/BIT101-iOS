@@ -442,9 +442,88 @@ extension ReleaseNetworkDrillLifecycleTests {
             .init(operations: operations, load: { self.pending }, save: { self.pending = $0 })
         }
     }
-
 }
-#endif
 
-#if DEBUG
+@MainActor
+extension NetworkDrillResponseTests {
+    func drillIdentity() -> CommunitySessionIdentity {
+        .init(accountIdentifier: "preset")
+    }
+
+    func user(_ id: Int) -> CommunityUser {
+        .init(
+            id: id, createTime: "", nickname: "preset",
+            avatar: .init(mid: "", url: "", lowUrl: ""), motto: "",
+            identity: .init(
+                id: 1, color: "", text: "", createTime: "", updateTime: "", deleteTime: nil))
+    }
+
+    final class MediaRoute: HTTPTransport {
+        var calls: [(String, String)] = []
+        var referenced: [[String]] = []
+        var brokenReference = false
+        var failUpload = false
+        var onUpload: (() -> Void)?
+        var image: [String: Any] {
+            ["mid": "uploaded", "url": "https://example.invalid/image.jpg", "low_url": ""]
+        }
+        var user: [String: Any] {
+            [
+                "id": 1, "create_time": "", "nickname": "preset", "avatar": image, "motto": "",
+                "identity": [
+                    "id": 1, "color": "", "text": "", "create_time": "", "update_time": "",
+                ],
+            ]
+        }
+        func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+            let url = try #require(request.url)
+            let method = request.httpMethod ?? "GET"
+            calls.append((url.path, method))
+            let result: [String: Any]
+            if url.path == "/upload/image" {
+                if failUpload { throw URLError(.networkConnectionLost) }
+                #expect(
+                    request.value(forHTTPHeaderField: "Content-Type")?.hasPrefix(
+                        "multipart/form-data;") == true)
+                let body = try #require(request.httpBody)
+                #expect(body.range(of: Data([0xFF, 0xD8])) != nil)
+                result = image
+                onUpload?()
+            } else if method == "POST" {
+                let body = try #require(request.httpBody)
+                let payload = try #require(
+                    JSONSerialization.jsonObject(with: body) as? [String: Any])
+                referenced.append(try #require(payload["image_mids"] as? [String]))
+                if url.path == "/posters" {
+                    result = ["id": 9]
+                } else {
+                    result = [
+                        "id": 10, "obj": "poster9", "images": [image], "user": user,
+                        "anonymous": false,
+                        "create_time": "", "update_time": "", "like": false, "like_num": 0,
+                        "comment_num": 0,
+                        "own": true, "rate": 0, "reply_user": user, "reply_obj": "",
+                        "text": "preset", "sub": [],
+                    ]
+                }
+            } else {
+                result = [
+                    "id": 9, "title": "preset", "text": "preset", "anonymous": false,
+                    "claim": ["id": 0, "text": ""],
+                    "comment_num": 0, "create_time": "", "edit_time": "",
+                    "images": brokenReference ? [] : [image],
+                    "like": false, "like_num": 0, "own": true, "plugins": "[]", "public": false,
+                    "tags": [],
+                    "update_time": "", "user": user,
+                ]
+            }
+            return (
+                try JSONSerialization.data(withJSONObject: result),
+                try #require(
+                    HTTPURLResponse(
+                        url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            )
+        }
+    }
+}
 #endif

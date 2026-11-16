@@ -29,7 +29,6 @@ extension ReleaseNetworkDrillLifecycleTests {
         var loginCalls = 0
         var rawCleanupCalls = 0
         let dependencies = ReleaseNetworkDrillDependencies(
-            requiresRequestEvidence: false,
             checkLogin: {
                 loginCalls += 1
                 return "preset"
@@ -548,7 +547,7 @@ extension ReleaseNetworkDrillLifecycleTests {
         let scores = Scores(stage: stage, image: image)
         var stored: ReleaseNetworkDrillReport?
         let dependencies = ReleaseNetworkDrillDependencies(
-            requiresRequestEvidence: false, checkLogin: { "preset" },
+            checkLogin: { "preset" },
             writeReport: { stored = $0 },
             clearRawCourseResponse: {},
             writeRawCourseResponse: { _, _ in Issue.record("成绩单流程使用独立采样项") },
@@ -585,7 +584,6 @@ extension ReleaseNetworkDrillLifecycleTests {
     func communityWritePingsRequireSuccessfulLogin(cleanup: Bool, login: String) async {
         var calls: [Bool] = []
         let dependencies = ReleaseNetworkDrillDependencies(
-            requiresRequestEvidence: false,
             checkLogin: {
                 if login == "error" { throw URLError(.notConnectedToInternet) }
                 return login == "valid" ? "preset" : nil
@@ -614,7 +612,6 @@ extension ReleaseNetworkDrillLifecycleTests {
         var reportCalls = 0
         var stored: ReleaseNetworkDrillReport?
         let dependencies = ReleaseNetworkDrillDependencies(
-            requiresRequestEvidence: false,
             checkLogin: {
                 loginCalls += 1
                 if stage == "login" { throw URLError(.notConnectedToInternet) }

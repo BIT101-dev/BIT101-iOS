@@ -77,10 +77,6 @@ from ui_interaction_rules import (
     source_inventory_findings as source_inventory_findings,
     manual_source_matches as manual_source_matches,
     configured_interactions as configured_interactions,
-    interaction_selector as interaction_selector,
-    gesture_actions as gesture_actions,
-    resolve_control_action as resolve_control_action,
-    source_runtime_interaction_findings as source_runtime_interaction_findings,
     check_ui_test_inventory as check_ui_test_inventory,
     check_accessibility_coverage as check_accessibility_coverage,
 )

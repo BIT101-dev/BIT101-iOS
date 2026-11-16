@@ -4,7 +4,7 @@
 
 UI 自动化覆盖每一个可点击、可滑动和可交互部位。维护范围按控件与操作行为清点：点击、文本输入与键盘提交、选择与开关、列表滚动与下拉刷新、分区横滑、课表周次拖动、长按菜单、双指缩放、Sheet 下滑关闭，以及确认、取消、成功、失败和重试分支。日期、周次、评分等值域由控件类型与业务状态断言验证。
 
-- 用例分布在 [日程与社区流程](../BIT101-iOSUITests/LoginAndScheduleUITests.swift) 、[社区发布流程](../BIT101-iOSUITests/CommunityPublishingUITests.swift) 和 [综合交互流程](../BIT101-iOSUITests/InteractionCoverageUITests.swift)，共用 `UIAutomationTestCase`；[性能场景](../BIT101-iOSUITests/MaintenancePerformanceUITests.swift) 独立测量 App 启动与切周布局。
+- 用例分布在 [日程与社区流程](../BIT101-iOSUITests/LoginAndScheduleUITests.swift) 、[社区发布流程](../BIT101-iOSUITests/CommunityPublishingUITests.swift) 和 [综合交互流程](../BIT101-iOSUITests/InteractionCoverageUITests.swift)，共用 `UIAutomationTestCase`。
 - 完整批次顺序执行，各用例独立启动并结束 App 宿主，单个流程内复用进程并校验同一进程 ID；话廊偏好、学校 DDL 完成状态和自定义日程场景结束旧进程，以新进程恢复会话和磁盘数据。
 - 同页操作复用创建、导航和编辑过程，下表保留逐控件与业务分支的映射；同一流程可以对应多行。
 - 业务交互采用原生触摸与滚动，字段通过实际输入控件更新，公共键盘规范采用系统键盘；公共查询规范显式验收快速查询及控件动作与原生状态的一致性。
@@ -270,10 +270,8 @@ Scripts/run-static-audit.sh
 
 报告记录构建、执行、恢复和工作流总耗时，以及用例耗时、最慢项、进程身份和交互统计。查询与快照的阶段耗时用于定位开销，原始日志保留各阶段的重叠采样。编译保存到 `ui-tests-build.log`，执行保存到 `ui-tests.log`；原始结果和指标使用固定的 `test-results.xcresult`、`test-metrics.txt`，诊断附件按需导出到 `diagnostics/`。
 
-## UI 性能场景
+## 附加交互流程
 
 | 用例 | 验收内容 |
 | --- | --- |
-| `MaintenancePerformanceUITests/testStartupPerformance` | 重置测试存储，结束 App 进程并启动至课表就绪，采集时钟及 App 物理内存 |
 | `CommunityInteractionUITests/testPosterSubscriptionsPersist` | 话题详情选择收藏、更新和评论订阅，收藏列表重开详情及取消插眼，查看插眼消息分类 |
-| `MaintenancePerformanceUITests/testScheduleWeekLayoutPerformance` | 启用动画，课表执行十组前后切周，核对周次及采集布局耗时与 App 物理内存 |

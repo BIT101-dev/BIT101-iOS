@@ -267,13 +267,6 @@ extension UITestAccessibilityActions {
         guard fits || scroll.contentOffset != CGPoint(x: x, y: y) else {
             return Data("unchanged".utf8)
         }
-        record(
-            element.attributes["identifier"] as? String ?? "",
-            label: element.attributes["label"] as? String ?? "",
-            type: element.attributes["elementType"] as? Int ?? 0,
-            scope: element.attributes["scope"] as? String,
-            instance: element.attributes["instance"] as? String,
-            action: fits ? "scroll-fit" : "scroll")
         return Data((fits ? "fit" : "scrolled").utf8)
     }
 

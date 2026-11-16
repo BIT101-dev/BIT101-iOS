@@ -12,7 +12,6 @@ private struct ScheduleRefreshStatusHeightKey: PreferenceKey {
 }
 
 struct CourseScheduleRefreshStatusRow: View {
-    @Environment(\.appInteractionEvidence) var interactionEvidence
     var viewModel: ScheduleViewModel
     private var activeSchedule: ScheduleViewModel.CourseScheduleVariant {
         viewModel.activeCourseSchedule

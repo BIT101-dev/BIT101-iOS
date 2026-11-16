@@ -389,14 +389,7 @@ struct BIT101_iOSApp: App {
         }
         .task {
             lifecycle.start()
-            AppRestoreReadiness.initializedScene()
             await AppFileDirectories.preparePersistentBackups()
-        }
-        .onReceive(
-            NotificationCenter.default.publisher(
-                for: UIApplication.didBecomeActiveNotification)
-        ) { _ in
-            AppRestoreReadiness.recordIfReady()
         }
         .id(scene.revision)
     }
@@ -405,7 +398,6 @@ struct BIT101_iOSApp: App {
         // 回到前台时导出本地快照并刷新时间线；学校请求由用户显式操作触发。
         appDelegate.restoreLoginSession()
         lifecycle.sceneBecameActive()
-        AppRestoreReadiness.recordIfReady()
     }
 
     private func handleSceneBecameActive() {
@@ -501,9 +493,6 @@ struct BIT101_iOSApp: App {
         .uiTestExternalURLs()
         .modifier(AppAccountEnvironment(lifecycle: lifecycle))
         .appKeyboardDismissSupport()
-        .environment(\.appInteractionEvidence) { identifier, action in
-            UITestAccessibilityActions.recordCallback(identifier, action: action)
-        }
         .appPromptHost(updates: lifecycle.updates, prompts: lifecycle.prompts)
         .id(sceneIdentity)
         .environment(\.sizeCategory, uiTestScene.largeText ? .accessibilityLarge : .large)
@@ -531,14 +520,7 @@ struct BIT101_iOSApp: App {
         }
         .task(id: sceneIdentity) {
             lifecycle.start()
-            AppRestoreReadiness.initializedScene()
             await AppFileDirectories.preparePersistentBackups()
-        }
-        .onReceive(
-            NotificationCenter.default.publisher(
-                for: UIApplication.didBecomeActiveNotification)
-        ) { _ in
-            AppRestoreReadiness.recordIfReady()
         }
     }
     #endif
@@ -620,10 +602,6 @@ struct BIT101_iOSApp: App {
                 reply(Data(UITestAccessibilityActions.observe().utf8))
                 return
             }
-            if environment["command"] == "coverage" {
-                reply(try UITestAccessibilityActions.coverage())
-                return
-            }
             if environment["command"] == "window-layout" {
                 reply(try UITestAccessibilityActions.windowLayout())
                 return
@@ -638,48 +616,10 @@ struct BIT101_iOSApp: App {
                         details: environment["details"] == "1"))
                 return
             }
-            if environment["command"] == "identity" {
-                reply(Data(UITestAccessibilityActions.identity(environment).utf8))
-                return
-            }
-            if environment["command"] == "native-observe" {
-                reply(
-                    Data(
-                        UITestAccessibilityActions.nativeIdentity(environment).utf8)
-                )
-                return
-            }
             if ["scroll-inventory", "scroll-check", "scroll-restore"].contains(
                 environment["command"] ?? "")
             {
                 reply(try UITestAccessibilityActions.scroll(environment))
-                return
-            }
-            if environment["command"] == "record" {
-                UITestAccessibilityActions.invalidate()
-                let recorded = UITestAccessibilityActions.record(
-                    environment["identifier"] ?? "",
-                    label: environment["label"] ?? "",
-                    type: Int(environment["type"] ?? "") ?? 0,
-                    scope: environment["scope"], instance: environment["instance"],
-                    action: environment["action"] ?? "tap")
-                reply(Data((recorded ? "recorded" : "unobserved").utf8))
-                return
-            }
-            if environment["command"] == "callback" {
-                UITestAccessibilityActions.recordCallback(
-                    environment["identifier"] ?? "",
-                    action: environment["action"] ?? "tap")
-                reply(Data("recorded".utf8))
-                return
-            }
-            if environment["command"] == "state" {
-                UITestAccessibilityActions.checkDisabled(
-                    environment["identifier"] ?? "",
-                    label: environment["label"] ?? "",
-                    type: Int(environment["type"] ?? "") ?? 0,
-                    scope: environment["scope"], instance: environment["instance"])
-                reply(Data("checked".utf8))
                 return
             }
             if environment["command"] == "occlusion" {

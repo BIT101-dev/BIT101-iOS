@@ -146,18 +146,6 @@ extension EnvironmentValues {
     }
 }
 
-/// 交互回调的执行观察器，由宿主按需注入。
-private struct AppInteractionEvidenceKey: EnvironmentKey {
-    static let defaultValue: ((String, String) -> Void)? = nil
-}
-
-extension EnvironmentValues {
-    public var appInteractionEvidence: ((String, String) -> Void)? {
-        get { self[AppInteractionEvidenceKey.self] }
-        set { self[AppInteractionEvidenceKey.self] = newValue }
-    }
-}
-
 /// AppLoadingState 为页面级首屏加载状态提供统一的进度样式和可用空间约束。
 public struct AppLoadingState: View {
     public init(title: String) {

@@ -751,18 +751,12 @@ private struct AppShellPageVisibility: ViewModifier {
 }
 
 private struct AppShellSelectionPresentation: View {
-    @Environment(\.appInteractionEvidence) private var interactionEvidence
     let navigation: AppShellNavigation
     var body: some View {
         Color.clear
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .appSelectionFeedback(trigger: navigation.selectedTab.rawValue)
-            .onChange(of: navigation.selectedTab) { _, _ in
-                interactionEvidence?("app.shell", "tab-switch")
-                interactionEvidence?("app.navigation.adaptive", "tab-switch")
-                interactionEvidence?("app.navigation.grouped", "tab-switch")
-            }
     }
 }
 

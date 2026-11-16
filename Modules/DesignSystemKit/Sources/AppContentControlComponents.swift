@@ -142,7 +142,6 @@ public struct AppTopSegmentedPicker<Selection: Hashable, Content: View>: View {
 
 /// AppOrderedSearchBar 为话廊和文章提供带排序菜单的搜索栏。
 public struct AppOrderedSearchBar<Order: Hashable, OrderContent: View>: View {
-    @Environment(\.appInteractionEvidence) private var interactionEvidence
     @Binding var text: String
     @Binding var order: Order
     let selectedOrderTitle: String
@@ -185,8 +184,6 @@ public struct AppOrderedSearchBar<Order: Hashable, OrderContent: View>: View {
                 .autocorrectionDisabled()
                 .submitLabel(.search)
                 .onSubmit {
-                    interactionEvidence?("interaction.AppOrderedSearchBar.onSubmit", "submit")
-
                     onSubmit()
                 }
                 .accessibilityIdentifier("ui.app-ordered-search-bar.input")
@@ -435,7 +432,6 @@ private struct AppPageSwitchControls: ViewModifier {
 private struct AppPageSwitchInput: UIViewRepresentable {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.appPageIsVisible) private var isVisible
-    @Environment(\.appInteractionEvidence) private var interactionEvidence
     let axis: Axis
     let isEnabled: Bool
     let controlFrames: [CGRect]
@@ -448,7 +444,6 @@ private struct AppPageSwitchInput: UIViewRepresentable {
         view.axis = axis
         view.animation = AppDesignSystem.Motion.transition(reduceMotion: reduceMotion)
         view.onStep = onStep
-        view.interactionEvidence = interactionEvidence
         let enabled = isVisible && isEnabled
         if view.pan.isEnabled != enabled { view.pan.isEnabled = enabled }
     }
@@ -458,7 +453,6 @@ private struct AppPageSwitchInput: UIViewRepresentable {
     }
 
     final class InputView: UIView, UIGestureRecognizerDelegate {
-        var interactionEvidence: ((String, String) -> Void)?
         var controlFrames: [CGRect] = []
         var axis = Axis.horizontal
         var animation: Animation?
@@ -535,7 +529,6 @@ private struct AppPageSwitchInput: UIViewRepresentable {
                 stepDistance * totalDistance > 0 && abs(totalDistance) > abs(stepDistance)
                 ? totalDistance : stepDistance
             guard abs(distance) >= 56 else { return }
-            interactionEvidence?("interaction.AppPageSwitchInput.pan", "pan")
             AppHapticFeedback.selection {
                 withAnimation(animation) { onStep(distance < 0 ? 1 : -1) }
             }

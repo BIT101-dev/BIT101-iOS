@@ -20,10 +20,6 @@ nonisolated final class ScheduleNavigationUITests: UIAutomationTestCase {
         tapHeader(app.segmentedControls.buttons["调至某天"])
         let target = app.datePickers["schedule.adjustment.date"]
         target.buttons.firstMatch.tapBriefly()
-        _ = UITestControlClient.request([
-            "command": "callback", "identifier": "schedule.adjustment.date",
-            "action": "selection",
-        ])
         selectSystemCalendarDate(
             Date(),
             in: app.datePickers.matching(NSPredicate(format: "identifier == %@", "")).firstMatch)
@@ -594,9 +590,6 @@ extension UIAutomationTestCase {
     func openAndDismissDatePicker(_ identifier: String, coverage: DatePickerCoverage) {
         let field = app.datePickers[identifier]
         reveal(field)
-        _ = UITestControlClient.request([
-            "command": "callback", "identifier": identifier, "action": "selection",
-        ])
         guard let fieldState = try? field.snapshot() else {
             assertUI(false, "日期时间控件应提供可读的界面状态。")
             return

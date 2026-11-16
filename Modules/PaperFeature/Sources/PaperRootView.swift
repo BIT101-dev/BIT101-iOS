@@ -196,7 +196,6 @@ private struct PaperRootViewScene: View {
 }
 
 private struct PaperFeedPage: View {
-    @Environment(\.appInteractionEvidence) private var interactionEvidence
     @Environment(\.appPageIsVisible) private var isVisible
     @Bindable var viewModel: PaperListViewModel
     @Binding var selectedPaper: PaperSummary?
@@ -329,8 +328,6 @@ private struct PaperFeedPage: View {
                 set: { if let value = $0 { currentTopPaperID = value } }), anchor: .top
         )
         .refreshable {
-            interactionEvidence?("interaction.PaperFeedPage.refreshable", "refresh")
-
             await viewModel.enqueueRefresh().value
         }
         .appPageSwitch(onStep: onStep)

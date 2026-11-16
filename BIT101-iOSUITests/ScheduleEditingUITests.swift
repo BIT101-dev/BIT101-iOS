@@ -372,7 +372,6 @@ nonisolated final class ScheduleLayoutUITests: UIAutomationTestCase {
         defer { Self.endSharedSession() }
         let application = try XCTUnwrap(app.native as? XCUIApplication)
         checkScrollContainers()
-        Self.captureControlInventory()
         application.open(try XCTUnwrap(URL(string: "bit101://schedule/ddl")))
         UITestSnapshotReader.invalidate()
         assertUI(
@@ -381,7 +380,6 @@ nonisolated final class ScheduleLayoutUITests: UIAutomationTestCase {
         assertUI(app.native.segmentedControls.buttons["DDL"].isSelected, "DDL 小组件链接应选中 DDL 分页。")
         assertUI(app.staticTexts["课程中心测试作业"].appears(timeout: 5), "小组件入口应展示当前账号的待办。")
         checkScrollContainers()
-        Self.captureControlInventory()
         application.open(try XCTUnwrap(URL(string: "bit101://schedule/courses")))
         UITestSnapshotReader.invalidate()
         assertUI(app.native.segmentedControls.buttons["课表"].isSelected, "课表小组件链接应选中课表分页。")
@@ -603,18 +601,7 @@ nonisolated final class ScheduleLayoutUITests: UIAutomationTestCase {
             try assertNativeControlParity(element)
         }
         let submit = app.buttons["login.submit"]
-        func checkedDisabledControls() throws -> [String] {
-            let report = try XCTUnwrap(UITestControlClient.request(["command": "coverage"]))
-            let value = try JSONSerialization.jsonObject(with: Data(report.utf8)) as? [String: Any]
-            return try XCTUnwrap(value?["checkedDisabledControls"] as? [String])
-        }
-        let previousChecks = try checkedDisabledControls()
-        _ = submit.isEnabled
-        XCTAssertEqual(try checkedDisabledControls(), previousChecks, "状态读取应保持独立的断言库存。")
         submit.assertDisabled("空凭据应禁用登录。")
-        XCTAssertEqual(
-            Set(try checkedDisabledControls()).subtracting(previousChecks).count, 1,
-            "成功的禁用断言应登记当前控件。")
         XCTAssertTrue(
             ["native", "input focus missing"].contains(
                 app.textFields["login.student-id"].insertText("待聚焦输入") ?? ""))

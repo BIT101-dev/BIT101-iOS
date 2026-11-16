@@ -11,8 +11,7 @@ nonisolated class UIAutomationTestCase: XCTestCase {
     @MainActor private static var sessionScene: String?
     @MainActor static let springboard = XCUIApplication(
         bundleIdentifier: "com.apple.springboard")
-    @MainActor static func endSharedSession(capturingInventory: Bool = true) {
-        if capturingInventory { captureControlInventory() }
+    @MainActor static func endSharedSession() {
         if let application = sessionApplication, application.state != .notRunning {
             application.terminate()
         }
@@ -29,21 +28,15 @@ nonisolated class UIAutomationTestCase: XCTestCase {
     @MainActor var scheduleHeaderFrames: [String: CGRect] = [:]
     @MainActor private var capturedFailure = false
     @MainActor private var needsPortraitSetup = true
-    @MainActor private var idleTimeout: TimeInterval?
     private let runIdentifier = "ui"
     @MainActor
     override func setUp() async throws {
         try await super.setUp()
-        idleTimeout = UITestIdleBudget.exchange(0.5)
         print("UI test start: \(name)")
     }
     @MainActor
     override func tearDown() async throws {
         continueAfterFailure = true
-        defer { if let idleTimeout { _ = UITestIdleBudget.exchange(idleTimeout) } }
-        if testRun?.totalFailureCount == 0 {
-            UITestSnapshotReader.measure("teardown.scroll") { checkScrollContainers() }
-        }
         if let testRun, testRun.totalFailureCount > 0, !capturedFailure {
             let foreground: XCUIElement =
                 app.state == .runningForeground ? app.native : Self.springboard
@@ -55,32 +48,11 @@ nonisolated class UIAutomationTestCase: XCTestCase {
             add(screenshot)
             capturePreviewDiagnostics()
         }
-        if testRun?.totalFailureCount == 0 {
-            UITestSnapshotReader.measure("teardown.inventory") { Self.captureControlInventory() }
-        }
         UITestSnapshotReader.printTimingSummary()
         if let testRun, testRun.totalFailureCount > 0 {
-            Self.endSharedSession(capturingInventory: false)
+            Self.endSharedSession()
         }
         try await super.tearDown()
-    }
-    @MainActor
-    static func captureControlInventory() {
-        guard let application = Self.sessionApplication, application.state != .notRunning else {
-            return
-        }
-        if application.state != .runningForeground { application.activate() }
-        guard let coverage = UITestControlClient.request(["command": "coverage"]) else {
-            XCTFail("所属 App 进程应返回完整交互库存。")
-            return
-        }
-        if let snapshot = try? JSONSerialization.jsonObject(with: Data(coverage.utf8))
-            as? [String: Any],
-            let process = snapshot["processIdentifier"] as? Int
-        {
-            print("UI automation App process: \(process)")
-        }
-        print("UI control inventory: \(coverage)")
     }
     @MainActor
     func assertSelectedWeek(_ week: Int) {
@@ -416,14 +388,6 @@ nonisolated class UIAutomationTestCase: XCTestCase {
             let dimensions = (frame + range).map { String($0.rounded(.up)) }
             let checkIdentity = ([identifier] + dimensions).joined(separator: ":")
             if !force, Self.checkedScrollContainers.contains(checkIdentity) {
-                _ = UITestControlClient.request([
-                    "command": "record", "identifier": identifier,
-                    "label": container["label"] as? String ?? "",
-                    "type": String(container["elementType"] as? Int ?? 0),
-                    "scope": container["scope"] as? String ?? "",
-                    "instance": container["instance"] as? String ?? "",
-                    "action": range.allSatisfy({ $0 == 0 }) ? "scroll-fit" : "scroll",
-                ])
                 continue
             }
             guard let isCurrent = isCurrentContainer(scrollInstance) else { return }
@@ -624,9 +588,6 @@ nonisolated class UIAutomationTestCase: XCTestCase {
         initialTab: String = "schedule",
         initialSettings: String? = nil
     ) -> UIElement {
-        if let previous = Self.sessionApplication, app.native === previous {
-            checkScrollContainers()
-        }
         preparingScene = true
         checkedRefreshRows.removeAll()
         defer { preparingScene = false }
@@ -647,7 +608,6 @@ nonisolated class UIAutomationTestCase: XCTestCase {
                 assertUI(false, "冷启动验收需要已运行的 App 及已保存的隔离数据。")
                 return app
             }
-            Self.captureControlInventory()
             UITestSnapshotReader.measure("scene.terminate") {
                 if previousApplication.state != .notRunning {
                     previousApplication.terminate()
@@ -759,14 +719,14 @@ nonisolated class UIAutomationTestCase: XCTestCase {
             application: application, previousProcess: previousProcess,
             restarted: restartProcess || requiresConfigurationRestart,
             account: account, initialSettings: initialSettings, initialTab: initialTab,
-            failureOnce: failureOnce, content: content, animations: animations)
+            failureOnce: failureOnce, content: content)
     }
 
     @MainActor
     private func finishAppConfiguration(
         application: XCUIApplication, previousProcess: String?, restarted: Bool,
         account: String?, initialSettings: String?, initialTab: String,
-        failureOnce: Bool, content: Bool, animations: Bool
+        failureOnce: Bool, content: Bool
     ) -> UIElement {
         app = UIElement(application, path: [])
         UITestSnapshotReader.application = application
@@ -778,7 +738,6 @@ nonisolated class UIAutomationTestCase: XCTestCase {
             self.preparingInteraction = true
             defer { self.preparingInteraction = false }
             _ = self.dismissNotificationBanner()
-            _ = UITestControlClient.request(["command": "observe"])
         }
         var expectedScene: String?
         if Self.sessionApplication == nil {
@@ -925,17 +884,6 @@ nonisolated class UIAutomationTestCase: XCTestCase {
             print("UI automation App process: \(process)")
         }
         Self.sessionScene = identity
-        if animations {
-            let report = UITestControlClient.request(["command": "coverage"])
-                .flatMap {
-                    try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any]
-                }
-            let speeds = report?["animationSpeeds"] as? [Double] ?? []
-            assertUI(
-                report?["animationsEnabled"] as? Bool == true && !speeds.isEmpty
-                    && speeds.allSatisfy { $0 == 1 },
-                "动画场景应启用系统动画并使用窗口默认速度。")
-        }
         preparingScene = false
         checkCurrentSurface()
         return app

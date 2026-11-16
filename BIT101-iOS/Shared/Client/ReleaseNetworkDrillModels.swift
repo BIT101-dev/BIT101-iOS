@@ -429,10 +429,8 @@ struct ReleaseNetworkDrillReport: Codable {
     var requestedTerm: String? = nil
     var currentTerm: String? = nil
     var validatedTerm: String? = nil
-    var requestEvidence: [NetworkDrillRequestEvidence] = []
     var diagnostics: [NetworkDiagnosticRecord] = []
     var exemptedPings: [String: String] = [:]
-    var requestEvidenceRequired = true
     var pingLabels = Dictionary(
         uniqueKeysWithValues: NetworkDrillPing.allCases.map { ($0.rawValue, $0.displayName) })
 
@@ -640,7 +638,6 @@ struct ReleaseNetworkDrillDependencies {
         MineService(session: session, preferences: { communityPreferences })
     }
 
-    var requiresRequestEvidence = true
     var communityIdentity: @MainActor () -> CommunitySessionIdentity = {
         AppAccountSession.storage.communityCredentials.identity
     }

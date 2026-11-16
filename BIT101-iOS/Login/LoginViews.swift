@@ -99,7 +99,6 @@ struct LoginRootView: View {
 ///
 /// 表单采用 SwiftUI 原生组件，沿用系统输入、焦点和辅助功能行为。
 private struct LoginFormView: View {
-    @Environment(\.appInteractionEvidence) private var interactionEvidence
     @Bindable var viewModel: LoginViewModel
     /// 学号和密码输入框共享焦点路由。
     @FocusState private var focusedField: LoginField?
@@ -122,9 +121,6 @@ private struct LoginFormView: View {
                     .accessibilityHint("输入 BIT101 账号的学号")
                     .accessibilityIdentifier("login.student-id")
                     .onSubmit {
-                        interactionEvidence?(
-                            "interaction.LoginFormView.onSubmit.student-id", "submit")
-
                         focusedField = .password
                     }
 
@@ -138,9 +134,6 @@ private struct LoginFormView: View {
                     .accessibilityHint("输入 BIT101 密码，学校服务按需使用独立的学校密码")
                     .accessibilityIdentifier("login.password")
                     .onSubmit {
-                        interactionEvidence?(
-                            "interaction.LoginFormView.onSubmit.password", "submit")
-
                         submitLogin()
                     }
             }

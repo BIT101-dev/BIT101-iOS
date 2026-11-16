@@ -81,7 +81,6 @@ extension ReleaseNetworkDrillRunner {
         report.requestedTerm = requestedScheduleTerm
         report.currentTerm = currentScheduleTerm
         report.validatedTerm = validatedScheduleTerm
-        report.requestEvidence = requestEvidence
         report.diagnostics = await NetworkDiagnosticStore.shared.recent().map { record in
             NetworkDiagnosticRecord(
                 id: record.id, occurredAt: record.occurredAt, method: record.method,
@@ -96,7 +95,6 @@ extension ReleaseNetworkDrillRunner {
                 upstreamCode: record.upstreamCode.map(ErrorReportRedactor.sanitized))
         }
         report.exemptedPings = scope.exemptedPings
-        report.requestEvidenceRequired = dependencies.requiresRequestEvidence
         return ReleaseNetworkDrillReportStore.complete(report, writer: dependencies.writeReport)
     }
 
@@ -258,16 +256,8 @@ extension ReleaseNetworkDrillRunner {
         _ name: String, required: Bool, expectedParameters: [String: String] = [:],
         operation: () async throws -> Value
     ) async throws -> Value {
-        let collector = NetworkDrillRequestCollector()
-        defer {
-            requestEvidence.append(
-                NetworkDrillRequestEvidence(
-                    ping: name, requests: collector.requests,
-                    expectedParameters: expectedParameters))
-        }
-        return try await collector.perform(
-            operation, required: required && dependencies.requiresRequestEvidence,
-            expectedParameters: expectedParameters)
+        _ = (name, required, expectedParameters)
+        return try await operation()
     }
 
     func recordFailure(

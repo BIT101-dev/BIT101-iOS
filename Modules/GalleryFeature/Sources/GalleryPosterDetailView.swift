@@ -35,7 +35,6 @@ public struct GalleryPosterDetailView: View {
 }
 
 private struct GalleryPosterDetailViewScene: View {
-    @Environment(\.appInteractionEvidence) private var interactionEvidence
     private let dependencies: GalleryDependencies
     private let destinations: CommunityProfileDestination
     private let media: MediaEnvironment
@@ -378,9 +377,6 @@ private struct GalleryPosterDetailViewScene: View {
         }
         .accessibilityIdentifier("interaction.GalleryPosterDetailViewScene.content")
         .refreshable {
-            interactionEvidence?(
-                "interaction.GalleryPosterDetailViewScene.refreshable", "refresh")
-
             media.retryFailedImages()
             await viewModel.refreshAll()
         }

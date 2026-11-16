@@ -7,7 +7,6 @@ import DesignSystemKit
 import SwiftUI
 
 struct GallerySubscriptionsView: View {
-    @Environment(\.appInteractionEvidence) private var interactionEvidence
     @Environment(GalleryDependencies.self) private var dependencies
     @Environment(MediaEnvironment.self) private var media
     @Environment(CommunityProfileDestination.self) private var profiles
@@ -135,7 +134,6 @@ struct GallerySubscriptionsView: View {
             }
         }
         .refreshable {
-            interactionEvidence?("interaction.GallerySubscriptionsView.refreshable", "refresh")
             await viewModel.refresh()
         }
         .onDisappear { viewModel.pendingOperations.cancel() }
@@ -155,7 +153,6 @@ struct GallerySubscriptionsView: View {
 
 struct GalleryFeedView: View {
     @Environment(\.appWindowLayout) private var layout
-    @Environment(\.appInteractionEvidence) private var interactionEvidence
     @Environment(GalleryDependencies.self) private var dependencies
     @Environment(MediaEnvironment.self) private var media
     @Environment(CommunityProfileDestination.self) private var profiles
@@ -314,7 +311,6 @@ struct GalleryFeedView: View {
         )
         .id(feedIdentity)
         .refreshable {
-            interactionEvidence?("interaction.GalleryFeedView.refreshable", "refresh")
             await onPullToRefresh()
         }
         .navigationDestination(item: $selectedPoster) { poster in

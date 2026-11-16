@@ -268,7 +268,6 @@ struct ScheduleCalendarCard {
 
 /// 整个日历只使用一个 UIKit 桥接，按条目身份复用文字和交互控件。
 struct ScheduleCalendarCardsView: UIViewRepresentable {
-    @Environment(\.appInteractionEvidence) private var interactionEvidence
     @Environment(\.appPageIsVisible) private var isVisible
     let cards: [ScheduleCalendarCard]
     let contentMode: ScheduleCardContentMode
@@ -284,26 +283,22 @@ struct ScheduleCalendarCardsView: UIViewRepresentable {
     func updateUIView(_ view: ScheduleCalendarCardsControl, context: Context) {
         view.isContentVisible = isVisible
         guard isVisible else { return }
-        view.interactionEvidence = interactionEvidence
         view.touchContentBounds = touchContentBounds
         let onSelect = onSelect
         let onMenuWillPresent = onMenuWillPresent
         let onShare = onShare
-        let interactionEvidence = interactionEvidence
         view.update(cards: cards) { control, card in
             let entry = card.entry
             control.configure(
                 entry: entry, contentMode: contentMode, onTap: { onSelect(entry) },
                 onMenuWillPresent: entry.kind == .course ? { onMenuWillPresent(entry) } : nil,
-                onShare: entry.kind == .course ? { onShare(entry) } : nil,
-                interactionEvidence: interactionEvidence)
+                onShare: entry.kind == .course ? { onShare(entry) } : nil)
             control.configureBackgrounds(card.backgrounds, entry: entry)
         }
     }
 }
 
 final class ScheduleCalendarCardsControl: UIView, UIContextMenuInteractionDelegate {
-    var interactionEvidence: ((String, String) -> Void)?
     var touchContentBounds: CGRect?
     var isContentVisible = true {
         didSet {
@@ -333,7 +328,6 @@ final class ScheduleCalendarCardsControl: UIView, UIContextMenuInteractionDelega
         guard let card = card(at: point, expandForTouch: usesDirectTouch) else {
             return
         }
-        interactionEvidence?("interaction.ScheduleCalendarCardsControl.tap", "tap")
         card.onTap?()
     }
 

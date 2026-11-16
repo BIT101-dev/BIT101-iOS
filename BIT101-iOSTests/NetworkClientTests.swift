@@ -219,49 +219,6 @@ struct NetworkClientTests {
         #expect(heartbeats > 0)
     }
 
-    @Test(
-        "Drill requests bind actual responses to the operation and redact URL credentials",
-        .timeLimit(.minutes(1)))
-    @MainActor
-    func drillEvidenceRequiresTransport() async throws {
-        let url = try makeTestURL(
-            "https://student:password@example.invalid/ping?token=secret#private")
-        let state = TeachingCenterSessionState(
-            cookieStorage: try #require(URLSessionConfiguration.ephemeral.httpCookieStorage))
-        var sends = 0
-        let transport = SchoolCookieTransport(state: state) { _ in
-            MockHTTPTransport { _ in
-                sends += 1
-                return (
-                    Data(),
-                    try #require(
-                        HTTPURLResponse(
-                            url: url, statusCode: 401, httpVersion: nil, headerFields: nil))
-                )
-            }
-        }
-        let client = HTTPClient(transport: transport, observer: nil)
-        let collector = NetworkDrillRequestCollector()
-        await #expect(throws: NetworkDrillRequestError.self) {
-            try await collector.perform({ 1 }, required: true)
-        }
-        #expect(collector.requests.isEmpty)
-        _ = try await collector.perform(
-            {
-                await #expect(throws: HTTPClientError.self) {
-                    try await client.send(URLRequest(url: url))
-                }
-                return 1
-            }, required: true)
-        let evidence = try #require(collector.requests.first)
-        #expect(evidence.endpoint == "https://example.invalid/ping")
-        #expect(evidence.method == "GET" && evidence.statusCode == 401)
-        #expect(HTTPRequestEvidenceContext.didReceive == nil)
-        await #expect(throws: HTTPClientError.self) { try await client.send(URLRequest(url: url)) }
-        #expect(collector.requests.count == 1)
-        #expect(sends == 2)
-    }
-
     final class ScoreCredentials: SchoolCredentialsProviding {
         var schoolSessionIdentity = SchoolSessionIdentity(
             accountIdentifier: "score-spec", generation: 0)

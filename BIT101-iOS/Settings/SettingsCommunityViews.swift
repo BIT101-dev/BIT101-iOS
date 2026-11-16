@@ -5,7 +5,6 @@ import SwiftUI
 import TransportCore
 
 struct GallerySettingsPage: View {
-    @Environment(\.appInteractionEvidence) private var interactionEvidence
     @Environment(AppSettingsStore.self) private var settings: AppSettingsStore
     let media: MediaEnvironment
     @State private var imageCacheLimitMB: Int
@@ -52,7 +51,6 @@ struct GallerySettingsPage: View {
                 )
                 .keyboardType(.numbersAndPunctuation)
                 .onSubmit {
-                    interactionEvidence?("interaction.GallerySettingsPage.onSubmit", "submit")
                     saveHiddenUserIDs()
                 }
             }

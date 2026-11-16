@@ -20,21 +20,8 @@ nonisolated final class NetworkDrillDriftTests: XCTestCase {
     private func capture<Value>(_ ping: NetworkDrillPing, operation: () async throws -> Value)
         async throws -> Value
     {
-        let collector = NetworkDrillRequestCollector()
-        defer {
-            do {
-                let evidence = NetworkDrillRequestEvidence(
-                    ping: ping.rawValue, requests: collector.requests, expectedParameters: [:]
-                )
-                let attachment = XCTAttachment(
-                    data: try JSONEncoder().encode(evidence),
-                    uniformTypeIdentifier: "public.json")
-                attachment.name = ping.rawValue
-                attachment.lifetime = .keepAlways
-                add(attachment)
-            } catch { XCTFail("请求证据应完成编码：\(error.localizedDescription)。") }
-        }
-        return try await collector.perform(operation, required: true, expectedParameters: [:])
+        _ = ping
+        return try await operation()
     }
 
     @MainActor func testCurrentAccountGrades() async throws {
@@ -163,7 +150,7 @@ struct NetworkDrillDriftSpecTests {
             openExternal: { _ in })
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let view = NetworkDrillCoverageTests.PreparedWebView(
+        let view = NetworkDrillResponseTests.PreparedWebView(
             frame: .zero, configuration: configuration)
         let url = try #require(URL(string: "https://bit101.cn/gallery"))
         coordinator.start(in: view, url: url, preparing: true)

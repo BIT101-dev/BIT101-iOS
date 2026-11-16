@@ -30,7 +30,6 @@ struct PaperDetailView: View {
 }
 
 private struct PaperDetailViewScene: View {
-    @Environment(\.appInteractionEvidence) private var interactionEvidence
     private let dependencies: PaperDependencies
     private let media: MediaEnvironment
     private let onChanged: () -> Void
@@ -126,8 +125,6 @@ private struct PaperDetailViewScene: View {
         .accessibilityIdentifier("interaction.PaperDetailViewScene.scroll")
         .background(AppDesignSystem.Palette.Background.grouped)
         .refreshable {
-            interactionEvidence?("interaction.PaperDetailViewScene.refreshable", "refresh")
-
             media.retryFailedImages()
             await viewModel.refreshAll()
         }
@@ -639,13 +636,12 @@ private struct PaperContentBlockView: View {
 /// 映射为系统动态颜色与系统字体，适配深色模式。
 private struct PaperRichTextView: UIViewRepresentable {
     @Environment(\.openURL) private var openURL
-    @Environment(\.appInteractionEvidence) private var interactionEvidence
     let text: AttributedString
     let textStyle: UIFont.TextStyle
     let textColor: UIColor
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(openURL: openURL, interactionEvidence: interactionEvidence)
+        Coordinator(openURL: openURL)
     }
 
     func makeUIView(context: Context) -> UITextView {
@@ -669,7 +665,6 @@ private struct PaperRichTextView: UIViewRepresentable {
 
     func updateUIView(_ uiView: UITextView, context: Context) {
         context.coordinator.openURL = openURL
-        context.coordinator.interactionEvidence = interactionEvidence
         let baseFont = UIFont.preferredFont(
             forTextStyle: textStyle, compatibleWith: uiView.traitCollection)
         let coordinator = context.coordinator
@@ -726,14 +721,12 @@ private struct PaperRichTextView: UIViewRepresentable {
 
     final class Coordinator: NSObject, UITextViewDelegate {
         var openURL: OpenURLAction
-        var interactionEvidence: ((String, String) -> Void)?
         var renderedText: AttributedString?
         var renderedFont: UIFont?
         var renderedColor: UIColor?
 
-        init(openURL: OpenURLAction, interactionEvidence: ((String, String) -> Void)?) {
+        init(openURL: OpenURLAction) {
             self.openURL = openURL
-            self.interactionEvidence = interactionEvidence
         }
 
         func textView(
@@ -746,7 +739,6 @@ private struct PaperRichTextView: UIViewRepresentable {
             else { return nil }
             return UIAction(title: defaultAction.title, image: defaultAction.image) {
                 [weak self] _ in
-                self?.interactionEvidence?("interaction.PaperRichTextView.link", "tap")
                 self?.openURL(url)
             }
         }

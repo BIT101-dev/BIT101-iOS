@@ -1,31 +1,8 @@
 import CoreGraphics
-import Darwin
 import Network
 import UIKit
 import XCTest
 import os
-
-@MainActor
-enum UITestIdleBudget {
-    static func exchange(_ timeout: TimeInterval) -> TimeInterval? {
-        guard let library = dlopen(nil, RTLD_NOW) else {
-            XCTFail("测试运行时应提供动态符号查询。")
-            return nil
-        }
-        defer { dlclose(library) }
-        guard let read = dlsym(library, "_XCTApplicationStateTimeout"),
-            let write = dlsym(library, "_XCTSetApplicationStateTimeout")
-        else {
-            XCTFail("测试运行时应提供应用空闲等待设置。")
-            return nil
-        }
-        typealias Reader = @convention(c) () -> Double
-        typealias Writer = @convention(c) (Double) -> Void
-        let previous = unsafeBitCast(read, to: Reader.self)()
-        unsafeBitCast(write, to: Writer.self)(timeout)
-        return previous
-    }
-}
 
 @MainActor
 enum UITestSystemAlerts {
@@ -375,11 +352,7 @@ final class UIElement: NSObject {
         attributes()?["enabled"] as? Bool ?? native.isEnabled
     }
     func assertDisabled(_ message: String, file: StaticString = #filePath, line: UInt = #line) {
-        let enabled = isEnabled
-        XCTAssertFalse(enabled, message, file: file, line: line)
-        guard !enabled else { return }
-        _ = UITestControlClient.request(
-            interactionIdentity.merging(["command": "state"]) { _, command in command })
+        XCTAssertFalse(isEnabled, message, file: file, line: line)
     }
     @objc var isSelected: Bool { attributes()?["selected"] as? Bool ?? native.isSelected }
     @objc var isHittable: Bool { native.isHittable }
@@ -443,11 +416,7 @@ final class UIElement: NSObject {
     }
     func coordinate(withNormalizedOffset offset: CGVector) -> UIAutomationCoordinate {
         if Self.usesNativeInteraction {
-            let identity = interactionIdentity
-            return UIAutomationCoordinate(
-                native: native.coordinate(withNormalizedOffset: offset), identifier: identifier,
-                label: label, type: Int(elementType.rawValue), scope: identity["scope"] ?? "",
-                instance: identity["instance"] ?? "")
+            return UIAutomationCoordinate(native: native.coordinate(withNormalizedOffset: offset))
         }
         guard !(native is XCUIApplication), let application = UITestSnapshotReader.application
         else {
@@ -466,10 +435,8 @@ final class UIElement: NSObject {
     }
     func press(forDuration duration: TimeInterval) {
         defer { UITestSnapshotReader.invalidate() }
-        let identity = interactionIdentity
         Self.beforeNativeTap?()
         native.press(forDuration: duration)
-        recordInteraction(identity, action: duration < 0.1 ? "tap" : "press")
     }
     func scrollGestureFrame(in bounds: CGRect) -> CGRect? {
         guard let response = UITestControlClient.request(["command": "safe-area"]),
@@ -514,53 +481,13 @@ final class UIElement: NSObject {
     }
     private func performGesture(_ action: String, _ operation: () -> Void) {
         Self.beforeNativeTap?()
-        let identity = interactionIdentity
         UITestSnapshotReader.measure("gesture.\(action)", operation: operation)
         UITestSnapshotReader.invalidate()
-        recordInteraction(identity, action: action)
     }
     func typeText(_ text: String) {
         Self.beforeNativeTap?()
         defer { UITestSnapshotReader.invalidate() }
-        let identity = interactionIdentity
         native.typeText(text)
-        recordInteraction(identity)
-    }
-
-    private var interactionIdentity: [String: String] {
-        if let path, path.count > 2,
-            Array(path.suffix(2)) == [["type": "40"], ["first": "1"]]
-        {
-            return UIElement(native, path: Array(path.dropLast(2))).interactionIdentity
-        }
-        let bounds = frame
-        var identity = [
-            "identifier": identifier, "label": label, "type": String(elementType.rawValue),
-            "scope": UITestControlClient.request(["command": "observe"]) ?? "",
-            "x": String(Double(bounds.minX)), "y": String(Double(bounds.minY)),
-            "width": String(Double(bounds.width)), "height": String(Double(bounds.height)),
-        ]
-        identity["instance"] =
-            attributes()?["instance"] as? String
-            ?? UITestControlClient.request(
-                identity.merging(["command": "identity"]) { _, command in command }) ?? ""
-        if identity["instance"]?.isEmpty != false, !bounds.isEmpty {
-            identity["enabled"] = isEnabled ? "1" : "0"
-            identity["instance"] =
-                UITestControlClient.request(
-                    identity.merging(["command": "native-observe"]) { _, command in command }) ?? ""
-        }
-        return identity
-    }
-    func recordInput() {
-        recordInteraction(interactionIdentity, action: "input")
-    }
-    func recordTap() {
-        recordInteraction(interactionIdentity, action: "tap")
-    }
-    private func recordInteraction(_ identity: [String: String], action: String = "input") {
-        _ = UITestControlClient.request(
-            identity.merging(["command": "record", "action": action]) { _, command in command })
     }
 
     func performAccessibilityAction(named name: String = "activate") -> Bool {
@@ -577,7 +504,6 @@ final class UIElement: NSObject {
 
     func pressReturnKey() {
         Self.beforeNativeTap?()
-        let identity = interactionIdentity
         XCTAssertTrue(native.isHittable, "Return 默认动作应已完成原生弹窗布局。")
         native.typeKey(XCUIKeyboardKey.shift, modifierFlags: [])
         let title = native.label
@@ -594,7 +520,6 @@ final class UIElement: NSObject {
         } while Date() < deadline
         XCTAssertTrue(ready, "原生弹窗应提供已启用的默认动作与 Return 按键命令：\(keyboardState)。")
         native.typeKey("\n", modifierFlags: [])
-        recordInteraction(identity, action: "keyboard")
         UITestSnapshotReader.invalidate()
     }
 
@@ -652,9 +577,7 @@ final class UIElement: NSObject {
         defer { UITestSnapshotReader.invalidate() }
         if Self.usesNativeInteraction || path == nil {
             Self.beforeNativeTap?()
-            let identity = interactionIdentity
             native.tap()
-            recordInteraction(identity, action: "tap")
         } else {
             tapBriefly()
         }
@@ -805,34 +728,18 @@ final class UIElement: NSObject {
 @MainActor
 struct UIAutomationCoordinate {
     let native: XCUICoordinate
-    var identifier = ""
-    var label = ""
-    var type = 0
-    var scope = ""
-    var instance = ""
-    private func record(action: String) {
-        if !identifier.isEmpty || !label.isEmpty {
-            _ = UITestControlClient.request([
-                "command": "record", "identifier": identifier, "label": label, "type": String(type),
-                "scope": scope, "instance": instance, "action": action,
-            ])
-        }
-        UITestSnapshotReader.invalidate()
-    }
     func withOffset(_ offset: CGVector) -> Self {
-        Self(
-            native: native.withOffset(offset), identifier: identifier, label: label, type: type,
-            scope: scope, instance: instance)
+        Self(native: native.withOffset(offset))
     }
     func tapBriefly() {
         UIElement.beforeNativeTap?()
         native.press(forDuration: 0.01)
-        record(action: "tap")
+        UITestSnapshotReader.invalidate()
     }
     func press(forDuration duration: TimeInterval) {
         UIElement.beforeNativeTap?()
         native.press(forDuration: duration)
-        record(action: "press")
+        UITestSnapshotReader.invalidate()
     }
     func press(
         forDuration duration: TimeInterval, thenDragTo coordinate: Self,
@@ -842,8 +749,7 @@ struct UIAutomationCoordinate {
         native.press(
             forDuration: duration, thenDragTo: coordinate.native, withVelocity: velocity,
             thenHoldForDuration: hold)
-        record(action: "drag")
-        coordinate.record(action: "drop")
+        UITestSnapshotReader.invalidate()
     }
 }
 

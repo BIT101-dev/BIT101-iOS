@@ -520,7 +520,7 @@ struct ScheduleCardTextLayoutTests {
         var opens = 0
         control.configure(
             entry: entry, contentMode: .nameAndLocation, onTap: { opens += 1 },
-            onMenuWillPresent: nil, onShare: nil, interactionEvidence: nil)
+            onMenuWillPresent: nil, onShare: nil)
         control.layoutIfNeeded()
         let text = try #require(control.cardText)
         #expect(text.bounds.isEmpty)
@@ -680,8 +680,7 @@ struct ScheduleCardTextLayoutTests {
         view.update(cards: cards) { control, card in
             control.configure(
                 entry: card.entry, contentMode: .name, onTap: {},
-                onMenuWillPresent: { presented.append(card.entry.id) }, onShare: {},
-                interactionEvidence: nil)
+                onMenuWillPresent: { presented.append(card.entry.id) }, onShare: {})
             #expect(!control.isContextMenuInteractionEnabled)
         }
         let menus = view.interactions.compactMap { $0 as? UIContextMenuInteraction }
@@ -757,7 +756,7 @@ struct ScheduleCardTextLayoutTests {
                 control.configure(
                     entry: card.entry, contentMode: .nameAndLocation,
                     onTap: { opened.append(card.entry.title) },
-                    onMenuWillPresent: nil, onShare: nil, interactionEvidence: nil)
+                    onMenuWillPresent: nil, onShare: nil)
                 control.configureBackgrounds(card.backgrounds, entry: card.entry)
             }
             view.layoutIfNeeded()

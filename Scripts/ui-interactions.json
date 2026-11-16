@@ -59,7 +59,6 @@
   ],
   "BIT101-iOS/Shell/AppShellView.swift": [
     "LandscapeLayoutUITests/testWindowUsesAdaptivePanes",
-    "MaintenancePerformanceUITests/testTabSwitchingPerformance",
     "ScheduleEditingUITests/testMainTabsRemainType"
   ],
   "BIT101Watch/WatchScheduleRootView.swift": [
