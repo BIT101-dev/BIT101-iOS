@@ -133,12 +133,19 @@ def network_inventory(scope: str = "all") -> set[str]:
     expression = re.sub(
         r"\s+", " ", re.sub(r"(?:\bNetworkDrillArea\s*)?\.\s*(\w+)", enum_value, expression)
     )
-    from network_capability_rules import constant_boolean
 
-    selected = {
-        area: constant_boolean(expression, lambda name: area if name == parameter else None)
-        for area in areas
-    }
+    def eval_area(area: str) -> bool | None:
+        if expression in {"true", "false"}:
+            return expression == "true"
+        py_expr = re.sub(rf"\b{re.escape(parameter)}\b", json.dumps(area), expression)
+        py_expr = py_expr.replace("&&", " and ").replace("||", " or ")
+        py_expr = re.sub(r"!(?!=)", " not ", py_expr)
+        if not re.fullmatch(r'[\s()!"A-Za-z0-9_=]+', py_expr):
+            return None
+        val = eval(py_expr, {"__builtins__": {}}, {"true": True, "false": False})
+        return val if isinstance(val, bool) else None
+
+    selected = {area: eval_area(area) for area in areas}
     if any(value is None for value in selected.values()):
         raise ValueError(f"Drill 范围需要可求值的 Bool 表达式：{expression}")
     included = {area for area, value in selected.items() if value}

@@ -461,16 +461,14 @@ def _local_file_write_candidates(facts, path, name, call, types, methods, callab
 
 def file_write_calls(index: dict) -> dict[str, set[int]]:
     from swift_type_index import (
-        SwiftTypeIndex,
         SwiftBindingTypes,
+        SwiftTypeIndex,
         receiver_resolver,
-        callable_effect_index,
         visible_callable_ranges,
     )
     from swift_source_index import matching_functions
     from network_capability_rules import matching_api_calls
 
-    index = callable_effect_index(index)
     types = SwiftTypeIndex(index)
     bindings = SwiftBindingTypes(index, types)
     resolve = receiver_resolver(index, types=types, binding_types=bindings)

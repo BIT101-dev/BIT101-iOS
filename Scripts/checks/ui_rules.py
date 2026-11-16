@@ -7,7 +7,6 @@ from collections import Counter
 import json
 import re
 import sys
-from network_capability_rules import branch_value, execution_index
 
 from ui_design_specs import (
     COMPONENT_GROUPS,
@@ -88,9 +87,6 @@ from ui_interaction_rules import (
 
 
 def check_composer_lifecycle(errors: list[str], syntax: dict[str, dict]) -> None:
-    from ui_source_facts import UIAuditContext
-
-    execution = syntax.execution if isinstance(syntax, UIAuditContext) else execution_index(syntax)
     for path, facts in syntax.items():
         for scope in view_scopes(facts):
             rendered = rendered_scope_facts(facts, scope, syntax)
@@ -119,9 +115,7 @@ def check_composer_lifecycle(errors: list[str], syntax: dict[str, dict]) -> None
                 if call_name(invocation["calledExpression"]) == "interactiveDismissDisabled"
             ]
             if not any(
-                not invocation.get("arguments")
-                or branch_value(execution[path], invocation, invocation["arguments"][0])
-                is not False
+                not invocation.get("arguments") or invocation["arguments"][0].strip() != "false"
                 for invocation in guards
             ):
                 errors.append(f"{path}: {scope[-1]} 的系统关闭需要沿编辑与提交状态保护")

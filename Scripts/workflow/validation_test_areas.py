@@ -4,16 +4,10 @@ from functools import cache, lru_cache
 from pathlib import Path
 import re
 
-from drill_call_graph import (
-    _build_enum_syntax_index,
-    _is_owner_path,
-    _resolve_case_iterable_count,
-    platform_drill_calls as platform_drill_calls,
-    reachable_drill_calls as reachable_drill_calls,
-    drill_receiver_resolver,
-)
+from network_capability_rules import reachable_drill_calls as reachable_drill_calls
 from swift_scope_facts import forward_reachable
-from swift_source_index import swift_test_index_sources
+from swift_source_index import swift_syntax_index_sources, swift_test_index_sources
+from swift_type_index import receiver_resolver
 from validation_compilation import active_swift_source
 from validation_media import preset_resource_findings as preset_resource_findings
 from validation_guide import (
@@ -133,12 +127,75 @@ def inventory_findings(suites: set[str]) -> list[str]:
     ]
 
 
+def _is_owner_path(path: str, owner: str) -> bool:
+    parts = Path(path).parts
+    if "Modules" in parts:
+        return parts[parts.index("Modules") + 1] == owner.split(".", 1)[0].split("@", 1)[0]
+    return owner.startswith("BIT101-iOS.")
+
+
+def _build_enum_syntax_index(index: dict, effective: str) -> dict:
+    from validation_inputs import includes_input, repository_input_names
+
+    names = {
+        argument.removesuffix(".allCases").rsplit(".", 1)[-1]
+        for source in index.values()
+        for entry in source["tests"]
+        for argument in entry.get("arguments", [])
+        if re.fullmatch(r"[\w.]+\.allCases", argument)
+    }
+    referenced_enum = re.compile(r"\b(?:" + "|".join(map(re.escape, sorted(names))) + r")\b")
+    enum_sources = {}
+    for name in repository_input_names(ROOT):
+        if not (name.endswith(".swift") and includes_input(name, effective)):
+            continue
+        path = ROOT / name
+        try:
+            source = path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            continue
+        if referenced_enum.search(source) and re.search(r"\benum\s+|\ballCases\b", source):
+            enum_sources[str(path)] = active_swift_source(source, effective, path=name)
+    return swift_syntax_index_sources(enum_sources)
+
+
+def _resolve_case_iterable_count(test: dict, scope: list[str], enum_index: dict) -> int:
+    candidates = []
+    for enum_facts in enum_index.values():
+        for node in enum_facts["declarations"]:
+            if (
+                node["kind"] == "enum"
+                and (node["scope"] + [node["name"]])[-len(scope) :] == scope
+                and any(
+                    base.rsplit(".", 1)[-1] == "CaseIterable" for base in node["inheritedTypes"]
+                )
+            ):
+                count = sum(
+                    case["scope"] == node["scope"] + [node["name"]]
+                    for case in enum_facts["enumCases"]
+                )
+                candidates.append((node, count))
+    if len(candidates) != 1:
+        raise ValueError(f"参数库存需要唯一枚举定义：{test['value']}")
+    node, count = candidates[0]
+    enum_scope = ".".join(node["scope"] + [node["name"]])
+    has_custom_all_cases = any(
+        binding.get("bindingName") == "allCases"
+        and binding.get("isStaticBinding") is True
+        and ".".join(binding["scope"]) == enum_scope
+        for enum_facts in enum_index.values()
+        for binding in enum_facts["bindings"]
+    )
+    if has_custom_all_cases:
+        raise ValueError(f"参数库存支持自动合成 allCases 和字面量数组：{test['value']}")
+    return count
+
+
 def _collect_reachable_capabilities(
     index: dict, actual: dict, reachable: dict, types, receiver_owner
 ) -> tuple[dict, dict]:
     from network_capability_rules import (
         api_invocations,
-        call_can_execute,
         matching_api_calls,
         method_signature,
     )
@@ -171,24 +228,22 @@ def _collect_reachable_capabilities(
                 )
                 if matches:
                     owner = ctor_owner
-            if len(matches) == 1:
-                reachable_capabilities[route].add((owner, method_signature(matches[0][1])))
+            for _, matched_fn in matches:
+                reachable_capabilities[route].add((owner, method_signature(matched_fn)))
     edges = {}
     for owner, functions in all_functions.items():
         for path, fn in functions:
             key = (owner, method_signature(fn))
             edges[key] = set()
             for call in api_invocations(index[path]):
-                if not (fn["start"] <= call["start"] < fn["end"]) or not call_can_execute(
-                    index[path], call
-                ):
+                if not (fn["start"] <= call["start"] < fn["end"]):
                     continue
                 expression = (call.get("calledExpression") or "").removeprefix("self.")
                 if "." in expression:
                     continue
                 matches = matching_api_calls(index, functions, dict(call, path=path), types=types)
-                if len(matches) == 1:
-                    edges[key].add((owner, method_signature(matches[0][1])))
+                for _, matched_fn in matches:
+                    edges[key].add((owner, method_signature(matched_fn)))
     for route, calls in reachable_capabilities.items():
         reachable_capabilities[route] = forward_reachable(calls, edges)
     return reachable_capabilities, all_functions
@@ -198,16 +253,18 @@ def network_capability_findings(
     index: dict,
     *,
     precomputed: tuple[dict, dict] | None = None,
-    exec_index: dict | None = None,
+    types=None,
 ) -> list[str]:
-    from network_capability_rules import business_methods, execution_index, method_signature
+    from network_capability_rules import business_methods, method_signature
     from swift_type_index import SwiftTypeIndex
     from validation_manual import MANUAL_DEVICE_CHECKS, MANUAL_SCENARIOS
 
-    index = exec_index if exec_index is not None else execution_index(index)
-    actual, reachable = precomputed or (business_methods(index), reachable_drill_calls(index))
-    types = SwiftTypeIndex(index)
-    receiver_owner = drill_receiver_resolver(index)
+    types = types or SwiftTypeIndex(index)
+    actual, reachable = precomputed or (
+        business_methods(index, types=types),
+        reachable_drill_calls(index, types=types),
+    )
+    receiver_owner = receiver_resolver(index, types=types, follow_parameters=True)
     reachable_capabilities, _ = _collect_reachable_capabilities(
         index, actual, reachable, types, receiver_owner
     )

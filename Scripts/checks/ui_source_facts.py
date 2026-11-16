@@ -7,7 +7,6 @@ from functools import cache
 import re
 import sys
 from swift_source_index import swift_code, expected_argument_types, scope_contains_type
-from swift_type_index import call_can_execute, execution_index
 
 from ui_helpers import mask_comments, static_symbol_values
 from ui_design_specs import (
@@ -313,7 +312,6 @@ class UIAuditContext(dict):
         super().__init__(syntax)
         self.types = types or SwiftTypeIndex(self)
         self.bindings = SwiftBindingTypes(self, self.types)
-        self.execution = execution_index(self)
 
 
 def has_matching_function_scope(facts: dict, scope: list[str]) -> bool:
@@ -321,18 +319,6 @@ def has_matching_function_scope(facts: dict, scope: list[str]) -> bool:
         if item["scope"] == scope:
             return True
     return False
-
-
-def branch_hidden_ranges(part: dict, can_render) -> list[tuple[int, int]]:
-    result = []
-    keys = ("thenRange", "elseRange", "deadRange", "followingRange")
-    for branch in part.get("controlFlow", []) + part.get("expressionFlow", []):
-        bounds_list = [branch.get(k) for k in keys if branch.get(k)]
-        bounds_list.extend(branch.get("branchRanges", []))
-        for bounds in bounds_list:
-            if bounds and not can_render(part, bounds[0]):
-                result.append(bounds)
-    return result
 
 
 def resolve_called_function(
@@ -366,31 +352,6 @@ def rendered_scope_facts(
         for item in part.get("functionRanges", [])
         if item["scope"] == scope
     ]
-    inputs = dict(syntax or {})
-    if not any(part is facts for part in inputs.values()):
-        inputs["ui-preset.swift"] = facts
-    execution = (
-        syntax.execution
-        if isinstance(syntax, UIAuditContext) and len(inputs) == len(syntax)
-        else execution_index(inputs)
-    )
-    executable_parts = {id(part): execution[path] for path, part in inputs.items()}
-
-    def can_render(part: dict, start: int) -> bool:
-        return call_can_execute(executable_parts[id(part)], {"start": start})
-
-    hidden_ranges = {id(part): branch_hidden_ranges(part, can_render) for part, _ in parts}
-
-    def rendered_node(part: dict, item: dict) -> dict:
-        start, value = item.get("start", -1), item.get("value")
-        if start < 0 or not isinstance(value, str):
-            return item
-        raw = bytearray(value.encode())
-        for lower, upper in hidden_ranges[id(part)]:
-            lower, upper = max(lower, start), min(upper, start + len(raw))
-            if lower < upper and not can_render(part, lower):
-                raw[lower - start : upper - start] = b" " * (upper - lower)
-        return dict(item, value=raw.decode())
 
     def containing_function(part: dict, start: int) -> dict | None:
         candidates = [
@@ -413,11 +374,7 @@ def rendered_scope_facts(
         for part, is_root in parts:
             for call in part.get("calls", []):
                 call_start = call.get("start", -1)
-                if (
-                    call["scope"] != scope
-                    or in_callback(part, call_start)
-                    or not can_render(part, call_start)
-                ):
+                if call["scope"] != scope or in_callback(part, call_start):
                     continue
                 owner = containing_function(part, call_start)
                 if (
@@ -432,17 +389,13 @@ def rendered_scope_facts(
                 if not called:
                     continue
                 function_part, function = called
-                key = (id(function_part), function["name"], function["start"], function["end"])
-                if key not in reachable:
-                    reachable.add(key)
+                fn_key = (id(function_part), function["name"], function["start"], function["end"])
+                if fn_key not in reachable:
+                    reachable.add(fn_key)
                     changed = True
 
     def is_visible(part: dict, is_root: bool, item: dict) -> bool:
-        if (
-            item.get("scope") != scope
-            or in_callback(part, item.get("start", -1))
-            or not can_render(part, item.get("start", -1))
-        ):
+        if item.get("scope") != scope or in_callback(part, item.get("start", -1)):
             return False
         owner = containing_function(part, item.get("start", -1))
         if owner is None:
@@ -462,7 +415,7 @@ def rendered_scope_facts(
         "stringSegments",
     ):
         filtered[collection] = [
-            rendered_node(part, item)
+            item
             for part, is_root in parts
             for item in part.get(collection, [])
             if is_visible(part, is_root, item)

@@ -74,10 +74,6 @@ fixed_children = {
         "source-facts.lock",
         "staged-content-self-test.lock",
         "staged-content-self-test",
-        "evidence-media-ping",
-        "evidence-media-ping-inputs.json",
-        "evidence-media-ping.lock",
-        "evidence-media.mp4",
     },
     ".build/extended-automation": derived_names
     | {

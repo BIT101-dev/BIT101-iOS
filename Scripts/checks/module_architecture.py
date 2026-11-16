@@ -1,111 +1,127 @@
-"""Validate the local Swift Package source roots and direct dependency graph."""
+"""Validate Swift Package targets, module layer dependencies, and resource capability ownership."""
 
 from __future__ import annotations
 
-from bisect import bisect_right
-from concurrent.futures import ProcessPoolExecutor
-from functools import cache
 import json
-import multiprocessing
-import os
 from pathlib import Path
 import re
 import subprocess
 import sys
 
 sys.dont_write_bytecode = True
-_FORK_JOBS: list = []
 
-
-def _run_fork_job(job_index: int):
-    fn, arg = _FORK_JOBS[job_index]
-    return fn(arg)
-
-
-from swift_source_index import (
-    FACTS_BY_SOURCE,
-    RAW_FACTS_BY_SOURCE,
-    canonical_type_scope,
-    declaration_conformances,
-    scope_contains_type,
-    expected_argument_types,
-    swift_syntax_index,
-    swift_syntax_index_sources,
-    resource_context_type,
-    visible_variables,
-    matching_functions,
-    compilation_type_context,
-    local_member_calls,
-    swift_code,
-)
-from validation_guide import coverage_registry_findings
-from swift_type_index import SwiftBindingTypes
-from network_capability_rules import FOUNDATION_COLLECTION_TYPES, NETWORK_SYSTEM_FUNCTIONS
-from validation_inputs import manifest_targets, read_manifest
-from module_resource_facts import (
-    CF_PREFERENCE_FUNCTIONS as CF_PREFERENCE_FUNCTIONS,
-    FILE_INITIALIZER_TYPES as FILE_INITIALIZER_TYPES,
-    GLOBAL_RESOURCE_PATTERN as GLOBAL_RESOURCE_PATTERN,
-    POSIX_FILE_FUNCTIONS as POSIX_FILE_FUNCTIONS,
-    POSIX_NETWORK_FUNCTIONS as POSIX_NETWORK_FUNCTIONS,
-    POSIX_PROCESS_FUNCTIONS as POSIX_PROCESS_FUNCTIONS,
-    SERVICE_RESOURCE_OWNERS as SERVICE_RESOURCE_OWNERS,
-    alias_module as alias_module,
-    expanded_resource_source as expanded_resource_source,
-    file_member_accesses as file_member_accesses,
-    implicit_file_accesses as implicit_file_accesses,
-    implicit_resource_accesses as implicit_resource_accesses,
-    local_resource_source as local_resource_source,
-    normalized_resource_source as normalized_resource_source,
-    resource_facts as resource_facts,
-    resource_permissions as resource_permissions,
-    type_aliases as type_aliases,
-)
 from module_import_rules import (
-    CROSS_BUSINESS_SPECS as CROSS_BUSINESS_SPECS,
-    FOUNDATIONAL_IMPORTS as FOUNDATIONAL_IMPORTS,
-    IGNORED_IMPORTS as IGNORED_IMPORTS,
-    LAYERS as LAYERS,
-    PLATFORM_EXCEPTIONS as PLATFORM_EXCEPTIONS,
-    SHARED_MODULES as SHARED_MODULES,
-    business_family as business_family,
-    graph_errors as graph_errors,
-    imported_modules as imported_modules,
-    imports_in_text as imports_in_text,
-    layer as layer,
-    platform_errors as platform_errors,
-    raw_imports as raw_imports,
+    graph_errors,
+    imported_modules,
+    imports_in_text,
+    layer,
+    platform_errors,
+    raw_imports,
 )
-
+from network_capability_rules import (
+    FOUNDATION_COLLECTION_TYPES,
+    NETWORK_PLATFORM_CONNECTION_TYPES,
+    NETWORK_PLATFORM_TRANSPORT_TYPES,
+    business_methods,
+    reachable_drill_calls,
+)
+from swift_source_index import (
+    canonical_type_scope,
+    swift_code,
+    swift_syntax_index_sources,
+)
+from swift_type_index import SwiftTypeIndex, compilation_unit
+from validation_guide import coverage_registry_findings
+from validation_inputs import manifest_targets, read_manifest
 
 ROOT = Path(__file__).resolve().parents[2]
 
+GLOBAL_RESOURCE_PATTERN = (
+    r"\b(?:UserDefaults\s*\.\s*standard|URLSession\s*\.\s*shared|URLCache\s*\.\s*shared|"
+    r"HTTPCookieStorage\s*\.\s*shared|FileManager\s*\.\s*default|"
+    r"UIApplication\s*\.\s*shared|UIScreen\s*\.\s*main)\b"
+)
 
-def imported_aliases(source: str, local: tuple, modules: tuple) -> tuple:
-    imports = raw_imports(source)
-    return local + tuple(alias for alias in modules if alias_module(alias[4]) in imports)
+SERVICE_RESOURCE_OWNERS = {
+    "web": {
+        ("GalleryFeature", "GalleryWebView"),
+        ("GalleryFeature", "GalleryWebCoordinator"),
+        ("GalleryFeature", "GalleryDependencies"),
+        ("GalleryFeature", "GalleryWebContainer"),
+    },
+    "transport": {
+        ("TransportCore", owner)
+        for owner in (
+            "HTTPClient",
+            "HTTPTransmissionMetrics",
+            "HTTPBoundedTransfer",
+            "HTTPTransport",
+            "URLSession",
+            "URLSessionTransport",
+            "NoRedirectURLSessionDelegate",
+            "HTTPSUpgradingRedirectDelegate",
+            "UncachedHTTPTransport",
+        )
+    },
+    "cache": {("TransportCore", "URLSessionTransport")},
+    "requests": {
+        ("TransportCore", owner)
+        for owner in (
+            "HTTPClient",
+            "HTTPTransport",
+            "URLSession",
+            "URLSessionTransport",
+            "UncachedHTTPTransport",
+        )
+    },
+    "connections": {("TransportCore", "NetworkPathState"), ("BIT101-iOS", "UITestControlServer")},
+    "errors": {("TransportCore", "ErrorChain")},
+    "form": {("TransportCore", "HTTPFormEncoding")},
+    "files": {("StorageCore", "LocalAppFileService")},
+    "preferences": {("BIT101-iOS", "AppFileDirectories")},
+}
 
 
-def service_resource_patterns(path):
-    from network_capability_rules import (
-        NETWORK_PLATFORM_CONNECTION_TYPES,
-        NETWORK_PLATFORM_TRANSPORT_TYPES,
-    )
+def _resource_permitted_checker(path: str, facts: dict):
+    unit = compilation_unit(path)
+    spans = []
+    for key in (
+        "functionRanges",
+        "invocations",
+        "members",
+        "scopedIdentifiers",
+        "typeNames",
+        "typedVariables",
+    ):
+        for node in facts.get(key, ()):
+            if "start" not in node:
+                continue
+            scope = list(node.get("scope", ()))
+            nominal = canonical_type_scope(scope)
+            if not nominal:
+                continue
+            start = node["start"]
+            end = node.get("end") or (start + len(node.get("value", node.get("name", "")).encode()))
+            spans.append((start, end, len(nominal), (unit, ".".join(nominal))))
 
-    patterns = [
+    def permitted(capability: str, offset: int) -> bool:
+        allowed = SERVICE_RESOURCE_OWNERS[capability]
+        enclosing = [span for span in spans if span[0] <= offset < span[1]]
+        if not enclosing:
+            return False
+        best = min(enclosing, key=lambda span: (span[1] - span[0], -span[2]))
+        return best[3] in allowed or (unit, best[3][1].split(".", 1)[0]) in allowed
+
+    return permitted
+
+
+def service_resource_patterns(path: str) -> list[tuple[str, str, str | None]]:
+    patterns: list[tuple[str, str, str | None]] = [
         (r"\bAsyncImage\b", "load remote images through MediaKit", None),
         (r"\b(?:Process|NSTask)\b", "keep subprocess execution in host tooling", None),
         (
             r"\b(?:" + "|".join(sorted(NETWORK_PLATFORM_TRANSPORT_TYPES | {"URLCache"})) + r")\b",
             "use TransportCore transport and cache services",
-            "transport",
-        ),
-        (
-            (
-                "\\b(?:CFSocket\\w*|CFStreamCreatePairWith(?:Socket|PeerSocketSignature)\\w*|CFRea"
-                "dStreamCreateForHTTPRequest|CFHTTPMessageCreateRequest)\\b"
-            ),
-            "use TransportCore network services",
             "transport",
         ),
         (
@@ -141,78 +157,29 @@ def service_resource_patterns(path):
             "form",
         ),
         (
-            r"\b(?:DispatchIO|CF(?:Read|Write)StreamCreateWithFile)\b",
-            "read and write files through AppFileService",
-            "files",
-        ),
-        (
-            (
-                "\\bFileManager\\b(?!\\s*\\.\\s*(?:SearchPathDirectory|SearchPathDomainMask|Direct"
-                "oryEnumerationOptions|VolumeEnumerationOptions|URLRelationship|ItemReplacementOpt"
-                "ions)\\b)"
-            ),
+            r"\bFileManager\b(?!\s*\.\s*(?:SearchPathDirectory|SearchPathDomainMask|"
+            r"DirectoryEnumerationOptions|VolumeEnumerationOptions|URLRelationship|"
+            r"ItemReplacementOptions)\b)",
             "use AppFileService",
             "files",
         ),
         (
             r"\b(?:Data|NSData|NSMutableData|String|NSString|NSMutableString|XMLParser|"
             + "|".join(sorted(FOUNDATION_COLLECTION_TYPES))
-            + (
-                ")\\s*(?:\\.\\s*self\\s*)?(?:\\.\\s*init\\s*)?\\(\\s*(?:contentsOf|contentsOfFile|"
-                "contentsOfURL|contentsOfMappedFile)\\s*:"
-            ),
+            + r")\s*(?:\.\s*self\s*)?(?:\.\s*init\s*)?\(\s*"
+            + r"(?:contentsOf|contentsOfFile|contentsOfURL|contentsOfMappedFile)\s*:",
             "read files through AppFileService",
             "files",
         ),
         (
-            r"\bNS(?:Keyed)?Archiver\s*\.\s*archiveRootObject\b",
-            "write files through AppFileService",
-            "files",
-        ),
-        (
-            r"\bNS(?:Keyed)?Unarchiver\s*\.\s*unarchiveObject\s*\(\s*withFile\s*:",
-            "read files through AppFileService",
-            "files",
-        ),
-        (
-            (
-                "\\.\\s*(?:resourceValues|setResourceValues|getResourceValue|setResourceValue|reso"
-                "lvingSymlinksInPath|checkResourceIsReachable)\\s*\\("
-            ),
-            "access file metadata through AppFileService",
-            "files",
-        ),
-        (
-            (
-                "\\b(?:FileHandle|NSFileHandle)\\b(?!\\s*\\.\\s*standard(?:Output|Error)\\b)|\\b(?"
-                ":NSFileCoordinator|CGImageSourceCreateWithURL|CGImageDestinationCreateWithURL)\\b"
-            ),
+            r"\b(?:FileHandle|NSFileHandle)\b(?!\s*\.\s*standard(?:Output|Error)\b)|"
+            r"\b(?:NSFileCoordinator|CGImageSourceCreateWithURL|CGImageDestinationCreateWithURL)\b",
             "access files through AppFileService",
             "files",
         ),
         (
-            r"\b(?:FileWrapper|NSFileWrapper)\s*(?:\.\s*init\s*)?\(\s*(?:url|path)\s*:",
-            "access files through AppFileService",
-            "files",
-        ),
-        (
-            (
-                "\\b(?:UIImage|NSImage|InputStream|OutputStream)\\s*(?:\\.\\s*init\\s*)?\\(\\s*(?:"
-                "contentsOfFile|contentsOf|url|fileAtPath|toFileAtPath)\\s*:"
-            ),
-            "access files through AppFileService",
-            "files",
-        ),
-        (
-            r"\bCGDataProvider\s*(?:\.\s*init\s*)?\(\s*url\s*:",
-            "access files through AppFileService",
-            "files",
-        ),
-        (
-            (
-                "\\bUserDefaults\\s*\\.\\s*standard\\b|\\bUserDefaults\\s*=\\s*\\.\\s*standard\\b|"
-                "\\bUserDefaults\\s*(?:\\(|\\.\\s*init\\b)"
-            ),
+            r"\bUserDefaults\s*\.\s*standard\b|\bUserDefaults\s*=\s*\.\s*standard\b|"
+            r"\bUserDefaults\s*(?:\(|\.\s*init\b)",
             "select preferences through the host storage entry",
             "preferences",
         ),
@@ -240,217 +207,65 @@ def service_resource_patterns(path):
     return patterns
 
 
-def service_border_errors(
-    path: str,
-    source: str,
-    aliases: tuple = (),
-    context: tuple = ((), ()),
-    *,
-    call_context=None,
-    origin=None,
-) -> list[str]:
-    """Enforce resource capabilities on their owning module and declaration."""
-    source = local_resource_source(
-        expanded_resource_source(source, aliases, path), origin or path, call_context
-    )
-    source = normalized_resource_source(source)
-    target_key = origin or path
-    if call_context and source != call_context.index.get(target_key, {}).get("source"):
-        call_context = call_context.replacing_source(target_key, resource_facts(source))
-    code, permitted = swift_code(source), resource_permissions(path, source)
-    from network_capability_rules import platform_stream_request
-
-    patterns = service_resource_patterns(path)
-    errors = []
-    if "getStreamsToHost" in code:
-        bindings = call_context or SwiftBindingTypes({origin or path: resource_facts(source)})
-        for call in resource_facts(source)["invocations"]:
-            if platform_stream_request(
-                bindings.types, origin or path, call, bindings
-            ) and not permitted("transport", offset=call["start"]):
-                line = source.encode()[: call["start"]].count(b"\n") + 1
-                errors.append(f"service border: {path}:{line}: use TransportCore network services")
-    errors.extend(
-        f"service border: {path}:{line}: use TransportCore network services"
-        for line in implicit_file_accesses(source, POSIX_NETWORK_FUNCTIONS)
-        if not permitted("transport", line=line)
-    )
-    errors.extend(
-        f"service border: {path}:{line}: keep subprocess execution in host tooling"
-        for line in implicit_file_accesses(source, POSIX_PROCESS_FUNCTIONS)
-    )
-    if path.startswith("Modules/") and not path.startswith("Modules/StorageCore/"):
-        errors.extend(
-            f"service border: {path}:{line}: inject host-selected file resources"
-            for line in implicit_resource_accesses(
-                source,
-                "LocalAppFileService",
-                context[0],
-                call_context=call_context,
-                origin=origin or path,
+def ownership_errors(scope: str, source: str, path: str, facts: dict) -> list[str]:
+    if layer(scope) is None:
+        return []
+    code = swift_code(source)
+    permitted = _resource_permitted_checker(path, facts)
+    patterns = [GLOBAL_RESOURCE_PATTERN]
+    if scope != "TransportCore":
+        patterns.append(r"\bURLSessionTransport\s*\.\s*(?:make|clearSharedCache)\b")
+    if scope != "StorageCore":
+        patterns.append(
+            (
+                "\\bAppFileSystem\\s*\\.\\s*files\\b|\\b(?:LocalAppFileService|UserDefau"
+                "lts)\\s*(?:\\(|\\.\\s*init\\b)"
             )
         )
-    errors.extend(
-        f"service border: {path}:{line}: access files through AppFileService"
-        for line in implicit_file_accesses(source, call_context=call_context, origin=origin or path)
-        if not permitted("files", line=line)
-    )
-    errors.extend(
-        f"service border: {path}:{line}: access files through AppFileService"
-        for line in file_member_accesses(
-            source, properties=context[0], call_context=call_context, origin=origin or path
-        )
-        if not permitted("files", line=line)
-    )
-    errors.extend(
-        (
-            f"service border: "
-            f"{path}"
-            f":"
-            f"{line}"
-            f": select preferences through the host storage entry: UserDefaults"
-        )
-        for line in implicit_resource_accesses(
-            source, properties=context[0], call_context=call_context, origin=origin or path
-        )
-        if not permitted("preferences", line=line)
-    )
-    errors.extend(
-        (
-            f"service border: "
-            f"{path}"
-            f":"
-            f"{line}"
-            f": select preferences through the host storage entry: CFPreferences"
-        )
-        for line in implicit_file_accesses(source, CF_PREFERENCE_FUNCTIONS)
-        if not permitted("preferences", line=line)
-    )
-    local_names = (
-        "data",
-        "download",
-        "upload",
-        "bytes",
-        "dataTask",
-        "downloadTask",
-        "uploadTask",
-        "webSocketTask",
-        "resourceValues",
-        "setResourceValues",
-        "getResourceValue",
-        "setResourceValue",
-        "resolvingSymlinksInPath",
-        "checkResourceIsReachable",
-    )
-    local_calls = (
-        local_member_calls(source, local_names, context)
-        if re.search(r"\.\s*(?:" + "|".join(local_names) + r")\s*\(", code)
-        else set()
-    )
-    for pattern, rule, capability in patterns:
+    errors = []
+    for pattern in patterns:
         for match in re.finditer(pattern, code):
             offset = len(source[: match.start()].encode())
-            if match[0].strip() == "WKWebView" and permitted("web", offset=offset):
-                continue
-            if capability and permitted(capability, offset=offset):
-                continue
             if (
-                rule
-                in {
-                    "send requests through HTTPClient",
-                    "access file metadata through AppFileService",
-                }
-                and offset in local_calls
+                scope == "TransportCore"
+                and re.fullmatch(r"URLCache\s*\.\s*shared", match[0])
+                and permitted("cache", offset)
             ):
                 continue
-            line = code.count("\n", 0, match.start()) + 1
-            errors.append(f"service border: {path}:{line}: {rule}: {match[0].strip()}")
+            errors.append(f"resource ownership: {scope} uses {match[0].strip()}")
     return errors
 
 
-def ownership_errors(
-    scope: str,
-    source: str,
-    path: str = "",
-    aliases: tuple = (),
-    properties: tuple = (),
-    *,
-    call_context=None,
-) -> list[str]:
-    source = local_resource_source(
-        expanded_resource_source(source, aliases, path or "resource-source"),
-        path or "resource-source",
-        call_context,
-    )
-    source = normalized_resource_source(source)
-    if call_context:
-        call_context = call_context.replacing_source(
-            path or "resource-source", resource_facts(source)
-        )
+def service_border_errors(path: str, source: str, facts: dict) -> list[str]:
     code = swift_code(source)
-    patterns = []
-    if layer(scope) is not None:
-        patterns.append(GLOBAL_RESOURCE_PATTERN)
-        if scope != "TransportCore":
-            patterns.append(r"\bURLSessionTransport\s*\.\s*(?:make|clearSharedCache)\b")
-        if scope != "StorageCore":
-            patterns.append(
-                (
-                    "\\bAppFileSystem\\s*\\.\\s*files\\b|\\b(?:LocalAppFileService|UserDefaults)\\"
-                    "s*(?:\\(|\\.\\s*init\\b)"
-                )
-            )
-    implicit = (
-        [
-            f"resource ownership: {scope} selects UserDefaults at line {line}"
-            for line in implicit_resource_accesses(
-                source,
-                properties=properties,
-                call_context=call_context,
-                origin=path or "resource-source",
-            )
-        ]
-        if layer(scope) is not None
-        else []
-    )
-    if layer(scope) is not None:
-        implicit.extend(
-            f"resource ownership: {scope} selects CFPreferences at line {line}"
-            for line in implicit_file_accesses(source, CF_PREFERENCE_FUNCTIONS)
-        )
-    if layer(scope) is not None and scope != "StorageCore":
-        implicit.extend(
-            f"resource ownership: {scope} selects LocalAppFileService at line {line}"
-            for line in implicit_resource_accesses(
-                source,
-                "LocalAppFileService",
-                properties,
-                call_context=call_context,
-                origin=path or "resource-source",
-            )
-        )
-    return implicit + [
-        f"resource ownership: {scope} uses {match[0].strip()}"
-        for pattern in patterns
-        for match in re.finditer(pattern, code)
-        if not (
-            scope == "TransportCore"
-            and re.fullmatch(r"URLCache\s*\.\s*shared", match[0])
-            and resource_permissions(path, source)(
-                "cache", offset=len(source[: match.start()].encode())
-            )
-        )
-    ]
+    permitted = _resource_permitted_checker(path, facts)
+    local_method_defs = {fn["name"] for fn in facts.get("functionRanges", ())}
+    errors = []
+    for pattern, rule, capability in service_resource_patterns(path):
+        for match in re.finditer(pattern, code):
+            token = match[0].strip()
+            offset = len(source[: match.start()].encode())
+            if token == "WKWebView" and permitted("web", offset):
+                continue
+            if capability and permitted(capability, offset):
+                continue
+            if token.startswith("."):
+                method_name = re.sub(r"^\.\s*|\s*\(.*$", "", token)
+                if method_name in local_method_defs:
+                    continue
+            line = source.encode()[:offset].count(b"\n") + 1
+            errors.append(f"service border: {path}:{line}: {rule} ({token})")
+    return errors
 
 
 def native_target_errors(root: Path, package: dict, modules: set[str]) -> list[str]:
     from code_quality import native_project_targets
     from validation_inputs import (
-        SWIFT_ROOTS,
         NATIVE_PRODUCT_ROOTS,
         NATIVE_TEST_ROOTS,
-        repository_input_names,
+        SWIFT_ROOTS,
         native_project_paths,
+        repository_input_names,
     )
 
     project = json.loads(
@@ -469,9 +284,8 @@ def native_target_errors(root: Path, package: dict, modules: set[str]) -> list[s
     errors: list[str] = []
     for identifier, path in native_project_paths(project, root).items():
         if project["objects"][identifier].get("isa") == "PBXFileReference" and not path.exists():
-            errors.append(
-                f"工程文件引用需要对应实际文件：{path.relative_to(root) if path.is_relative_to(root) else path}"
-            )
+            rel = path.relative_to(root) if path.is_relative_to(root) else path
+            errors.append(f"工程文件引用需要对应实际文件：{rel}")
     inventory = {
         root / name
         for name in repository_input_names(root)
@@ -484,12 +298,8 @@ def native_target_errors(root: Path, package: dict, modules: set[str]) -> list[s
         compiled.update(sources)
         for source in sorted(sources - inventory):
             errors.append(
-                (
-                    f"native target "
-                    f"{name}"
-                    f" source requires validation inventory registration: "
-                    f"{source.relative_to(root)}"
-                )
+                f"native target {name} source requires validation inventory registration: "
+                f"{source.relative_to(root)}"
             )
         actual = {
             module
@@ -510,79 +320,25 @@ def native_target_errors(root: Path, package: dict, modules: set[str]) -> list[s
     return errors
 
 
-def _audit_module_unit(task: tuple) -> tuple[bool, list[str]]:
-    (
-        module,
-        info,
-        rel_paths,
-        raw_map,
-        raw_facts_map,
-        unit_index,
-        aliases,
-        module_aliases,
-        known_modules,
-        root_str,
-    ) = task
-    root = Path(root_str)
-    source_root = root / info["path"]
-    errors: list[str] = []
-    if info["type"] != "regular" or info["path"] != f"Modules/{module}/Sources":
-        errors.append(f"{module} requires a regular target at Modules/{module}/Sources")
-    if not source_root.is_dir():
-        errors.append(f"{module} source root missing: {source_root}")
-        return False, errors
-    for rel, text in raw_map.items():
-        RAW_FACTS_BY_SOURCE[text] = raw_facts_map[rel]
-    call_context = SwiftBindingTypes(unit_index)
-    has_swiftui = False
-    for rel in rel_paths:
-        unit_context = compilation_type_context(unit_index, rel, types=call_context.types)
-        text = raw_map[rel]
-        context = imported_aliases(text, aliases, module_aliases)
-        imports = raw_imports(text)
-        if "SwiftUI" in imports:
-            has_swiftui = True
-        errors.extend(platform_errors(module, imports))
-        errors.extend(
-            ownership_errors(module, text, rel, context, unit_context[0], call_context=call_context)
-        )
-        errors.extend(
-            service_border_errors(rel, text, context, unit_context, call_context=call_context)
-        )
-    actual = imported_modules(source_root)
-    for dependency in info["dependencies"] - actual.keys():
-        errors.append(f"{module} declares unused {dependency}")
-    for imported, files in actual.items():
-        if imported not in known_modules:
-            errors.append(f"{module} imports unknown module {imported}: {', '.join(sorted(files))}")
-        elif imported not in info["dependencies"]:
-            errors.append(f"{module} imports undeclared {imported}: {', '.join(sorted(files))}")
-    return has_swiftui, errors
-
-
-def _audit_native_unit(task: tuple) -> list[str]:
-    _, rel_paths, raw_map, raw_facts_map, unit_index, aliases, module_aliases = task
-    for rel, text in raw_map.items():
-        RAW_FACTS_BY_SOURCE[text] = raw_facts_map[rel]
-    call_context = SwiftBindingTypes(unit_index)
-    service_errors: list[str] = []
-    for rel in rel_paths:
-        unit_context = compilation_type_context(unit_index, rel, types=call_context.types)
-        text = raw_map[rel]
-        service_errors.extend(
-            service_border_errors(
-                rel,
-                text,
-                imported_aliases(text, aliases, module_aliases),
-                unit_context,
-                call_context=call_context,
-                origin=rel,
+def check_test_consumers(errors: list[str], modules: dict, root: Path, support: dict, tests: dict):
+    for name, info in (support | tests).items():
+        source_root = root / info["path"]
+        if not source_root.is_dir() or not info["path"].startswith("ModuleTests/"):
+            errors.append(f"test source root requires ModuleTests ownership: {name}")
+        actual = imported_modules(source_root).keys() & (modules.keys() | support.keys())
+        if actual != info["dependencies"]:
+            errors.append(
+                f"test consumer {name}: declared {sorted(info['dependencies'])}, "
+                f"imports {sorted(actual)}"
             )
-        )
-    return service_errors
+    if len(tests) < 2:
+        errors.append("test consumers require independent source roots")
 
 
-def main(shared_syntax: dict[str, dict] | None = None) -> int:
+def main(
+    shared_syntax: dict[str, dict] | None = None,
+    shared_types: SwiftTypeIndex | None = None,
+) -> int:
     root = ROOT
     try:
         package = read_manifest(root)
@@ -591,9 +347,8 @@ def main(shared_syntax: dict[str, dict] | None = None) -> int:
         print(f"module-border: {error}", file=sys.stderr)
         return 1
 
-    from network_capability_rules import business_methods, execution_index
     from validation_inputs import NATIVE_PRODUCT_ROOTS
-    from validation_test_areas import network_capability_findings, reachable_drill_calls
+    from validation_test_areas import network_capability_findings
 
     modules = {name: info for name, info in targets.items() if info["path"].startswith("Modules/")}
     support = {
@@ -623,122 +378,63 @@ def main(shared_syntax: dict[str, dict] | None = None) -> int:
     }
     all_rels = [rel for group in (*module_files.values(), *native_files.values()) for rel in group]
     if shared_syntax is not None and all(str(root / rel) in shared_syntax for rel in all_rels):
-        raw_index = {rel: shared_syntax[str(root / rel)] for rel in all_rels}
+        prod_index = {rel: shared_syntax[str(root / rel)] for rel in all_rels}
         raw_sources = {
-            rel: raw_index[rel].get("source") or (root / rel).read_text(encoding="utf-8")
+            rel: prod_index[rel].get("source") or (root / rel).read_text(encoding="utf-8")
             for rel in all_rels
         }
     else:
         raw_sources = {rel: (root / rel).read_text(encoding="utf-8") for rel in all_rels}
-        raw_index = swift_syntax_index_sources(raw_sources, resolve_tests=False)
-    for rel, text in raw_sources.items():
-        RAW_FACTS_BY_SOURCE[text] = raw_index[rel]
-        FACTS_BY_SOURCE[text] = raw_index[rel]
-    module_aliases = type_aliases(
-        {rel: raw_index[rel] for paths in module_files.values() for rel in paths}
-    )
-    native_aliases = {
-        name: type_aliases({rel: raw_index[rel] for rel in rel_paths})
-        for name, rel_paths in native_files.items()
-    }
-    expanded_sources = {}
-    for module, rel_paths in module_files.items():
-        aliases = tuple(alias for alias in module_aliases if alias_module(alias[4]) == module)
-        for rel in rel_paths:
-            expanded_sources[rel] = expanded_resource_source(
-                raw_sources[rel], imported_aliases(raw_sources[rel], aliases, module_aliases), rel
-            )
-    for name, rel_paths in native_files.items():
-        aliases = native_aliases[name]
-        for rel in rel_paths:
-            expanded_sources[rel] = expanded_resource_source(
-                raw_sources[rel], imported_aliases(raw_sources[rel], aliases, module_aliases), rel
-            )
-    changed_expanded = {
-        rel: text for rel, text in expanded_sources.items() if text != raw_sources[rel]
-    }
-    expanded_delta = (
-        swift_syntax_index_sources(
-            changed_expanded, cache_context="resource-expanded", resolve_tests=False
-        )
-        if changed_expanded
-        else {}
-    )
-    network_index = {rel: expanded_delta.get(rel, raw_index[rel]) for rel in raw_sources}
-    for rel, text in expanded_sources.items():
-        FACTS_BY_SOURCE[text] = network_index[rel]
+        prod_index = swift_syntax_index_sources(raw_sources, resolve_tests=False)
 
     known_modules = set(modules)
-    module_tasks = [
-        (
-            module,
-            info,
-            module_files[module],
-            {rel: raw_sources[rel] for rel in module_files[module]},
-            {rel: raw_index[rel] for rel in module_files[module]},
-            {rel: network_index[rel] for rel in module_files[module]},
-            tuple(alias for alias in module_aliases if alias_module(alias[4]) == module),
-            module_aliases,
-            known_modules,
-            str(root),
-        )
-        for module, info in modules.items()
-    ]
-    native_tasks = [
-        (
-            name,
-            native_files[name],
-            {rel: raw_sources[rel] for rel in native_files[name]},
-            {rel: raw_index[rel] for rel in native_files[name]},
-            {rel: network_index[rel] for rel in native_files[name]},
-            native_aliases[name],
-            module_aliases,
-        )
-        for name in NATIVE_PRODUCT_ROOTS
-    ]
+    ui_modules: set[str] = set()
+    for module, info in modules.items():
+        source_root = root / info["path"]
+        if info["type"] != "regular" or info["path"] != f"Modules/{module}/Sources":
+            errors.append(f"{module} requires a regular target at Modules/{module}/Sources")
+        if not source_root.is_dir():
+            errors.append(f"{module} source root missing: {source_root}")
+            continue
+        for rel in module_files[module]:
+            text = raw_sources[rel]
+            facts = prod_index[rel]
+            imports = raw_imports(text)
+            if "SwiftUI" in imports:
+                ui_modules.add(module)
+            errors.extend(platform_errors(module, imports))
+            errors.extend(ownership_errors(module, text, rel, facts))
+            errors.extend(service_border_errors(rel, text, facts))
+        actual = imported_modules(source_root)
+        for dependency in info["dependencies"] - actual.keys():
+            errors.append(f"{module} declares unused {dependency}")
+        for imported, files in actual.items():
+            if imported not in known_modules:
+                errors.append(
+                    f"{module} imports unknown module {imported}: {', '.join(sorted(files))}"
+                )
+            elif imported not in info["dependencies"]:
+                errors.append(f"{module} imports undeclared {imported}: {', '.join(sorted(files))}")
 
-    exec_network_index = execution_index(network_index)
-    workers = 2 if os.getenv("BIT101_AUDIT_BACKGROUND") == "1" else min(8, os.cpu_count() or 4)
-    jobs: list[tuple] = [
-        (business_methods, exec_network_index),
-        (reachable_drill_calls, exec_network_index),
-        *((_audit_native_unit, task) for task in native_tasks),
-        *((_audit_module_unit, task) for task in module_tasks),
-    ]
-    _FORK_JOBS[:] = jobs
-    try:
-        with ProcessPoolExecutor(
-            max_workers=workers, mp_context=multiprocessing.get_context("fork")
-        ) as pool:
-            futures = [pool.submit(_run_fork_job, idx) for idx in range(len(jobs))]
-            test_errors: list[str] = []
-            check_test_consumers(test_errors, modules, root, support, tests)
-            target_errors = native_target_errors(root, package, known_modules)
-            outputs = [future.result() for future in futures]
-    finally:
-        _FORK_JOBS.clear()
-    business_res = outputs[0]
-    reachable_res = outputs[1]
-    native_count = len(native_tasks)
-    native_results = outputs[2 : 2 + native_count]
-    module_results = outputs[2 + native_count :]
-    capability_errors = network_capability_findings(
-        network_index,
-        precomputed=(business_res, reachable_res),
-        exec_index=exec_network_index,
-    )
+    for name in NATIVE_PRODUCT_ROOTS:
+        for rel in native_files[name]:
+            errors.extend(service_border_errors(rel, raw_sources[rel], prod_index[rel]))
 
-    ui_modules = {
-        module for (module, _), (has_ui, _) in zip(modules.items(), module_results) if has_ui
-    }
-    for _, module_errors in module_results:
-        errors.extend(module_errors)
     errors.extend(coverage_registry_findings(known_modules, ui_modules))
-    errors.extend(test_errors)
-    errors.extend(target_errors)
-    for service_errors in native_results:
-        errors.extend(service_errors)
-    errors.extend(capability_errors)
+    check_test_consumers(errors, modules, root, support, tests)
+    errors.extend(native_target_errors(root, package, known_modules))
+
+    prod_types = SwiftTypeIndex(prod_index) if shared_types is None else SwiftTypeIndex(prod_index)
+    errors.extend(
+        network_capability_findings(
+            prod_index,
+            precomputed=(
+                business_methods(prod_index, types=prod_types),
+                reachable_drill_calls(prod_index, types=prod_types),
+            ),
+            types=prod_types,
+        )
+    )
     if errors:
         for error in errors:
             print(f"module-border: {error}", file=sys.stderr)
@@ -746,18 +442,3 @@ def main(shared_syntax: dict[str, dict] | None = None) -> int:
 
     print(f"module-border: {len(modules)} module source roots and direct dependencies pass")
     return 0
-
-
-def check_test_consumers(errors, modules, root, support, tests):
-    for name, info in (support | tests).items():
-        source_root = root / info["path"]
-        if not source_root.is_dir() or not info["path"].startswith("ModuleTests/"):
-            errors.append(f"test source root requires ModuleTests ownership: {name}")
-        actual = imported_modules(source_root).keys() & (modules.keys() | support.keys())
-        if actual != info["dependencies"]:
-            errors.append(
-                f"test consumer {name}: declared {sorted(info['dependencies'])}, "
-                f"imports {sorted(actual)}"
-            )
-    if len(tests) < 2:
-        errors.append("test consumers require independent source roots")

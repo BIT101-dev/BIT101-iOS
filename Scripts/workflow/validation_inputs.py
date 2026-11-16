@@ -40,7 +40,6 @@ AUDIT_IMPLEMENTATIONS = frozenset(
         "checks/ci_workflow_rules.py",
         "checks/module_architecture.py",
         "checks/module_import_rules.py",
-        "checks/module_resource_facts.py",
         "checks/school_request_rules.py",
         "checks/ui_consistency.py",
         "checks/ui_rules.py",
@@ -51,7 +50,6 @@ AUDIT_IMPLEMENTATIONS = frozenset(
         "checks/ui_helpers.py",
         "syntax/swift_source_index.py",
         "syntax/swift_type_index.py",
-        "syntax/swift_constant_values.py",
         "syntax/swift_scope_facts.py",
     }
 ) | frozenset(SWIFT_SYNTAX_SOURCE_NAMES)
@@ -73,7 +71,6 @@ VALIDATION_SCRIPTS = {
     "workflow/validation_performance.py",
     "workflow/validation_result_readers.py",
     "workflow/validation_drill_readers.py",
-    "workflow/ManualEvidencePing.swift",
     "checks/docs_versions.py",
     "checks/network_capability_rules.py",
     "checks/network_request_specs.py",
@@ -509,7 +506,7 @@ def _group_test_and_script_scope(
             "workflow/icloud-drill-support.sh",
         }
     if host == "manual-device":
-        return False, {"workflow/ManualEvidencePing.swift"}
+        return False, {"workflow/validation_manual.py", "workflow/validation_media.py"}
     if host in {"restore", "archive"}:
         return False, BUILD_SCRIPTS | VALIDATION_SCRIPTS
     raise ValueError(f"需要登记验证组的输入范围：{group}")
