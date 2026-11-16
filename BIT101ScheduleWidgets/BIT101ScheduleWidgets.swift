@@ -1,8 +1,8 @@
 import ActivityKit
 import DesignSystemKit
 import Foundation
-import ScheduleActivityContracts
-import ScheduleContracts
+import ScheduleActivityModels
+import ScheduleModels
 import ScheduleSharedStore
 import StorageCore
 import SwiftUI

@@ -149,7 +149,7 @@ public nonisolated final class ComposerDraftStore: GalleryComposerDraftStoring,
     }
 
     private var publicationMaximumBytes: Int {
-        ComposerDraftImagePolicy.maximumMetadataBytes * ComposerPublicationKind.allCases.count
+        ComposerDraftImageGuide.maximumMetadataBytes * ComposerPublicationKind.allCases.count
     }
 
     private func publicationDocument(session: AppStorageSession) throws -> (
@@ -337,7 +337,7 @@ public nonisolated final class ComposerDraftStore: GalleryComposerDraftStoring,
         do {
             try files.setPrivateFileProtection(at: url)
             let data = try files.readData(
-                at: url, maximumBytes: ComposerDraftImagePolicy.maximumMetadataBytes)
+                at: url, maximumBytes: ComposerDraftImageGuide.maximumMetadataBytes)
             let header = try JSONDecoder().decode(DraftSchemaHeader.self, from: data)
             guard let version = header.schemaVersion else { return .unreadable }
             guard version == Self.currentSchemaVersion else { return .unsupportedVersion(version) }
@@ -398,7 +398,7 @@ public nonisolated final class ComposerDraftStore: GalleryComposerDraftStoring,
         do {
             try files.setPrivateFileProtection(at: url)
             let data = try files.readData(
-                at: url, maximumBytes: ComposerDraftImagePolicy.maximumMetadataBytes)
+                at: url, maximumBytes: ComposerDraftImageGuide.maximumMetadataBytes)
             let version = (try? JSONDecoder().decode(DraftSchemaHeader.self, from: data))?
                 .schemaVersion
             if let version, version != Self.currentSchemaVersion { return false }
@@ -593,7 +593,7 @@ public nonisolated final class ComposerDraftStore: GalleryComposerDraftStoring,
             do {
                 try files.setPrivateFileProtection(at: url)
                 let data = try files.readData(
-                    at: url, maximumBytes: ComposerDraftImagePolicy.maximumLegacyMetadataBytes)
+                    at: url, maximumBytes: ComposerDraftImageGuide.maximumLegacyMetadataBytes)
                 let decoder = JSONDecoder()
                 let header = try decoder.decode(DraftSchemaHeader.self, from: data)
                 let snapshot: Stored.Snapshot
@@ -603,7 +603,7 @@ public nonisolated final class ComposerDraftStore: GalleryComposerDraftStoring,
                     guard version == Self.currentSchemaVersion else {
                         return DraftRead(result: .unsupportedVersion(version), sourceURL: url)
                     }
-                    guard data.count <= ComposerDraftImagePolicy.maximumMetadataBytes else {
+                    guard data.count <= ComposerDraftImageGuide.maximumMetadataBytes else {
                         throw CocoaError(.fileReadCorruptFile)
                     }
                     let stored = try decoder.decode(type, from: data)
@@ -620,11 +620,11 @@ public nonisolated final class ComposerDraftStore: GalleryComposerDraftStoring,
                 } else {
                     var legacy = try decoder.decode(Stored.Snapshot.self, from: data)
                     let count = legacy.images.count
-                    legacy.images = legacy.images.prefix(ComposerDraftImagePolicy.maximumImageCount)
+                    legacy.images = legacy.images.prefix(ComposerDraftImageGuide.maximumImageCount)
                         .filter {
-                            $0.previewData.count <= ComposerDraftImagePolicy.maximumBytes
+                            $0.previewData.count <= ComposerDraftImageGuide.maximumBytes
                                 && ($0.uploadData?.count ?? 0)
-                                    <= ComposerDraftImagePolicy.maximumBytes
+                                    <= ComposerDraftImageGuide.maximumBytes
                         }
                     unavailableImages = count - legacy.images.count
                     snapshot = legacy
@@ -729,7 +729,7 @@ public nonisolated final class ComposerDraftStore: GalleryComposerDraftStoring,
 
     private func writeData(_ data: Data, to fileURL: URL) throws {
         try files.createDirectory(at: fileURL.deletingLastPathComponent())
-        guard data.count <= ComposerDraftImagePolicy.maximumMetadataBytes else {
+        guard data.count <= ComposerDraftImageGuide.maximumMetadataBytes else {
             throw CocoaError(.fileWriteOutOfSpace)
         }
         try files.writeData(
@@ -744,7 +744,7 @@ public nonisolated final class ComposerDraftStore: GalleryComposerDraftStoring,
         filename: String,
         session: AppStorageSession
     ) throws -> (revision: String, references: [StoredComposerDraftImage]) {
-        guard images.count <= ComposerDraftImagePolicy.maximumImageCount else {
+        guard images.count <= ComposerDraftImageGuide.maximumImageCount else {
             throw CocoaError(.fileWriteOutOfSpace)
         }
         let revision = UUID().uuidString.lowercased()
@@ -755,13 +755,13 @@ public nonisolated final class ComposerDraftStore: GalleryComposerDraftStoring,
                 let source = image.uploadData ?? image.previewData
                 let data: Data
                 if let uploadData = image.uploadData,
-                    uploadData.count <= ComposerDraftImagePolicy.maximumBytes
+                    uploadData.count <= ComposerDraftImageGuide.maximumBytes
                 {
                     data = uploadData
                 } else {
                     data = try prepareImageData(source)
                 }
-                guard data.count <= ComposerDraftImagePolicy.maximumBytes else {
+                guard data.count <= ComposerDraftImageGuide.maximumBytes else {
                     throw CocoaError(.fileWriteOutOfSpace)
                 }
                 try files.writeData(
@@ -798,17 +798,17 @@ public nonisolated final class ComposerDraftStore: GalleryComposerDraftStoring,
         let directory = sourceURL.appendingPathExtension("assets").appending(
             path: revision, directoryHint: .isDirectory)
         var images: [ComposerImageDraftSnapshot] = []
-        for (index, reference) in references.prefix(ComposerDraftImagePolicy.maximumImageCount)
+        for (index, reference) in references.prefix(ComposerDraftImageGuide.maximumImageCount)
             .enumerated()
         {
             do {
                 let fileURL = directory.appending(path: "image-\(index).jpg")
                 guard let size = files.regularFileSize(at: fileURL),
-                    size <= ComposerDraftImagePolicy.maximumBytes
+                    size <= ComposerDraftImageGuide.maximumBytes
                 else { throw CocoaError(.fileReadCorruptFile) }
                 try files.setPrivateFileProtection(at: fileURL)
                 let data = try files.readData(
-                    at: fileURL, maximumBytes: ComposerDraftImagePolicy.maximumBytes)
+                    at: fileURL, maximumBytes: ComposerDraftImageGuide.maximumBytes)
                 images.append(
                     ComposerImageDraftSnapshot(
                         filename: reference.filename, previewData: data,

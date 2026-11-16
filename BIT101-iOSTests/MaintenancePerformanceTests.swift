@@ -10,7 +10,7 @@ import CommunityPersistence
 @testable import MediaKit
 import ImageIO
 import UniformTypeIdentifiers
-import ScheduleContracts
+import ScheduleModels
 import ScheduleSharedStore
 import ScheduleDomain
 @testable import PaperFeature
@@ -76,7 +76,7 @@ final class RecoveryScanResponse: HTTPTransport {
         if url.path == "/user/check" { return (Data(), response) }
         calls += 1
         let user: [String: Any] = [
-            "id": 1, "create_time": "", "nickname": "fixture", "motto": "",
+            "id": 1, "create_time": "", "nickname": "preset", "motto": "",
             "avatar": ["mid": "", "url": "", "low_url": ""],
             "identity": [
                 "id": 1, "color": "", "text": "", "create_time": "", "update_time": "",
@@ -98,7 +98,7 @@ final class RecoveryScanResponse: HTTPTransport {
             return (Data("[]".utf8), response)
         }
         let values: [[String: Any]] =
-            (1...(firstPageItems ?? (large ? NetworkSmokePaging.maximumSampleItems + 1 : 1)))
+            (1...(firstPageItems ?? (large ? NetworkDrillPaging.maximumSampleItems + 1 : 1)))
             .map { offset in
                 let id = large || firstPageItems != nil ? offset : calls
                 if url.path == "/papers" {
@@ -112,13 +112,13 @@ final class RecoveryScanResponse: HTTPTransport {
                     "update_time": "",
                     "images": [], "like_num": 0, "comment_num": 0,
                     "text": firstPageItems == nil
-                        ? "fixture"
+                        ? "preset"
                         : String(repeating: "话题内容与课程交流。", count: 30),
                 ]
                 if url.path == "/posters" {
                     item.merge([
                         "claim": ["id": 0, "text": ""], "edit_time": "", "public": false,
-                        "tags": [], "title": "fixture",
+                        "tags": [], "title": "preset",
                     ]) { _, new in new }
                 } else {
                     item.merge([
@@ -199,14 +199,14 @@ nonisolated final class MaintenancePerformanceTests: XCTestCase {
                 httpClient: HTTPClient(transport: route, observer: nil),
                 baseURL: AppURL.required("https://example.invalid"),
                 credentials: {
-                    .init(identity: .init(accountIdentifier: "fixture"), cookie: "fixture")
+                    .init(identity: .init(accountIdentifier: "preset"), cookie: "preset")
                 }, refresh: { _ in })
             let preferences = {
                 CommunityPreferenceSnapshot(
                     hideBots: false, hiddenUserIDs: [], hideAnonymous: false,
                     useWebView: false, hideMakeupOutliers: false)
             }
-            let operations = CommunityWriteSmoke.Operations.production(
+            let operations = CommunityWriteDrill.Operations.production(
                 papers: PaperService(session: session),
                 gallery: GalleryService(session: session, preferences: preferences),
                 mine: MineService(session: session, preferences: preferences))
@@ -215,11 +215,11 @@ nonisolated final class MaintenancePerformanceTests: XCTestCase {
                     _ = try await operations.comments("poster1", nil)
                 } else {
                     _ = try await operations.find(
-                        kind == "poster" ? .poster : .paper, "fixture")
+                        kind == "poster" ? .poster : .paper, "preset")
                 }
                 XCTFail("恢复扫描达到额度时需要保留恢复记录并报告样本问题")
-            } catch NetworkSmokePaging.SamplingError.budgetExceeded {
-                XCTAssertEqual(route.calls, large ? 1 : NetworkSmokePaging.maximumSamplePages)
+            } catch NetworkDrillPaging.SamplingError.budgetExceeded {
+                XCTAssertEqual(route.calls, large ? 1 : NetworkDrillPaging.maximumSamplePages)
             }
         }
     }
@@ -525,7 +525,7 @@ nonisolated final class MaintenancePerformanceTests: XCTestCase {
         try files.createDirectory(at: directory)
         defer {
             do { try files.removeItemIfPresent(at: directory) } catch {
-                XCTFail("Preview fixture cleanup failed: \(error)")
+                XCTFail("Preview preset cleanup failed: \(error)")
             }
         }
         let first = UUID()
@@ -555,7 +555,7 @@ nonisolated final class MaintenancePerformanceTests: XCTestCase {
         if files.fileExists(at: root) { try files.removeItem(at: root) }
         defer {
             do { try files.removeItem(at: root) } catch {
-                XCTFail("Cache fixture cleanup failed: \(error)")
+                XCTFail("Cache preset cleanup failed: \(error)")
             }
         }
         let directories = [root.appending(path: "gallery"), root.appending(path: "avatars")]

@@ -17,7 +17,7 @@ import SwiftUI
 
 /// 固定响应通过生产 Service 解码，交互修改保留到当前测试场景结束。
 final class UITestHTTPTransport: HTTPTransport {
-    private var fixtureRevision = -1
+    private var presetRevision = -1
     private var likedObjects: Set<String> = []
     private var subscriptions: [String: Int] = [:]
     private var comments: [[String: Any]] = []
@@ -44,8 +44,8 @@ final class UITestHTTPTransport: HTTPTransport {
     }
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         let snapshot = UITestSceneConfiguration.shared.snapshot
-        if fixtureRevision != snapshot.revision {
-            fixtureRevision = snapshot.revision
+        if presetRevision != snapshot.revision {
+            presetRevision = snapshot.revision
             likedObjects = []
             subscriptions =
                 AppUITestBootstrap.environment["BIT101_UI_TEST_RESOURCE_ROUTES"] == "1"
@@ -100,14 +100,14 @@ final class UITestHTTPTransport: HTTPTransport {
             return try jsonResponse(["id": id], url: url, statusCode: 201)
         }
         if url.host == "itunes.apple.com",
-            let fixture = AppUITestBootstrap.environment["BIT101_UI_TEST_UPDATE"]
+            let preset = AppUITestBootstrap.environment["BIT101_UI_TEST_UPDATE"]
         {
             return try jsonResponse(
                 [
                     "resultCount": 1,
                     "results": [
                         [
-                            "version": fixture == "current" ? "0.0" : "999.0",
+                            "version": preset == "current" ? "0.0" : "999.0",
                             "releaseNotes": "自动化测试更新", "bundleId": "BIT101-dev.BIT101-iOS",
                             "currentVersionReleaseDate": timestamp,
                             "trackViewUrl": BIT101AppStore.url.absoluteString,

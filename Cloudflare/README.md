@@ -29,7 +29,7 @@
 命令修改线上资源，按用户明确的部署要求执行。仓库共用 `Cloudflare/EmergencyUpdateWorker` 中安装的 Wrangler；授权失效或账号变化时执行 `npx wrangler login`。
 
 ```sh
-# 隐私政策 Pages
+# 隐私声明 Pages
 (cd Cloudflare/EmergencyUpdateWorker && \
   npx wrangler pages deploy ../PrivacyPolicy --project-name privacy-policy --branch main)
 
@@ -43,6 +43,6 @@ python3 Scripts/validation_evidence.py deploy-worker EmergencyUpdateWorker
 python3 Scripts/validation_evidence.py deploy-worker ErrorReportWorker
 ```
 
-部署前提交 Worker 代码、资产、Wrangler 配置及依赖锁。部署入口逐份比较工作树与提交内容，将源码提交标识写入版本消息。说明文档与紧急配置分别维护，紧急配置通过完整响应核对。网络 Smoke 核对活跃部署、全部流量版本及源码提交标识，结束时确认部署一致，并将部署信息保存到原始报告和发布摘要。
+部署前提交 Worker 代码、资产、Wrangler 配置及依赖锁。部署入口逐份比较工作树与提交内容，将源码提交标识写入版本消息。说明文档与紧急配置分别维护，紧急配置通过完整响应核对。网络 Drill 核对活跃部署、全部流量版本及源码提交标识，结束时确认部署一致，并将部署信息保存到原始报告和发布摘要。
 
 报告读取脚本复用同一 Wrangler 安装，入口为 `Scripts/fetch-issues-and-reports.sh`。本机默认认证目录 `~/.wrangler/config` 通过符号链接指向 `~/Library/Preferences/.wrangler/config`，共用一份凭据。

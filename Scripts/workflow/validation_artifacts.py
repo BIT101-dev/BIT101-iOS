@@ -19,7 +19,7 @@ for _sub in ("", "syntax", "checks", "workflow", "selftests"):
     if _entry not in sys.path:
         sys.path.insert(0, _entry)
 
-from validation_policy import BUILD_HOSTS, TEST_GROUPS
+from validation_guide import BUILD_HOSTS, TEST_GROUPS
 
 if not __debug__:
     raise RuntimeError("验证自测需要 Python 默认优化级别；请使用 python3 -E 执行入口。")
@@ -34,8 +34,8 @@ cache_names = {
 DERIVED_ROOT_NAMES = (
     ".build/extended-automation",
     "build/DeviceInstall",
-    ".build/icloud-cross-device-smoke/Phone",
-    ".build/icloud-cross-device-smoke/Mac",
+    ".build/icloud-cross-device-drill/Phone",
+    ".build/icloud-cross-device-drill/Mac",
 )
 BUILD_DATABASE_RELATIVES = (
     "Build/Intermediates.noindex/XCBuildData/build.db",
@@ -62,7 +62,7 @@ fixed_children = {
         "dependency-audit.log",
         "docs.log",
         "git-diff.log",
-        "module-boundary.log",
+        "module-border.log",
         "python-parse.log",
         "shell-parse.log",
         "swift-parse.log",
@@ -74,9 +74,9 @@ fixed_children = {
         "source-facts.lock",
         "staged-content-self-test.lock",
         "staged-content-self-test",
-        "evidence-media-probe",
-        "evidence-media-probe-inputs.json",
-        "evidence-media-probe.lock",
+        "evidence-media-ping",
+        "evidence-media-ping-inputs.json",
+        "evidence-media-ping.lock",
         "evidence-media.mp4",
     },
     ".build/extended-automation": derived_names
@@ -119,7 +119,7 @@ fixed_children = {
     }
     | {name + ".log" for name in TEST_GROUPS}
     | {"build-" + name + ".log" for name in BUILD_HOSTS},
-    ".build/icloud-cross-device-smoke": {
+    ".build/icloud-cross-device-drill": {
         "Phone",
         "Mac",
         "test-results.xcresult",
@@ -133,17 +133,17 @@ fixed_children = {
         "testPhoneRoundTrip.log",
         "testCleanup.log",
     },
-    ".build/release-network-smoke": {
+    ".build/release-network-drill": {
         "build.log",
         "console.log",
         "report",
         "community-configuration.json",
     },
-    ".build/release-network-smoke/report": {
-        "network-smoke-summary.txt",
-        "release-network-smoke.json",
+    ".build/release-network-drill/report": {
+        "network-drill-summary.txt",
+        "release-network-drill.json",
         "raw-course-response.json",
-        "network-smoke-request.json",
+        "network-drill-request.json",
     },
     "build/DeviceInstall": derived_names
     | {
@@ -158,7 +158,7 @@ SELF_TEST_ARTIFACTS = frozenset(
     {
         "network-configuration-self-test",
         "test-results-self-test",
-        "campus-fixture-self-test",
+        "campus-preset-self-test",
         "report-inbox-self-test",
         "report-write-self-test",
         "explanatory-self-test",
@@ -217,7 +217,7 @@ def committed_children(folder: Path) -> list[Path]:
             return list(folder.iterdir())
     report_name = {
         "extended-automation": "validation-evidence",
-        "icloud-cross-device-smoke": "report",
+        "icloud-cross-device-drill": "report",
     }.get(folder.name)
     if report_name:
         with (folder / (report_name + ".lock")).open("a") as lock:
@@ -307,7 +307,7 @@ def check_mac_disk_usage(app: Path) -> int:
     data = (
         [
             library / "Application Support" / name
-            for name in ("BIT101-iOS", "ComposerDrafts", "NetworkSmoke")
+            for name in ("BIT101-iOS", "ComposerDrafts", "NetworkDrill")
         ]
         + [library / directory / identifier for directory in ("Caches", "HTTPStorages", "WebKit")]
         + [
@@ -319,7 +319,7 @@ def check_mac_disk_usage(app: Path) -> int:
         ]
         + [
             home / ("Documents") / name
-            for name in (("restore-readiness.json"), ("network-smoke-request.json"))
+            for name in (("restore-readiness.json"), ("network-drill-request.json"))
         ]
         + [cache / name for cache in caches for name in ("BIT101GalleryImages", "BIT101ImageCache")]
         + [temporary / "BIT101Previews"]
@@ -550,8 +550,8 @@ def cache_space_report(root: Path) -> dict:
             for name in (
                 ".build/extended-automation/Build",
                 "build/DeviceInstall",
-                ".build/icloud-cross-device-smoke/Phone/Build",
-                ".build/icloud-cross-device-smoke/Mac/Build",
+                ".build/icloud-cross-device-drill/Phone/Build",
+                ".build/icloud-cross-device-drill/Mac/Build",
             )
         ),
         "auditBytes": size(".build/static-audit"),
@@ -560,7 +560,7 @@ def cache_space_report(root: Path) -> dict:
             for name in (
                 ".build/extended-automation/diagnostics",
                 ".build/extended-automation/test-results.xcresult",
-                ".build/icloud-cross-device-smoke/test-results.xcresult",
+                ".build/icloud-cross-device-drill/test-results.xcresult",
             )
         ),
         "casStoreLimitBytes": CAS_STORE_LIMIT,
@@ -706,7 +706,7 @@ def _clean_transient_entries(root: Path) -> None:
     shutil.rmtree(root / ".build/extended-automation/out", ignore_errors=True)
     shutil.rmtree(root / ".wrangler", ignore_errors=True)
     for stale_name in derived_names:
-        stale_entry = root / ".build/release-network-smoke" / stale_name
+        stale_entry = root / ".build/release-network-drill" / stale_name
         if stale_entry.is_symlink() or stale_entry.is_file():
             stale_entry.unlink(missing_ok=True)
         elif stale_entry.is_dir():
@@ -743,8 +743,8 @@ def main(root: Path) -> None:
         ".build/compiler-cache",
         ".build/static-audit",
         ".build/extended-automation",
-        ".build/icloud-cross-device-smoke",
-        ".build/release-network-smoke",
+        ".build/icloud-cross-device-drill",
+        ".build/release-network-drill",
         ".build/issue-report-inbox",
     }
     violations = []

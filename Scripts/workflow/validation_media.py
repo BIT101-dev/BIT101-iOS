@@ -7,32 +7,32 @@ from pathlib import Path
 import subprocess
 
 from validation_environment import environment_context
-from validation_policy import (
+from validation_guide import (
     MAXIMUM_ATTACHMENT_BYTES,
     MAXIMUM_DECODED_MEDIA_BYTES,
     MAXIMUM_PDF_PAGES,
     MAXIMUM_VIDEO_FRAMES,
     MAXIMUM_VIDEO_SECONDS,
-    MEDIA_PROBE_TIMEOUT_SECONDS,
+    MEDIA_PING_TIMEOUT_SECONDS,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
 RESULTS: dict[bytes, bool] = {}
 
 
-def run_probe(data: bytes, *, self_test: bool = False) -> bool:
+def run_ping(data: bytes, *, self_test: bool = False) -> bool:
     cache = ROOT / ".build/static-audit"
     cache.mkdir(parents=True, exist_ok=True)
-    with (cache / "evidence-media-probe.lock").open("a") as lock:
+    with (cache / "evidence-media-ping.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        source = ROOT / "Scripts/workflow/ManualEvidenceProbe.swift"
+        source = ROOT / "Scripts/workflow/ManualEvidencePing.swift"
         context = environment_context("audit")
         compiler = Path(context["compiler"]["path"]).with_name("swiftc")
         module_cache = ROOT / ".build/compiler-cache/ModuleCache.noindex"
         module_cache.mkdir(parents=True, exist_ok=True)
         signature = json.dumps([source.read_text(), context], sort_keys=True)
-        inputs = cache / "evidence-media-probe-inputs.json"
-        executable = cache / "evidence-media-probe"
+        inputs = cache / "evidence-media-ping-inputs.json"
+        executable = cache / "evidence-media-ping"
         if not executable.exists() or not inputs.exists() or inputs.read_text() != signature:
             with (module_cache.parent / "cache.lock").open("a") as compilation_lock:
                 fcntl.flock(compilation_lock, fcntl.LOCK_EX)
@@ -70,10 +70,10 @@ def run_probe(data: bytes, *, self_test: bool = False) -> bool:
                 MAXIMUM_PDF_PAGES,
             )
         ]
-        return decode_probe(executable, arguments, data, self_test=self_test)
+        return decode_ping(executable, arguments, data, self_test=self_test)
 
 
-def decode_probe(
+def decode_ping(
     executable: Path, arguments: list[str], data: bytes, *, self_test: bool = False
 ) -> bool:
     try:
@@ -81,7 +81,7 @@ def decode_probe(
             [str(executable), *arguments] + (["--self-test"] if self_test else []),
             input=data,
             capture_output=True,
-            timeout=MEDIA_PROBE_TIMEOUT_SECONDS,
+            timeout=MEDIA_PING_TIMEOUT_SECONDS,
         )
     except subprocess.TimeoutExpired:
         return False
@@ -98,7 +98,7 @@ def media_complete(data: bytes) -> bool:
     if not data or len(data) > MAXIMUM_ATTACHMENT_BYTES:
         return False
     if data not in RESULTS:
-        RESULTS[data] = run_probe(data)
+        RESULTS[data] = run_ping(data)
     return RESULTS[data]
 
 
@@ -153,7 +153,7 @@ def _collect_random_calls(path: Path, facts: dict, types) -> set[int]:
     return random_calls
 
 
-def fixture_resource_findings(path: Path, facts: dict) -> list[str]:
+def preset_resource_findings(path: Path, facts: dict) -> list[str]:
     if not any(
         path.is_relative_to(ROOT / root)
         for root in ("ModuleTests", "BIT101-iOSTests", "BIT101-iOSUITests")

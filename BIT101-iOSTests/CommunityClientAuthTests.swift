@@ -14,7 +14,7 @@ import Testing
 
 extension NetworkClientTests {
     @Test("School redirects upgrade HTTPS targets and isolate cross-origin credentials")
-    func schoolRedirectPolicy() throws {
+    func schoolRedirectGuide() throws {
         let session = URLSession(configuration: .ephemeral)
         defer { session.invalidateAndCancel() }
         let sourceURL = try #require(URL(string: "https://sso.bit.edu.cn/cas/login"))
@@ -113,8 +113,8 @@ extension NetworkClientTests {
         )
     }
 
-    @Test("Schedule JSON requests preserve HTTPS and form contracts", .timeLimit(.minutes(1)))
-    func scheduleJSONRequestContract() async throws {
+    @Test("Schedule JSON requests preserve HTTPS and form specs", .timeLimit(.minutes(1)))
+    func scheduleJSONRequestSpec() async throws {
         let transport = MockHTTPTransport { request in
             #expect(request.httpMethod == "POST")
             #expect(request.url?.absoluteString == "https://school.example/api/courses.do")
@@ -139,7 +139,7 @@ extension NetworkClientTests {
             return (Data(#"{"accepted":true}"#.utf8), response)
         }
         let service = ScheduleServiceFactory.make(transport: transport)
-        let payload: SchoolProbePayload = try await service.sendJSONRequest(
+        let payload: SchoolPingPayload = try await service.sendJSONRequest(
             baseURL: try makeTestURL("http://school.example"),
             path: "/api/courses.do",
             method: "POST",
@@ -152,7 +152,7 @@ extension NetworkClientTests {
     @Test(
         "Schedule service returns school business errors from nested envelopes",
         .timeLimit(.minutes(1)))
-    func scheduleBusinessErrorContract() async throws {
+    func scheduleBusinessErrorSpec() async throws {
         let transport = MockHTTPTransport { request in
             let requestURL = try #require(request.url)
             let response = try #require(
@@ -170,7 +170,7 @@ extension NetworkClientTests {
         let service = ScheduleServiceFactory.make(transport: transport)
 
         do {
-            let _: SchoolProbePayload = try await service.sendJSONRequest(
+            let _: SchoolPingPayload = try await service.sendJSONRequest(
                 baseURL: try makeTestURL("https://school.example"),
                 path: "/api/courses.do"
             )
@@ -183,9 +183,9 @@ extension NetworkClientTests {
     }
 
     @Test(
-        "Schedule SMS continuation sends the challenge contract and preserves its state",
+        "Schedule SMS continuation sends the challenge spec and preserves its state",
         .timeLimit(.minutes(1)))
-    func scheduleSMSChallengeContract() async throws {
+    func scheduleSMSChallengeSpec() async throws {
         let transport = MockHTTPTransport { request in
             #expect(request.httpMethod == "POST")
             #expect(request.url?.path == "/api/auth/challenge-1/sms")
@@ -236,7 +236,7 @@ extension NetworkClientTests {
 
     @Test(
         "Expired SMS challenge responses preserve challenge invalidation", .timeLimit(.minutes(1)))
-    func scheduleExpiredSMSChallengeContract() async throws {
+    func scheduleExpiredSMSChallengeSpec() async throws {
         let transport = MockHTTPTransport { request in
             #expect(request.url?.path == "/api/auth/challenge-1/sms")
             let requestURL = try #require(request.url)
@@ -269,10 +269,10 @@ extension NetworkClientTests {
         }
     }
 
-    @Test("Network smoke scopes include exactly their typed probe areas")
-    func networkSmokeScopeAreaMatrix() {
-        let all = Set(NetworkSmokeArea.allCases)
-        let expectations: [(NetworkSmokeScope, Set<NetworkSmokeArea>)] = [
+    @Test("Network drill scopes include exactly their typed ping areas")
+    func networkDrillScopeAreaMatrix() {
+        let all = Set(NetworkDrillArea.allCases)
+        let expectations: [(NetworkDrillScope, Set<NetworkDrillArea>)] = [
             (.all, all.subtracting([.communityWrites, .communityWriteImages])),
             (.bit101, [.authentication, .bit101]),
             (.school, [.schedule, .ddl, .school, .transcript]),
@@ -284,17 +284,17 @@ extension NetworkClientTests {
         ]
 
         for (scope, includedAreas) in expectations {
-            for area in NetworkSmokeArea.allCases {
+            for area in NetworkDrillArea.allCases {
                 #expect(scope.includes(area) == includedAreas.contains(area))
             }
         }
     }
 
-    @Test("Smoke report separates service health from coverage completeness")
-    func networkSmokeCoverageStatus() {
+    @Test("Drill report separates service health from coverage completeness")
+    func networkDrillCoverageStatus() {
         let startedAt = Date()
-        func makeReport(coverageGaps: [String]) -> ReleaseNetworkSmokeReport {
-            ReleaseNetworkSmokeReport(
+        func makeReport(coverageGaps: [String]) -> ReleaseNetworkDrillReport {
+            ReleaseNetworkDrillReport(
                 runID: "test-run",
                 scope: .all,
                 startedAt: startedAt,
@@ -303,8 +303,8 @@ extension NetworkClientTests {
                 failures: [],
                 authenticationBlockers: [],
                 scheduleCache: nil,
-                executedProbes: NetworkSmokeScope.all.requiredProbes,
-                skippedProbes: coverageGaps,
+                executedPings: NetworkDrillScope.all.requiredPings,
+                skippedPings: coverageGaps,
                 coverageGaps: coverageGaps,
                 schoolSMSCoverage: "not_run"
             )
@@ -319,10 +319,10 @@ extension NetworkClientTests {
     }
 
     @Test(
-        "Every smoke scope requires its complete probe inventory",
-        arguments: NetworkSmokeScope.allCases)
-    func networkSmokeRequiredProbeInventory(_ scope: NetworkSmokeScope) {
-        let required = scope.requiredProbes
+        "Every drill scope requires its complete ping inventory",
+        arguments: NetworkDrillScope.allCases)
+    func networkDrillRequiredPingInventory(_ scope: NetworkDrillScope) {
+        let required = scope.requiredPings
         let firstID =
             switch scope {
             case .all, .bit101, .communityWrites, .communityCleanup: "community.login"
@@ -333,20 +333,20 @@ extension NetworkClientTests {
         #expect(required.first == firstID)
         #expect(Set(required).count == required.count)
         let now = Date()
-        func report(executed: [String]) -> ReleaseNetworkSmokeReport {
-            ReleaseNetworkSmokeReport(
+        func report(executed: [String]) -> ReleaseNetworkDrillReport {
+            ReleaseNetworkDrillReport(
                 runID: "inventory-test", scope: scope, startedAt: now, finishedAt: now,
                 passed: true, failures: [], authenticationBlockers: [], scheduleCache: nil,
-                executedProbes: executed, skippedProbes: [], coverageGaps: [],
+                executedPings: executed, skippedPings: [], coverageGaps: [],
                 schoolSMSCoverage: "not_run"
             )
         }
         #expect(report(executed: required).coverageComplete)
         #expect(!report(executed: []).coverageComplete)
         for name in required {
-            let incomplete = report(executed: required.filter { $0 != name } + ["unrelated probe"])
+            let incomplete = report(executed: required.filter { $0 != name } + ["unrelated ping"])
             #expect(!incomplete.coverageComplete)
-            #expect(incomplete.missingRequiredProbes == [name])
+            #expect(incomplete.missingRequiredPings == [name])
         }
     }
 }

@@ -252,7 +252,7 @@ struct BIT101APIClient {
                 continue
             }
 
-            // CAS 会话 Cookie 在 302 跳转时写入。成功落点 gate 路由对 URLSession GET
+            // CAS 会话 Cookie 在 302 跳转时写入。成功落点 latch 路由对 URLSession GET
             // 返回 401；该路由按认证完成处理，再带 service 参数获取业务票据。
             if Self.acceptsSchoolLoginResult(
                 statusCode: response.statusCode,

@@ -60,7 +60,7 @@ struct NativeSchoolScoreTests {
         let client = HTTPClient(transport: transport, observer: nil)
         let service = ScoreService(
             credentials: credentials, httpClient: client, sensitiveHTTPClient: client,
-            endpointBaseURL: AppURL.required("https://login.fixture.invalid"))
+            endpointBaseURL: AppURL.required("https://login.preset.invalid"))
         var initial: BITLoginAuthenticationChallenge?
         do {
             if transcript {
@@ -112,7 +112,7 @@ struct NativeSchoolScoreTests {
         let client = HTTPClient(transport: transport, observer: nil)
         let service = ScoreService(
             credentials: credentials, httpClient: client, sensitiveHTTPClient: client,
-            endpointBaseURL: AppURL.required("https://login.fixture.invalid"))
+            endpointBaseURL: AppURL.required("https://login.preset.invalid"))
         var initial: BITLoginAuthenticationChallenge?
         do {
             _ = try await service.startScoreChallenge()
@@ -142,7 +142,7 @@ struct NativeSchoolScoreTests {
         let client = HTTPClient(transport: transport, observer: nil)
         let service = ScoreService(
             credentials: credentials, httpClient: client, sensitiveHTTPClient: client,
-            endpointBaseURL: AppURL.required("https://login.fixture.invalid"))
+            endpointBaseURL: AppURL.required("https://login.preset.invalid"))
         let domain = "BIT101ModulesTests.locked-score"
         let defaults = try #require(UserDefaults(suiteName: domain))
         defaults.removePersistentDomain(forName: domain)
@@ -197,7 +197,7 @@ struct NativeSchoolScoreTests {
         let first = TranscriptPort()
         let second = TranscriptPort()
         let challenge = BITLoginAuthenticationChallenge(
-            challengeID: "fixture", accessToken: "token",
+            challengeID: "preset", accessToken: "token",
             status: "ready", maskedPhone: nil, expiresIn: nil)
         let pages = try await first.fetchTrustedPages(authenticatedBy: challenge)
         #expect(first.challenge == challenge && !first.hadDelivery)
@@ -289,7 +289,7 @@ struct NativeSchoolScoreTests {
         {
             targets.append(target)
             if let failure { throw failure }
-            return .init(baseURL: target.baseURL, cookieHeader: "report=fixture", owner: owner)
+            return .init(baseURL: target.baseURL, cookieHeader: "report=preset", owner: owner)
         }
     }
     private final class Transport: HTTPTransport {
@@ -346,7 +346,7 @@ struct NativeSchoolScoreTests {
             case "/api/jwb/bit101/score":
                 body =
                     #"{"msg":"查询成功","data":[["课程编号","课程名称","成绩","学分"],["CS1","remote","90","3"]]}"#
-            case "/api/jwb/cjd/cookies": body = #"{"cookie_str":"remote=fixture"}"#
+            case "/api/jwb/cjd/cookies": body = #"{"cookie_str":"remote=preset"}"#
             case "/cjd/ScoreReport2/Index": body = #"<img src="/cjd/Temp/page.png">"#
             case "/cjd/Temp/page.png": body = "page-data"
             default: throw URLError(.badURL)
@@ -500,7 +500,7 @@ struct NativeSchoolScoreTests {
         #expect(
             transport.requests.allSatisfy {
                 $0.url?.host == "jwb.bit.edu.cn"
-                    && $0.value(forHTTPHeaderField: "Cookie") == "report=fixture"
+                    && $0.value(forHTTPHeaderField: "Cookie") == "report=preset"
             })
     }
 

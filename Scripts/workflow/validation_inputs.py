@@ -10,7 +10,7 @@ from pathlib import Path, PurePosixPath
 import re
 import subprocess
 
-from validation_policy import (
+from validation_guide import (
     APP_TEST_GROUPS,
     DEFAULT_VERIFY_GROUPS,
     NETWORK_GROUPS,
@@ -26,7 +26,7 @@ NATIVE_PRODUCT_ROOTS = ("BIT101-iOS", "BIT101ScheduleWidgets", "BIT101Watch", "B
 NATIVE_TEST_ROOTS = ("BIT101-iOSTests", "BIT101-iOSUITests")
 PRODUCT_ROOTS = {"Modules", "BIT101-iOS.xcodeproj"} | set(NATIVE_PRODUCT_ROOTS)
 PRODUCT_FILES = {"Package.swift", "AppInfo.plist"}
-SHARED_TEST_FILES = {"ModuleTests/Support/FileServiceContract.swift"}
+SHARED_TEST_FILES = {"ModuleTests/Support/FileServiceSpec.swift"}
 PERFORMANCE_TEST_FILES = {
     "BIT101-iOSTests/PerformanceWorkload.swift",
     "BIT101-iOSTests/PerformanceWorkloads.json",
@@ -47,7 +47,7 @@ AUDIT_IMPLEMENTATIONS = frozenset(
         "checks/ui_source_facts.py",
         "checks/ui_list_rules.py",
         "checks/ui_interaction_rules.py",
-        "checks/ui_design_contracts.py",
+        "checks/ui_design_specs.py",
         "checks/ui_helpers.py",
         "syntax/swift_source_index.py",
         "syntax/swift_type_index.py",
@@ -60,7 +60,7 @@ VALIDATION_SCRIPTS = {
     "validation_evidence.py",
     "validate_distribution.py",
     "workflow/validation_inputs.py",
-    "workflow/validation_policy.py",
+    "workflow/validation_guide.py",
     "workflow/validation_coverage.py",
     "workflow/validation_environment.py",
     "workflow/validation_provenance.py",
@@ -72,11 +72,11 @@ VALIDATION_SCRIPTS = {
     "workflow/validation_compilation.py",
     "workflow/validation_performance.py",
     "workflow/validation_result_readers.py",
-    "workflow/validation_smoke_readers.py",
-    "workflow/ManualEvidenceProbe.swift",
+    "workflow/validation_drill_readers.py",
+    "workflow/ManualEvidencePing.swift",
     "checks/docs_versions.py",
     "checks/network_capability_rules.py",
-    "checks/network_request_contracts.py",
+    "checks/network_request_specs.py",
     *AUDIT_IMPLEMENTATIONS,
 }
 
@@ -100,8 +100,8 @@ TEST_SCRIPTS = (
     }
 )
 INPUT_TRANSACTION_FILES = {
-    "BIT101-iOSTests/Fixtures/campus-map-locations.lock",
-    "BIT101-iOSTests/Fixtures/campus-map-locations.incoming",
+    "BIT101-iOSTests/Presets/campus-map-locations.lock",
+    "BIT101-iOSTests/Presets/campus-map-locations.incoming",
 }
 WORKER_GENERATED_DIRECTORIES = frozenset({"node_modules", ".wrangler", ".git"})
 CI_RESULT_ARTIFACTS = {
@@ -450,7 +450,7 @@ def sampled_module_inputs(host: str) -> frozenset[str]:
         )
         roots |= (
             swift_module_imports(
-                (ROOT / "BIT101-iOSTests/ManualICloudCrossDeviceSmokeTests.swift")
+                (ROOT / "BIT101-iOSTests/ManualICloudCrossDeviceDrillTests.swift")
                 .read_bytes()
                 .decode("utf-8")
             )
@@ -476,11 +476,11 @@ def sampled_module_inputs(host: str) -> frozenset[str]:
 
 
 def _group_test_and_script_scope(
-    group: str, host: str, build: bool, root: str, name: str, fixture: bool
+    group: str, host: str, build: bool, root: str, name: str, preset: bool
 ):
     path = PurePosixPath(name)
     if host == "modules":
-        return root == "ModuleTests" or fixture, TEST_SCRIPTS
+        return root == "ModuleTests" or preset, TEST_SCRIPTS
     if host in APP_TEST_GROUPS:
         return root == "BIT101-iOSTests" or build and root == "BIT101-iOSUITests", TEST_SCRIPTS
     if host == "ui":
@@ -490,26 +490,26 @@ def _group_test_and_script_scope(
         tests = (
             root == "Cloudflare"
             and path.suffix != ".md"
-            or (build or group == "network-smoke")
+            or (build or group == "network-drill")
             and root == "BIT101-iOSTests"
         )
         return tests, BUILD_SCRIPTS | VALIDATION_SCRIPTS | {
             "run-extended-tests.sh",
-            "release-network-smoke.sh",
+            "release-network-drill.sh",
         }
     if host == "icloud":
         tests = (
             root == "BIT101-iOSTests"
             if build
-            else name == "BIT101-iOSTests/ManualICloudCrossDeviceSmokeTests.swift"
+            else name == "BIT101-iOSTests/ManualICloudCrossDeviceDrillTests.swift"
         )
         return tests, BUILD_SCRIPTS | VALIDATION_SCRIPTS | {
             "run-extended-tests.sh",
-            "run_icloud_cross_device_smoke.sh",
-            "workflow/icloud-smoke-support.sh",
+            "run_icloud_cross_device_drill.sh",
+            "workflow/icloud-drill-support.sh",
         }
     if host == "manual-device":
-        return False, {"workflow/ManualEvidenceProbe.swift"}
+        return False, {"workflow/ManualEvidencePing.swift"}
     if host in {"restore", "archive"}:
         return False, BUILD_SCRIPTS | VALIDATION_SCRIPTS
     raise ValueError(f"需要登记验证组的输入范围：{group}")
@@ -522,8 +522,8 @@ def includes_input(name: str, group: str) -> bool:
     host = group.removeprefix("build-")
     host = {
         "release": "all",
-        "network-smoke": "network",
-        "icloud-smoke": "icloud",
+        "network-drill": "network",
+        "icloud-drill": "icloud",
         "icloud-cleanup": "icloud",
     }.get(host, host)
     path = PurePosixPath(name)
@@ -535,12 +535,12 @@ def includes_input(name: str, group: str) -> bool:
         product = product or root == "Cloudflare" and path.suffix != ".md"
     elif root == "Modules" and not build and host in NETWORK_GROUPS | {"icloud"}:
         product = product and len(path.parts) > 1 and path.parts[1] in sampled_module_inputs(host)
-    fixture = name.startswith("BIT101-iOSTests/Fixtures/")
-    tests, scripts = _group_test_and_script_scope(group, host, build, root, name, fixture)
+    preset = name.startswith("BIT101-iOSTests/Presets/")
+    tests, scripts = _group_test_and_script_scope(group, host, build, root, name, preset)
     excluded = (
         AUDIT_IMPLEMENTATIONS if not build and host in NETWORK_GROUPS | {"icloud"} else frozenset()
     )
-    compiled_tests = (build or group == "network-smoke") and host in NETWORK_GROUPS | {"icloud"}
+    compiled_tests = (build or group == "network-drill") and host in NETWORK_GROUPS | {"icloud"}
     return (
         product
         or tests

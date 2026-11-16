@@ -195,12 +195,12 @@ struct GalleryMessageAvailabilityTests {
         .serialized, .timeLimit(.minutes(1)),
         arguments: ["{}", "{\"schemaVersion\":999,\"latestIDsByType\":{},\"seenIDsByType\":{}}"])
     func invalidMessageDocumentsRecovery(document: String) async throws {
-        let domain = "BIT101Tests.message-document-contract"
+        let domain = "BIT101Tests.message-document-spec"
         let defaults = try #require(UserDefaults(suiteName: domain))
         defaults.removePersistentDomain(forName: domain)
         defer { defaults.removePersistentDomain(forName: domain) }
         let account = AppStorageSession(accountIdentifier: domain)
-        let root = URL(fileURLWithPath: "/message-document-contract")
+        let root = URL(fileURLWithPath: "/message-document-spec")
         let files = ModuleScoreFiles()
         let path = root.appending(path: account.accountStorageIdentifier).appending(
             path: "message-read-snapshot.json")

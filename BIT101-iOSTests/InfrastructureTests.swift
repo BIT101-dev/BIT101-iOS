@@ -3,9 +3,9 @@ import CommunityCore
 import CommunityTransport
 import Foundation
 import Network
-import ScheduleActivityContracts
-import ScheduleContracts
+import ScheduleActivityModels
 import ScheduleDomain
+import ScheduleModels
 import SchedulePorts
 import ScoreDomain
 import ScorePorts
@@ -66,16 +66,16 @@ struct InfrastructureTests {
         try await waitForAsyncTestEvent { await state.complete }
     }
 
-    @Test("File backends share directory, recursive cleanup and failure contracts")
-    func fileServiceContract() throws {
+    @Test("File backends share directory, recursive cleanup and failure specs")
+    func fileServiceSpec() throws {
         let files = PreferenceMemoryFiles(requireExistingParentDirectories: true)
-        try verifyFileServiceContract(
-            files, root: URL(fileURLWithPath: "/file-service-contract"),
+        try verifyFileServiceSpec(
+            files, root: URL(fileURLWithPath: "/file-service-spec"),
             setRemovalFailure: { files.setFailures(removal: $0) })
-        try verifyFileServiceContract(
+        try verifyFileServiceSpec(
             LocalAppFileService(),
             root: FileManager.default.temporaryDirectory.appendingPathComponent(
-                "file-service-contract", isDirectory: true))
+                "file-service-spec", isDirectory: true))
     }
     #if DEBUG
     @Test(

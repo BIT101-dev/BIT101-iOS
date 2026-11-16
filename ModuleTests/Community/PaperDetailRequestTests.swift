@@ -159,14 +159,14 @@ struct PaperDetailRequestTests {
 
     @Test(.timeLimit(.minutes(1))) func foregroundReadingStarts() async throws {
         let store = PaperDetailRequestStore()
-        let gates = (0...4).map { _ in ListRequestGate<PaperDetail>() }
+        let latches = (0...4).map { _ in ListRequestLatch<PaperDetail>() }
         let (submissions, submitted) = AsyncStream<Void>.makeStream()
         defer { submitted.finish() }
         let previews = (1...4).map { id in
             Task {
                 submitted.yield(())
                 return try await store.preview(id: id, credentials: credentials) {
-                    try await gates[id].request()
+                    try await latches[id].request()
                 }
             }
         }
@@ -184,8 +184,8 @@ struct PaperDetailRequestTests {
         try await waitForTestEvent { started }
         #expect(try await reading.value.id == 5)
         for id in 1...4 {
-            try await gates[id].waitUntilRequested()
-            gates[id].finish(Self.detail(id))
+            try await latches[id].waitUntilRequested()
+            latches[id].finish(Self.detail(id))
         }
         for preview in previews { _ = try await preview.value }
     }
@@ -302,7 +302,7 @@ struct PaperDetailRequestTests {
     }
 
     private let credentials = CommunityCredentials(
-        identity: .init(accountIdentifier: "paper-preview"), cookie: "fixture")
+        identity: .init(accountIdentifier: "paper-preview"), cookie: "preset")
 
     private static func detail(_ id: Int, title: String = "文章", updateTime: String = "")
         -> PaperDetail
@@ -439,7 +439,7 @@ struct PaperDetailRequestTests {
         store.invalidate()
         #expect(try await store.detail(id: 1, credentials: credentials, load: load).title == "版本4")
         let other = CommunityCredentials(
-            identity: .init(accountIdentifier: "other"), cookie: "fixture")
+            identity: .init(accountIdentifier: "other"), cookie: "preset")
         _ = try await store.preview(id: 1, credentials: credentials, load: load)
         #expect(try await store.detail(id: 1, credentials: other, load: load).title == "版本6")
     }

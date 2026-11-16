@@ -315,7 +315,7 @@ class SwiftTypeIndex:
 
 
 class SwiftBindingTypes:
-    """Share declaration, variable and factory types used by semantic call audits."""
+    """Share declaration, variable and factory types used by themed call audits."""
 
     def __init__(self, index: dict, types: SwiftTypeIndex | None = None):
         self.index = index

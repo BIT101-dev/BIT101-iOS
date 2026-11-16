@@ -129,11 +129,11 @@ final class SchoolCookieTransport: HTTPTransport {
 enum NetworkSessionPool {
     static func make(
         configuration: URLSessionConfiguration, followsRedirects: Bool = true,
-        productionPolicy: Bool = false
+        productionGuide: Bool = false
     ) -> any HTTPTransport {
         configuration.timeoutIntervalForResource = min(configuration.timeoutIntervalForResource, 90)
         #if DEBUG
-        if AppFileDirectories.isRunningNetworkSmoke, !productionPolicy {
+        if AppFileDirectories.isRunningNetworkDrill, !productionGuide {
             configuration.urlCache = nil
             configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
             return UncachedHTTPTransport(
@@ -153,13 +153,13 @@ enum NetworkSessionPool {
         return transport
     }
 
-    static let productionCommunity = communityTransport(productionPolicy: true)
+    static let productionCommunity = communityTransport(productionGuide: true)
     static let productionSchoolCAS = schoolCASTransport(
-        state: AppSchoolSession.teachingCenter, followsRedirects: true, productionPolicy: true)
+        state: AppSchoolSession.teachingCenter, followsRedirects: true, productionGuide: true)
     static let productionSchoolCASManualRedirects = schoolCASTransport(
-        state: AppSchoolSession.teachingCenter, followsRedirects: false, productionPolicy: true)
+        state: AppSchoolSession.teachingCenter, followsRedirects: false, productionGuide: true)
     static let productionTeachingCenter = teachingCenter(
-        state: AppSchoolSession.teachingCenter, productionPolicy: true)
+        state: AppSchoolSession.teachingCenter, productionGuide: true)
 
     static let shared: any HTTPTransport = {
         let configuration = URLSessionConfiguration.default
@@ -169,18 +169,18 @@ enum NetworkSessionPool {
     static let appLinkAssociation = make(configuration: .ephemeral, followsRedirects: false)
 
     /// 社区服务共享连接池与内存响应缓存；认证请求由会话快照提供凭据。
-    static let community = communityTransport(productionPolicy: false)
+    static let community = communityTransport(productionGuide: false)
 
-    private static func communityTransport(productionPolicy: Bool) -> any HTTPTransport {
+    private static func communityTransport(productionGuide: Bool) -> any HTTPTransport {
         let configuration = URLSessionConfiguration.default
         configuration.httpCookieAcceptPolicy = .always
-        return make(configuration: configuration, productionPolicy: productionPolicy)
+        return make(configuration: configuration, productionGuide: productionGuide)
     }
 
     static let scoreAuthentication = scoreAuthTransport(state: AppSchoolSession.teachingCenter)
 
     static func scoreAuthTransport(
-        state: TeachingCenterSessionState, productionPolicy: Bool = false
+        state: TeachingCenterSessionState, productionGuide: Bool = false
     ) -> any HTTPTransport {
         SchoolCookieTransport(state: state) { cookies in
             let configuration = URLSessionConfiguration.ephemeral
@@ -188,7 +188,7 @@ enum NetworkSessionPool {
             configuration.timeoutIntervalForRequest = 25
             configuration.timeoutIntervalForResource = 90
             configuration.waitsForConnectivity = true
-            return make(configuration: configuration, productionPolicy: productionPolicy)
+            return make(configuration: configuration, productionGuide: productionGuide)
         }
     }
 
@@ -210,7 +210,7 @@ enum NetworkSessionPool {
     }
 
     static func schoolCASTransport(
-        state: TeachingCenterSessionState, followsRedirects: Bool, productionPolicy: Bool = false
+        state: TeachingCenterSessionState, followsRedirects: Bool, productionGuide: Bool = false
     ) -> any HTTPTransport {
         SchoolCookieTransport(state: state) { cookies in
             let configuration = URLSessionConfiguration.ephemeral
@@ -219,19 +219,19 @@ enum NetworkSessionPool {
             configuration.httpAdditionalHeaders = ["User-Agent": BIT101APIClient.browserUserAgent]
             return make(
                 configuration: configuration, followsRedirects: followsRedirects,
-                productionPolicy: productionPolicy)
+                productionGuide: productionGuide)
         }
     }
 
-    static func teachingCenter(state: TeachingCenterSessionState, productionPolicy: Bool = false)
+    static func teachingCenter(state: TeachingCenterSessionState, productionGuide: Bool = false)
         -> any HTTPTransport
     {
         SchoolCookieTransport(state: state) {
-            teachingCenter(cookieStorage: $0, productionPolicy: productionPolicy)
+            teachingCenter(cookieStorage: $0, productionGuide: productionGuide)
         }
     }
 
-    static func teachingCenter(cookieStorage: HTTPCookieStorage, productionPolicy: Bool = false)
+    static func teachingCenter(cookieStorage: HTTPCookieStorage, productionGuide: Bool = false)
         -> any HTTPTransport
     {
         let configuration = URLSessionConfiguration.ephemeral
@@ -239,7 +239,7 @@ enum NetworkSessionPool {
         configuration.httpCookieStorage = cookieStorage
         configuration.timeoutIntervalForRequest = 30
         configuration.timeoutIntervalForResource = 60
-        return make(configuration: configuration, productionPolicy: productionPolicy)
+        return make(configuration: configuration, productionGuide: productionGuide)
     }
 }
 

@@ -47,7 +47,7 @@ struct ScheduleCacheMigrationTests {
         #expect(decoded.coursesUpdatedAt == timestamp)
         #expect(decoded.primaryScheduleTitle.count == scheduleNameCharacterLimit)
         #expect(decoded.iCloudSyncEnabled)
-        #expect(decoded.cloudSyncBaselineAt == .distantPast)
+        #expect(decoded.cloudSyncAnchorAt == .distantPast)
         #expect(!decoded.hasUnpushedCloudChanges)
     }
 
@@ -112,8 +112,8 @@ struct ScheduleCacheMigrationTests {
         let timestamp = Date(timeIntervalSince1970: 1_700_000_123)
         var cache = ScheduleCache()
         cache.ddlUpdatedAt = timestamp
-        cache.cloudSyncBaselineAt = timestamp
-        cache.cloudSyncBaselineRecordTag = "record-v3"
+        cache.cloudSyncAnchorAt = timestamp
+        cache.cloudSyncAnchorRecordTag = "record-v3"
         cache.hasUnpushedCloudChanges = true
 
         let encoder = JSONEncoder()
@@ -123,91 +123,91 @@ struct ScheduleCacheMigrationTests {
 
         let decoded = try decoder.decode(ScheduleCache.self, from: encoder.encode(cache))
         #expect(decoded.ddlUpdatedAt == timestamp)
-        #expect(decoded.cloudSyncBaselineAt == timestamp)
-        #expect(decoded.cloudSyncBaselineRecordTag == "record-v3")
+        #expect(decoded.cloudSyncAnchorAt == timestamp)
+        #expect(decoded.cloudSyncAnchorRecordTag == "record-v3")
         #expect(decoded.hasUnpushedCloudChanges)
     }
 
-    @Test("Reconciliation uses user edits and known cloud baselines")
-    func reconciliationPolicy() {
+    @Test("Reconciliation uses user edits and known cloud anchors")
+    func reconciliationGuide() {
         let old = Date(timeIntervalSince1970: 100)
         let new = Date(timeIntervalSince1970: 200)
         for localTime in [old, new] {
             #expect(
-                ScheduleCacheReconciliationPolicy.decision(
+                ScheduleCacheReconciliationGuide.decision(
                     localHasUnpushedChanges: false, localUpdatedAt: localTime,
                     remoteUpdatedAt: old, allowsRemoteApply: true
                 ) == .applyRemote)
             #expect(
-                ScheduleCacheReconciliationPolicy.decision(
+                ScheduleCacheReconciliationGuide.decision(
                     localHasUnpushedChanges: false, localUpdatedAt: localTime,
                     remoteUpdatedAt: old, allowsRemoteApply: false
                 ) == .noChange)
         }
 
         #expect(
-            ScheduleCacheReconciliationPolicy.decision(
+            ScheduleCacheReconciliationGuide.decision(
                 localHasUnpushedChanges: true,
                 localUpdatedAt: old,
                 remoteUpdatedAt: new,
                 allowsRemoteApply: true
             ) == .applyRemote)
         #expect(
-            ScheduleCacheReconciliationPolicy.decision(
+            ScheduleCacheReconciliationGuide.decision(
                 localHasUnpushedChanges: true,
                 localUpdatedAt: new,
                 remoteUpdatedAt: old,
                 allowsRemoteApply: true
             ) == .uploadLocal)
         #expect(
-            ScheduleCacheReconciliationPolicy.decision(
+            ScheduleCacheReconciliationGuide.decision(
                 localHasUnpushedChanges: true,
                 localUpdatedAt: new,
                 remoteUpdatedAt: old,
                 allowsRemoteApply: false
             ) == .uploadLocal)
         #expect(
-            ScheduleCacheReconciliationPolicy.decision(
+            ScheduleCacheReconciliationGuide.decision(
                 localHasUnpushedChanges: true,
                 localUpdatedAt: old,
                 remoteUpdatedAt: new,
                 allowsRemoteApply: false
             ) == .noChange)
         #expect(
-            ScheduleCacheReconciliationPolicy.decision(
+            ScheduleCacheReconciliationGuide.decision(
                 localHasUnpushedChanges: true,
                 localUpdatedAt: new,
                 remoteUpdatedAt: new,
                 allowsRemoteApply: true
             ) == .noChange)
         #expect(
-            !ScheduleCacheReconciliationPolicy.hasConcurrentChanges(
+            !ScheduleCacheReconciliationGuide.hasConcurrentChanges(
                 localHasUnpushedChanges: false,
-                localBaselineRecordTag: "record-v1",
+                localAnchorRecordTag: "record-v1",
                 remoteRecordTag: "record-v2"
             ))
         #expect(
-            !ScheduleCacheReconciliationPolicy.hasConcurrentChanges(
+            !ScheduleCacheReconciliationGuide.hasConcurrentChanges(
                 localHasUnpushedChanges: true,
-                localBaselineRecordTag: "record-v1",
+                localAnchorRecordTag: "record-v1",
                 remoteRecordTag: "record-v1"
             ))
         #expect(
-            ScheduleCacheReconciliationPolicy.hasConcurrentChanges(
+            ScheduleCacheReconciliationGuide.hasConcurrentChanges(
                 localHasUnpushedChanges: true,
-                localBaselineRecordTag: "record-v1",
+                localAnchorRecordTag: "record-v1",
                 remoteRecordTag: "record-v2"
             ))
         #expect(
-            ScheduleCacheReconciliationPolicy.hasConcurrentChanges(
+            ScheduleCacheReconciliationGuide.hasConcurrentChanges(
                 localHasUnpushedChanges: true,
-                localBaselineRecordTag: "record-v1",
+                localAnchorRecordTag: "record-v1",
                 remoteRecordTag: ""
             ))
         #expect(
-            ScheduleCacheReconciliationPolicy.hasConcurrentChanges(
+            ScheduleCacheReconciliationGuide.hasConcurrentChanges(
                 localHasUnpushedChanges: true,
-                localBaselineRecordTag: "",
+                localAnchorRecordTag: "",
                 remoteRecordTag: "record-v2"
             ))
     }
@@ -222,8 +222,8 @@ struct ScheduleCacheMigrationTests {
                 term: refreshed.currentTerm, firstDayString: "",
                 courses: [], exams: [], updatedAt: Date()))
         refreshed.updatedAt = Date()
-        refreshed.cloudSyncBaselineAt = Date()
-        refreshed.cloudSyncBaselineRecordTag = "confirmed-record"
+        refreshed.cloudSyncAnchorAt = Date()
+        refreshed.cloudSyncAnchorRecordTag = "confirmed-record"
         refreshed.hasUnpushedCloudChanges = true
         #expect(try ScheduleCloudSyncState.matches(original, refreshed))
 
@@ -290,7 +290,7 @@ struct ScheduleCacheMigrationTests {
 @Suite("Free-classroom request lifecycle")
 @MainActor
 struct ScheduleClassroomCoordinatorTests {
-    private actor CancellationProbe {
+    private actor CancellationPing {
         private var didObserveCancellation = false
         private var startedDeadline = false
         func beginDeadline() { startedDeadline = true }
@@ -321,15 +321,15 @@ struct ScheduleClassroomCoordinatorTests {
 
     @Test("Authentication time is outside the classroom request deadline", .timeLimit(.minutes(1)))
     func authenticationUsesIndependentDeadline() async throws {
-        let probe = CancellationProbe()
+        let ping = CancellationPing()
         let coordinator = ScheduleClassroomCoordinator(waitForDeadline: { _ in
-            await probe.beginDeadline()
+            await ping.beginDeadline()
             try await Task.sleep(for: .seconds(30))
         })
         let value = try await coordinator.withAuthTimeout {
-            #expect(await probe.deadlineStarted() == false)
+            #expect(await ping.deadlineStarted() == false)
             await Task.yield()
-            #expect(await probe.deadlineStarted() == false)
+            #expect(await ping.deadlineStarted() == false)
         } operation: {
             42
         }
@@ -342,7 +342,7 @@ struct ScheduleClassroomCoordinatorTests {
     )
     func operationTimeoutIsEnforced() async {
         let coordinator = ScheduleClassroomCoordinator(timeoutNanoseconds: 5_000_000)
-        let cancellationProbe = CancellationProbe()
+        let cancellationPing = CancellationPing()
 
         do {
             _ = try await coordinator.withAuthTimeout {
@@ -350,14 +350,14 @@ struct ScheduleClassroomCoordinatorTests {
                 do {
                     try await Task.sleep(for: .seconds(30))
                 } catch is CancellationError {
-                    await cancellationProbe.recordCancellation()
+                    await cancellationPing.recordCancellation()
                     throw CancellationError()
                 }
                 return 42
             }
             Issue.record("空教室请求超时契约失败")
         } catch is ClassroomRequestTimeoutError {
-            #expect(await cancellationProbe.observedCancellation())
+            #expect(await cancellationPing.observedCancellation())
         } catch {
             Issue.record("空教室请求错误：\(error)")
         }

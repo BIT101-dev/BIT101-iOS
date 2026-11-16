@@ -39,7 +39,7 @@ public nonisolated struct ScheduleCloudSyncState: Codable, Sendable {
 
     public var hasValidManualDDLEvents: Bool {
         manualDDLEvents.allSatisfy { !$0.isSchoolSynced && $0.hasValidRecord }
-            && DDLImagePolicy.totalBytes(in: manualDDLEvents) <= DDLImagePolicy.maximumTotalBytes
+            && DDLImageGuide.totalBytes(in: manualDDLEvents) <= DDLImageGuide.maximumTotalBytes
     }
 
     public init(cache: ScheduleCache) {

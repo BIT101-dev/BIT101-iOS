@@ -128,10 +128,10 @@ function initializeDelivery(state, { ReportEmailDelivery }) {
         };
       },
     },
-    REPORT_EMAIL_RECIPIENT: "recipient@fixture.invalid",
+    REPORT_EMAIL_RECIPIENT: "recipient@preset.invalid",
     REPORT_EMAIL: {
       async send(message) {
-        assert.equal(message.to, "recipient@fixture.invalid");
+        assert.equal(message.to, "recipient@preset.invalid");
         state.sent += 1;
         state.emails.push(message);
         if (state.offline) throw new Error("offline");
@@ -140,7 +140,7 @@ function initializeDelivery(state, { ReportEmailDelivery }) {
           state.duringSend = null;
           await callback();
         }
-        return { messageId: "fixture-receipt" };
+        return { messageId: "preset-receipt" };
       },
     },
   };
@@ -177,7 +177,7 @@ async function checkQuotaRetention(state) {
     state.reportQuota.fetch(
       new Request("https://quota/reserve", {
         method: "POST",
-        body: JSON.stringify({ source: "quota-fixture", reservationID }),
+        body: JSON.stringify({ source: "quota-preset", reservationID }),
       }),
     );
   const RealDate = Date;
@@ -227,7 +227,7 @@ async function checkInitialStorageFailure(state) {
       new Request("https://feedback.invalid/api/error-reports", {
         method: "POST",
         headers: { "CF-Connecting-IP": "192.0.2.1" },
-        body: JSON.stringify({ mode: "suggestion", comment: "fixture" }),
+        body: JSON.stringify({ mode: "suggestion", comment: "preset" }),
       }),
       state.emailEnv,
     );
@@ -365,7 +365,7 @@ async function checkDeliveryStatusRecovery(state) {
     new Request("https://feedback.invalid/api/error-reports", {
       method: "POST",
       headers: { "CF-Connecting-IP": "192.0.2.1" },
-      body: JSON.stringify({ mode: "suggestion", comment: "fixture" }),
+      body: JSON.stringify({ mode: "suggestion", comment: "preset" }),
     }),
     {
       ...state.emailEnv,
@@ -376,7 +376,7 @@ async function checkDeliveryStatusRecovery(state) {
     {
       pull(controller) {
         bodyReads++;
-        controller.enqueue(new TextEncoder().encode("fixture"));
+        controller.enqueue(new TextEncoder().encode("preset"));
       },
     },
     { highWaterMark: 0 },
@@ -422,7 +422,7 @@ async function checkDeliveryStatusRecovery(state) {
   ((state.job = state.jobs.get("job")),
     (stored = JSON.parse(state.records.get(state.job.key).value)));
   assert.equal(stored.emailDelivery.status, "sent");
-  assert.equal(stored.emailDelivery.messageID, "fixture-receipt");
+  assert.equal(stored.emailDelivery.messageID, "preset-receipt");
   assert.equal(state.records.get(state.job.key).metadata.emailStatus, "sent");
   assert.equal(state.alarmAt, Date.parse(state.job.receivedAt) + 30 * 24 * 60 * 60 * 1000);
 }
@@ -559,8 +559,8 @@ async function checkRecordVisibility(feedback) {
       };
       const request = new Request("https://feedback.invalid/api/error-reports", {
         method: "POST",
-        headers: { "CF-Connecting-IP": "192.0.2.1", "X-BIT101-Network-Smoke": "1" },
-        body: JSON.stringify({ mode: "network-smoke", runID: "visible-record" }),
+        headers: { "CF-Connecting-IP": "192.0.2.1", "X-BIT101-Network-Drill": "1" },
+        body: JSON.stringify({ mode: "network-drill", runID: "visible-record" }),
       });
       if (misses === "read-error") {
         await assert.rejects(feedback.fetch(request, environment), /KV unavailable/);
@@ -568,7 +568,7 @@ async function checkRecordVisibility(feedback) {
         const response = await feedback.fetch(request, environment);
         assert.equal(response.status, misses === Infinity ? 503 : 201);
         if (misses === Infinity)
-          assert.equal((await response.json()).error, "smoke_visibility_timeout");
+          assert.equal((await response.json()).error, "drill_visibility_timeout");
       }
       assert(removed && stored === null && reads <= 3);
     }

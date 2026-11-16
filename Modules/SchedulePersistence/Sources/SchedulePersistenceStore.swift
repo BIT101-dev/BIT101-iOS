@@ -20,10 +20,10 @@ public actor SchedulePersistenceStore {
         let hasSchemaVersion: Bool
         let cache: ScheduleCache
 
-        private enum ProbeKeys: String, CodingKey { case schemaVersion }
+        private enum PingKeys: String, CodingKey { case schemaVersion }
 
         init(from decoder: Decoder) throws {
-            let container = try decoder.container(keyedBy: ProbeKeys.self)
+            let container = try decoder.container(keyedBy: PingKeys.self)
             hasSchemaVersion = container.contains(.schemaVersion)
             cache = try ScheduleCache(from: decoder)
         }
@@ -52,7 +52,7 @@ public actor SchedulePersistenceStore {
             "showCourseLiveActivityReminder", "courseLiveActivityLeadMinutes",
         ],
         "syncData": [
-            "iCloudSyncEnabled", "cloudSyncBaselineAt", "cloudSyncBaselineRecordTag",
+            "iCloudSyncEnabled", "cloudSyncAnchorAt", "cloudSyncAnchorRecordTag",
             "hasUnpushedCloudChanges",
         ],
     ]
@@ -328,9 +328,9 @@ public actor SchedulePersistenceStore {
         cache.sharedSchedules = records(
             course["sharedSchedules"], as: SharedScheduleRecord.self,
             valid: { record in
-                var probe = ScheduleCache()
-                probe.sharedSchedules = [record]
-                return probe.isValidForPersistence
+                var ping = ScheduleCache()
+                ping.sharedSchedules = [record]
+                return ping.isValidForPersistence
             })
         cache.ddlData = block("ddlData")?.ddlData ?? cache.ddlData
         cache.classroomData = block("classroomData")?.classroomData ?? cache.classroomData
@@ -349,10 +349,10 @@ public actor SchedulePersistenceStore {
             let candidates = records(
                 values, as: ScheduleCourseRule.self,
                 valid: { record in
-                    var probe = ScheduleCache()
-                    probe.timeTable = cache.timeTable
-                    probe.manualCourseRulesByTerm[term] = [record]
-                    return probe.isValidForPersistence
+                    var ping = ScheduleCache()
+                    ping.timeTable = cache.timeTable
+                    ping.manualCourseRulesByTerm[term] = [record]
+                    return ping.isValidForPersistence
                 })
             cache.manualCourseRulesByTerm[term] = recoveredRules(
                 candidates,
@@ -459,8 +459,8 @@ public actor SchedulePersistenceStore {
             "lexueCalendarURL", "ddlEvents", "lexueDDLCompletionByID", "lexueDDLRetiredAtByID",
             "ddlUpdatedAt", "ddlBeforeDay",
             "ddlAfterDay", "group", "text", "dueAt", "done", "start", "end", "iCloudSyncEnabled",
-            "cloudSyncBaselineAt",
-            "cloudSyncBaselineRecordTag", "cloudSyncBaselineUserState", "hasUnpushedCloudChanges",
+            "cloudSyncAnchorAt",
+            "cloudSyncAnchorRecordTag", "cloudSyncAnchorUserState", "hasUnpushedCloudChanges",
         ]
         let location = path.map { key in
             key.intValue != nil ? "[]" : fields.contains(key.stringValue) ? key.stringValue : "*"
@@ -563,24 +563,24 @@ public actor SchedulePersistenceStore {
             if source == .local || source == .localWithoutCloudPush || source == .recovery,
                 let storedCache
             {
-                guard cache.cloudSyncBaselineAt == storedCache.cloudSyncBaselineAt,
-                    cache.cloudSyncBaselineRecordTag == storedCache.cloudSyncBaselineRecordTag,
-                    cache.syncData.cloudSyncBaselineUserState
-                        == storedCache.syncData.cloudSyncBaselineUserState
+                guard cache.cloudSyncAnchorAt == storedCache.cloudSyncAnchorAt,
+                    cache.cloudSyncAnchorRecordTag == storedCache.cloudSyncAnchorRecordTag,
+                    cache.syncData.cloudSyncAnchorUserState
+                        == storedCache.syncData.cloudSyncAnchorUserState
                 else {
                     Self.logger.error("云端参照状态已更新，保留磁盘数据和本机修改")
                     return nil
                 }
-                cache.cloudSyncBaselineAt = storedCache.cloudSyncBaselineAt
-                cache.cloudSyncBaselineRecordTag = storedCache.cloudSyncBaselineRecordTag
-                cache.syncData.cloudSyncBaselineUserState =
-                    storedCache.syncData.cloudSyncBaselineUserState
+                cache.cloudSyncAnchorAt = storedCache.cloudSyncAnchorAt
+                cache.cloudSyncAnchorRecordTag = storedCache.cloudSyncAnchorRecordTag
+                cache.syncData.cloudSyncAnchorUserState =
+                    storedCache.syncData.cloudSyncAnchorUserState
                 let userStateChanged = try !userStateMatches(cache, storedCache)
                 cache.hasUnpushedCloudChanges =
                     storedCache.hasUnpushedCloudChanges
                     || (cache.iCloudSyncEnabled && (confirmsRecovery || userStateChanged))
                 cache.updatedAt = ScheduleCacheTimestamp.next(
-                    after: max(storedCache.updatedAt, storedCache.cloudSyncBaselineAt),
+                    after: max(storedCache.updatedAt, storedCache.cloudSyncAnchorAt),
                     now: cache.updatedAt
                 )
             }

@@ -18,20 +18,88 @@ FUNCTION_LINE_LIMIT = 200
 EMOJI = regex.compile(r"\p{Extended_Pictographic}|\p{Emoji_Presentation}|[#*0-9]\ufe0f?\u20e3")
 
 
-def _load_banned_words() -> list[str]:
+def _load_banned_words() -> tuple[list[str], frozenset[str]]:
     agents = ROOT / "AGENTS.md"
-    words = "口径 回归 合同 语义 夹具 边界 治理 落盘 根因 门禁 基线 冒烟 探针 预算 组装 归集 收口 台账 政策".split()
+    zh = "口径 回归 合同 语义 夹具 边界 治理 落盘 根因 门禁 基线 冒烟 探针 预算 组装 归集 收口 台账 政策".split()
+    en = {
+        "smoke",
+        "smokes",
+        "contract",
+        "contracts",
+        "probe",
+        "probes",
+        "fixture",
+        "fixtures",
+        "semantic",
+        "semantics",
+        "regression",
+        "regressions",
+        "governance",
+        "governances",
+        "caliber",
+        "calibers",
+        "gate",
+        "gates",
+        "gated",
+        "boundary",
+        "boundaries",
+        "baseline",
+        "baselines",
+        "policy",
+        "policies",
+        "ledger",
+        "ledgers",
+    }
     if agents.is_file():
-        match = re.search(r"##\s*(?:严格)?禁止词表\s+([^\n#]+)", agents.read_text())
+        match = re.search(r"##\s*(?:严格)?禁止词表\s+([^\n#]+)", agents.read_text(encoding="utf-8"))
         if match:
-            words.extend(
-                part.strip() for part in re.split(r"[；;、\s]+", match.group(1)) if part.strip()
-            )
-    return list(dict.fromkeys(words))
+            for part in re.split(r"[；;、\s]+", match.group(1)):
+                token = part.strip()
+                if not token:
+                    continue
+                if token.isascii() and token.isalpha():
+                    en.add(token.lower())
+                else:
+                    zh.append(token)
+    return list(dict.fromkeys(zh)), frozenset(en)
 
 
-BANNED_WORDS = _load_banned_words()
-BANNED_EXEMPT = {"AGENTS.md", "Scripts/checks/code_style.py"}
+BANNED_WORDS, BANNED_ENGLISH_SUBWORDS = _load_banned_words()
+BANNED_EXEMPT = {
+    "AGENTS.md",
+    "Scripts/checks/code_style.py",
+    "Cloudflare/PrivacyPolicy/index.html",
+    "Cloudflare/EmergencyUpdateWorker/package-lock.json",
+}
+_SUBWORD_PATTERN = re.compile(r"[A-Z]+(?=[A-Z][a-z]|\b)|[A-Z]?[a-z]+")
+_EXTERNAL_API_ALLOWLIST = re.compile(
+    r"|".join(
+        (
+            r"/gate/cas-success",
+            r"multipart/form-data;\s*boundary=",
+            r"Content-Security-Policy",
+            r"\.\./PrivacyPolicy",
+            r"Cloudflare/PrivacyPolicy",
+            r"--project-name\s+privacy-policy",
+            r"`privacy-policy`",
+            r"\bfirstTextBaseline\b",
+            r"\blastTextBaseline\b",
+            r"\bWKNavigationActionPolicy\b",
+            r"\bWKNavigationResponsePolicy\b",
+            r"\bdecidePolicyFor\b",
+            r"\bbufferingPolicy\b",
+            r"\bdismissalPolicy\b",
+            r"\bstoragePolicy\b",
+            r"\bURLCache\.StoragePolicy\b",
+            r"\brequestCachePolicy\b",
+            r"\bcacheStoragePolicy\b",
+            r"\buseProtocolCachePolicy\b",
+            r"\bhttpCookieAcceptPolicy\b",
+            r"\bcachePolicy\b",
+            r"\bpolicy\s*:\s*(?:\.after|\.atEnd|\w+\s*==\s*nil\s*\?\s*\.after)",
+        )
+    )
+)
 CODE_SUFFIXES = {".swift", ".py", ".sh", ".js"}
 UPPER_CAMEL = re.compile(r"^_?[A-Z][A-Za-z0-9_]*$")
 LOWER_CAMEL = re.compile(r"^_?[a-z][A-Za-z0-9_]*$")
@@ -148,15 +216,28 @@ def emoji_findings(name: str, source: str) -> list[str]:
     ]
 
 
+def _english_banned_hits(text: str) -> list[str]:
+    masked = _EXTERNAL_API_ALLOWLIST.sub(" ", text)
+    hits: list[str] = []
+    for token in re.findall(r"[A-Za-z][A-Za-z0-9]*", masked):
+        for subword in _SUBWORD_PATTERN.findall(token):
+            lower = subword.lower()
+            if lower in BANNED_ENGLISH_SUBWORDS and lower not in hits:
+                hits.append(lower)
+    return hits
+
+
 def banned_word_findings(name: str, source: str) -> list[str]:
     if name in BANNED_EXEMPT:
         return []
-    return [
-        issue(name, number, f"包含禁用词 {word}")
-        for number, text in enumerate(source.splitlines(), 1)
-        for word in BANNED_WORDS
-        if word in text
-    ]
+    findings = [issue(name, 1, f"路径包含禁用词 {word}") for word in _english_banned_hits(name)]
+    for number, text in enumerate(source.splitlines(), 1):
+        for word in BANNED_WORDS:
+            if word in text:
+                findings.append(issue(name, number, f"包含禁用词 {word}"))
+        for word in _english_banned_hits(text):
+            findings.append(issue(name, number, f"包含禁用词 {word}"))
+    return findings
 
 
 def python_findings(name: str, source: str, base_line: int = 0) -> list[str]:

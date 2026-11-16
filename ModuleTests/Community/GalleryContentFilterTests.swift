@@ -3,7 +3,7 @@ import Testing
 
 @testable import GalleryFeature
 
-@Suite("Gallery hidden user policy")
+@Suite("Gallery hidden user guide")
 struct GalleryContentFilterTests {
     @Test("Hiding a user also hides replies targeting that user")
     func hidesReplyTarget() {

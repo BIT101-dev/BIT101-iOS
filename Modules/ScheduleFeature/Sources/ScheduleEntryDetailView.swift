@@ -1,7 +1,7 @@
 #if os(iOS)
 import ScheduleDomain
 import DesignSystemKit
-import ScheduleContracts
+import ScheduleModels
 import SwiftUI
 
 /// 课表条目详情。

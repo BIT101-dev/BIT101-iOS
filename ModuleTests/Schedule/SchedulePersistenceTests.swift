@@ -1,8 +1,8 @@
 import BIT101TestSupport
 import ClientCore
 import Foundation
-import ScheduleContracts
 import ScheduleDomain
+import ScheduleModels
 import SchedulePersistence
 import SchedulePorts
 import Testing
@@ -230,20 +230,20 @@ struct SchedulePersistenceTests {
     }
     @Test func localFilesRejectNetworkReadAddresses() throws {
         let files = LocalAppFileService()
-        let url = try #require(URL(string: "https://example.invalid/probe"))
+        let url = try #require(URL(string: "https://example.invalid/ping"))
         #expect(throws: CocoaError.self) { try files.readData(at: url) }
     }
     @Test func localFilesHonorAtomicIdentity() throws {
         let files = LocalAppFileService()
         let root = files.temporaryDirectoryURL.appendingPathComponent(
-            "BIT101-FileServiceContract", isDirectory: true)
-        try verifyFileServiceContract(files, root: root)
+            "BIT101-FileServiceSpec", isDirectory: true)
+        try verifyFileServiceSpec(files, root: root)
     }
 
     @Test(.timeLimit(.minutes(1))) func backupEligibilityRestoresDirectories() async throws {
         let support = try #require(
             FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first)
-        let root = support.appendingPathComponent("BIT101Tests-BackupPolicy", isDirectory: true)
+        let root = support.appendingPathComponent("BIT101Tests-BackupGuide", isDirectory: true)
         let directory = root.appendingPathComponent("drafts", isDirectory: true)
         let files = LocalAppFileService()
         func exclusion(_ url: URL) throws -> Bool? {
@@ -290,7 +290,7 @@ struct SchedulePersistenceTests {
 
     @Test func fileMetadataFailurePreservesCommittedBytes() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "BIT101-StoragePolicy", isDirectory: true)
+            "BIT101-StorageGuide", isDirectory: true)
         let files = LocalAppFileService(configureBackup: { _, _ in
             throw CocoaError(.fileWriteNoPermission)
         })
@@ -344,8 +344,8 @@ struct SchedulePersistenceTests {
         let persistence = store(files: files)
         let account = AppStorageSession(accountIdentifier: "concurrent-cloud-write")
         var initial = ScheduleCache()
-        initial.cloudSyncBaselineRecordTag = "original"
-        initial.syncData.cloudSyncBaselineUserState = Data("original".utf8)
+        initial.cloudSyncAnchorRecordTag = "original"
+        initial.syncData.cloudSyncAnchorUserState = Data("original".utf8)
         _ = await persistence.write(
             initial, accountIdentifier: account.accountStorageIdentifier,
             legacyAccountIdentifier: account.legacyAccountDirectoryNameForMigration, source: .cloud,
@@ -363,8 +363,8 @@ struct SchedulePersistenceTests {
         await repository.loadIfNeeded()
         var remote = initial
         remote.primaryScheduleTitle = "云端新增"
-        remote.cloudSyncBaselineRecordTag = "remote"
-        remote.syncData.cloudSyncBaselineUserState = Data("remote".utf8)
+        remote.cloudSyncAnchorRecordTag = "remote"
+        remote.syncData.cloudSyncAnchorUserState = Data("remote".utf8)
         _ = await persistence.write(
             remote, accountIdentifier: account.accountStorageIdentifier,
             legacyAccountIdentifier: account.legacyAccountDirectoryNameForMigration, source: .cloud,
@@ -377,7 +377,7 @@ struct SchedulePersistenceTests {
         #expect(repository.hasPersistenceConflict)
         let saved = await persistence.load(for: account).cacheIfReadable
         #expect(
-            saved?.primaryScheduleTitle == "云端新增" && saved?.cloudSyncBaselineRecordTag == "remote")
+            saved?.primaryScheduleTitle == "云端新增" && saved?.cloudSyncAnchorRecordTag == "remote")
     }
 
     @Test(.timeLimit(.minutes(1))) func independentStoresOwnTheirPathsAndAccounts() async throws {
@@ -506,7 +506,7 @@ struct SchedulePersistenceTests {
             "time-table", "shared-time-table", "term-course", "archived-course", "shared-course",
             "source-rule", "replacement-rule",
         ])
-    func invalidNewSnapshotsPreserveCommittedState(boundary: String) async throws {
+    func invalidNewSnapshotsPreserveCommittedState(border: String) async throws {
         let invalidCourse = CourseRecord(
             id: "invalid", term: "term", name: "课程", teacher: "", classroom: "",
             description: "", weeks: [0], weekday: 1, startSection: 1, endSection: 2, campus: "",
@@ -517,7 +517,7 @@ struct SchedulePersistenceTests {
             TimeSlot(id: 1, start: "09:00", end: "09:45"),
         ]
         var invalid = ScheduleCache()
-        switch boundary {
+        switch border {
         case "time-table": invalid.timeTable = repeatedSlots
         case "shared-time-table", "shared-course":
             invalid.sharedSchedules = [
@@ -525,21 +525,21 @@ struct SchedulePersistenceTests {
                     title: "共享",
                     payload: ScheduleExportPayload(
                         currentTerm: "term", firstDayString: "",
-                        timeTable: boundary == "shared-time-table"
+                        timeTable: border == "shared-time-table"
                             ? repeatedSlots : TimeSlot.default,
-                        courses: boundary == "shared-course" ? [invalidCourse] : []))
+                        courses: border == "shared-course" ? [invalidCourse] : []))
             ]
         case "term-course", "archived-course":
             invalid.courseData.schedulesByTerm["term"] = TermScheduleSnapshot(
                 term: "term", firstDayString: "",
                 courses: [invalidCourse], exams: [], updatedAt: .distantPast)
-            if boundary == "archived-course" { invalid.courseData.archivedTerms = ["term"] }
+            if border == "archived-course" { invalid.courseData.archivedTerms = ["term"] }
         default:
             invalid.manualCourseRulesByTerm["term"] = [
                 ScheduleCourseRule(
                     sourceIdentity: "source",
-                    sourceCourses: boundary == "source-rule" ? [invalidCourse] : [],
-                    replacementCourses: boundary == "replacement-rule" ? [invalidCourse] : [])
+                    sourceCourses: border == "source-rule" ? [invalidCourse] : [],
+                    replacementCourses: border == "replacement-rule" ? [invalidCourse] : [])
             ]
         }
         #expect(

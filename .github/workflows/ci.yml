@@ -92,14 +92,14 @@ jobs:
         run: |
           brew install --quiet ruff
           python3 -m pip install --break-system-packages -r Scripts/style-requirements.txt
-      - name: Load target branch coverage baseline
+      - name: Load target branch coverage anchor
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' && (inputs.full_check || inputs.release_check)
         env:
           GH_TOKEN: ${{ github.token }}
           BIT101_BASE_COMMIT: ${{ github.event.pull_request.base.sha || steps.review.outputs.base_sha }}
         run: |
-          python3 Scripts/ci_evidence.py baseline "$BIT101_BASE_COMMIT"
-          python3 Scripts/validation_evidence.py baseline "$BIT101_BASE_COMMIT"
+          python3 Scripts/ci_evidence.py anchor "$BIT101_BASE_COMMIT"
+          python3 Scripts/validation_evidence.py anchor "$BIT101_BASE_COMMIT"
       - name: Run static audit and Swift modules
         if: ${{ (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' && (inputs.full_check || inputs.release_check)) && fromJSON(env.BIT101_CI_PLAN).jobs[env.BIT101_CI_GROUP].execute }}
         env:
@@ -274,14 +274,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 Scripts/ci_evidence.py cache-restore "catalyst-tests"
-      - name: Load target branch coverage baseline
+      - name: Load target branch coverage anchor
         if: ${{ fromJSON(env.BIT101_CI_PLAN).jobs[env.BIT101_CI_GROUP].execute }}
         env:
           GH_TOKEN: ${{ github.token }}
           BIT101_BASE_COMMIT: ${{ github.event.pull_request.base.sha || steps.review.outputs.base_sha }}
         run: |
-          python3 Scripts/ci_evidence.py baseline "$BIT101_BASE_COMMIT"
-          python3 Scripts/validation_evidence.py baseline "$BIT101_BASE_COMMIT"
+          python3 Scripts/ci_evidence.py anchor "$BIT101_BASE_COMMIT"
+          python3 Scripts/validation_evidence.py anchor "$BIT101_BASE_COMMIT"
       - name: Run Mac Catalyst behavior tests
         if: ${{ fromJSON(env.BIT101_CI_PLAN).jobs[env.BIT101_CI_GROUP].execute }}
         run: Scripts/run-extended-tests.sh verify catalyst
@@ -380,14 +380,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 Scripts/ci_evidence.py cache-restore "simulator-app"
-      - name: Load target branch coverage baseline
+      - name: Load target branch coverage anchor
         if: ${{ fromJSON(env.BIT101_CI_PLAN).jobs[env.BIT101_CI_GROUP].execute }}
         env:
           GH_TOKEN: ${{ github.token }}
           BIT101_BASE_COMMIT: ${{ github.event.pull_request.base.sha || steps.review.outputs.base_sha }}
         run: |
-          python3 Scripts/ci_evidence.py baseline "$BIT101_BASE_COMMIT"
-          python3 Scripts/validation_evidence.py baseline "$BIT101_BASE_COMMIT"
+          python3 Scripts/ci_evidence.py anchor "$BIT101_BASE_COMMIT"
+          python3 Scripts/validation_evidence.py anchor "$BIT101_BASE_COMMIT"
       - name: Prepare full iOS Simulator
         if: ${{ fromJSON(env.BIT101_CI_PLAN).jobs[env.BIT101_CI_GROUP].execute }}
         run: Scripts/run-extended-tests.sh simulator prepare
@@ -460,13 +460,13 @@ jobs:
           printf 'base_sha=%s\n' "$base_sha" >> "$GITHUB_OUTPUT"
       - name: Show toolchain
         run: Scripts/build-install-device.sh toolchain
-      - name: Load target branch coverage baseline
+      - name: Load target branch coverage anchor
         env:
           GH_TOKEN: ${{ github.token }}
           BIT101_BASE_COMMIT: ${{ github.event.pull_request.base.sha || steps.review.outputs.base_sha }}
         run: |
-          python3 Scripts/ci_evidence.py baseline "$BIT101_BASE_COMMIT"
-          python3 Scripts/validation_evidence.py baseline "$BIT101_BASE_COMMIT"
+          python3 Scripts/ci_evidence.py anchor "$BIT101_BASE_COMMIT"
+          python3 Scripts/validation_evidence.py anchor "$BIT101_BASE_COMMIT"
       - name: Verify complete Simulator inventory and merged coverage
         env:
           GH_TOKEN: ${{ github.token }}

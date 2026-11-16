@@ -134,7 +134,7 @@ nonisolated final class ScheduleEditingUITests: UIAutomationTestCase {
 
     @MainActor
     func testSchoolDdlSources() throws {
-        app = configureApp(resetStorage: true, ddlFixture: "sources")
+        app = configureApp(resetStorage: true, ddlPreset: "sources")
         let ddl = app.segmentedControls.buttons["DDL"]
         assertUI(ddl.appears(timeout: 10), "日程页应展示 DDL 分页。")
         ddl.tapBriefly()
@@ -193,7 +193,7 @@ nonisolated final class ScheduleEditingUITests: UIAutomationTestCase {
 
     @MainActor
     func testDdlEmptyStateExplainsRetentionWindow() throws {
-        app = configureApp(resetStorage: true, ddlFixture: "overdue")
+        app = configureApp(resetStorage: true, ddlPreset: "overdue")
         tapHeader(app.segmentedControls.buttons["DDL"])
         let explanation = app.staticTexts["1 条日程已超出显示范围。当前滞留天数为 0 天，可在 DDL 设置调整。"]
         assertUI(explanation.appears(timeout: 5), "过期日程的空列表应说明当前显示范围。")
@@ -368,7 +368,7 @@ nonisolated final class ScheduleLayoutUITests: UIAutomationTestCase {
 
     @MainActor
     func testDeadlineWidgetLinkOpensTheDDLSection() throws {
-        app = configureApp(resetStorage: true, ddlFixture: "sources")
+        app = configureApp(resetStorage: true, ddlPreset: "sources")
         defer { Self.endSharedSession() }
         let application = try XCTUnwrap(app.native as? XCUIApplication)
         checkScrollContainers()
@@ -623,7 +623,7 @@ nonisolated final class ScheduleLayoutUITests: UIAutomationTestCase {
         XCTAssertEqual(app.textFields["login.student-id"].insertText("20230002"), "entered")
         XCTAssertEqual(app.textFields["login.student-id"].value as? String, "20230002")
         XCTAssertEqual(app.textFields["login.student-id"].insertText("20230001"), "entered")
-        replaceTextWithKeyboard("fixture-password", in: app.secureTextFields["login.password"])
+        replaceTextWithKeyboard("preset-password", in: app.secureTextFields["login.password"])
         dismissKeyboard()
         XCTAssertTrue(submit.isEnabled)
         XCTAssertEqual(

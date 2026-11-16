@@ -9,7 +9,7 @@ import re
 import sys
 from network_capability_rules import branch_value, execution_index
 
-from ui_design_contracts import (
+from ui_design_specs import (
     COMPONENT_GROUPS,
     COMPONENT_INHERITANCE,
     CONTEXTUAL_COLOR_BYPASSES,
@@ -21,7 +21,7 @@ from ui_design_contracts import (
     DIRECT_OPACITY_ASSIGNMENT,
     DIRECT_OPACITY_LITERAL,
     DIRECT_PLAIN_LIST_STYLE,
-    DIRECT_SEMANTIC_COLOR_RULES,
+    DIRECT_THEMED_COLOR_RULES,
     DIRECT_VISUAL_RULES,
     GROUPED_BROWSER_MASTER_ROLES,
     LOCAL_APP_ALERT_BINDINGS,
@@ -68,7 +68,7 @@ from ui_source_facts import (
 from ui_list_rules import (
     is_interactive_list_row as is_interactive_list_row,
     interactive_list_row_findings as interactive_list_row_findings,
-    list_semantics_findings as list_semantics_findings,
+    list_themes_findings as list_themes_findings,
     check_interactive_list_colors as check_interactive_list_colors,
 )
 from ui_interaction_rules import (
@@ -210,7 +210,7 @@ def text_loading_state_findings(syntax: dict[str, dict]) -> list[str]:
     ]
 
 
-def check_scope_component_contracts(
+def check_scope_component_specs(
     path: Path, facts: dict, scope: list[str], syntax: dict[str, dict], errors: list[str]
 ) -> None:
     scoped_identifiers = {
@@ -262,7 +262,7 @@ def native_ui_rendering_findings(relative: str, code: str, facts: dict) -> list[
     return findings
 
 
-def check_component_contracts(errors: list[str], syntax: dict[str, dict]) -> None:
+def check_component_specs(errors: list[str], syntax: dict[str, dict]) -> None:
     errors.extend(list_row_layout_findings(syntax))
     errors.extend(text_loading_state_findings(syntax))
     sources = {path: source_text(path) for path in swift_files()}
@@ -287,7 +287,7 @@ def check_component_contracts(errors: list[str], syntax: dict[str, dict]) -> Non
         facts = syntax[str(path)]
         errors.extend(native_ui_rendering_findings(str(path.relative_to(ROOT)), source, facts))
         for scope in view_scopes(facts):
-            check_scope_component_contracts(path, facts, scope, syntax, errors)
+            check_scope_component_specs(path, facts, scope, syntax, errors)
 
     # 列表/表单内的图标按语法树调用关系审计，跨行参数与闭包仍保持归属。
     for path in swift_files():
@@ -544,7 +544,7 @@ def check_fonts(errors: list[str], syntax: dict[str, dict]) -> None:
             )
 
 
-def check_design_token_boundaries(errors: list[str], syntax: dict[str, dict]) -> None:
+def check_design_token_borders(errors: list[str], syntax: dict[str, dict]) -> None:
     """透明度数字统一定义在跨 target 基础刻度层。"""
     for path in swift_files():
         if path == PRIMITIVE_OPACITY_SOURCE:

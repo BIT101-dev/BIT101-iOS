@@ -28,7 +28,7 @@ nonisolated enum ScheduleReminderAuthorizationState {
 
 #if canImport(ActivityKit) && !targetEnvironment(macCatalyst)
 import UserNotifications
-import ScheduleContracts
+import ScheduleModels
 import OSLog
 
 @MainActor

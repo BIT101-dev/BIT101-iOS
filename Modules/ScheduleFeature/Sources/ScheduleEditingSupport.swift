@@ -1,6 +1,6 @@
 import DesignSystemKit
-import ScheduleContracts
 import ScheduleDomain
+import ScheduleModels
 import SwiftUI
 
 enum CourseArrangementEditorMode: Hashable, Identifiable {

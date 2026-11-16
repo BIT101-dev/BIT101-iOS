@@ -21,7 +21,7 @@ sys.dont_write_bytecode = True
 
 from validation_environment import environment_context, exchange_identity
 from validation_inputs import includes_input, is_worker_generated, repository_input_names
-from validation_policy import CORE_GROUPS, NETWORK_GROUPS
+from validation_guide import CORE_GROUPS, NETWORK_GROUPS
 
 LIVE_GROUPS = NETWORK_GROUPS | {"audit", "icloud", "icloud-cleanup", "manual-device"}
 LIVE_EVIDENCE_LIFETIME = timedelta(days=1)
@@ -271,7 +271,7 @@ def emergency_update_contents(summary: dict) -> set[str]:
     return {
         request["responseConfiguration"].get("content")
         for item in summary.get("requestEvidence", [])
-        if item.get("probe") == "update.emergency"
+        if item.get("ping") == "update.emergency"
         for request in item.get("requests", [])
         if isinstance(request.get("responseConfiguration"), dict)
     }
@@ -409,8 +409,8 @@ def invalidate_failed_evidence(report: dict, group: str, requested: set[str]) ->
         return []
     network = group in NETWORK_GROUPS
     identity = (lambda item: item) if network else normalized_test_id
-    field = "probes" if network else "tests"
-    inventory = "probeInventory" if network else "executedTests"
+    field = "pings" if network else "tests"
+    inventory = "pingInventory" if network else "executedTests"
     requested = {identity(item) for item in requested}
     if previous := failed.get("lastFullRun"):
         previous["exitCode"] = 1
@@ -503,22 +503,22 @@ def _valid_request_entry(request: object, visible: set[str]) -> bool:
 
 
 def network_requests_complete(required: set[str], value: dict) -> bool:
-    from network_request_contracts import VISIBLE_PARAMETERS, cleanup_requests_complete, complete
-    from validation_policy import SCHOOL_SMS_PROBES
+    from network_request_specs import VISIBLE_PARAMETERS, cleanup_requests_complete, complete
+    from validation_guide import SCHOOL_SMS_PINGS
 
     if value.get("requestEvidenceRequired") is not True:
         return False
-    verified, requested = value.get("verifiedSMSProbes", []), value.get("requestedSMSPurposes", [])
+    verified, requested = value.get("verifiedSMSPings", []), value.get("requestedSMSPurposes", [])
     if not isinstance(verified, list) or not isinstance(requested, list):
         return False
     sms_items = {
-        step.get("probe")
+        step.get("ping")
         for step in verified
         if isinstance(step, dict)
         and isinstance(step.get("purpose"), str)
-        and isinstance(step.get("probe"), str)
+        and isinstance(step.get("ping"), str)
         and step["purpose"] in requested
-        and step["probe"] in SCHOOL_SMS_PROBES.get(step["purpose"], set())
+        and step["ping"] in SCHOOL_SMS_PINGS.get(step["purpose"], set())
     }
     rows = value.get("requestEvidence", [])
     if not isinstance(rows, list):
@@ -541,7 +541,7 @@ def network_requests_complete(required: set[str], value: dict) -> bool:
     for row in rows:
         if (
             not isinstance(row, dict)
-            or not isinstance(row.get("probe"), str)
+            or not isinstance(row.get("ping"), str)
             or not isinstance(row.get("requests"), list)
         ):
             return False
@@ -562,17 +562,17 @@ def network_requests_complete(required: set[str], value: dict) -> bool:
             and "XNXQDM" in expected
         ):
             return False
-        if value.get("scope") == "community-cleanup" and row["probe"] == "community.writes":
+        if value.get("scope") == "community-cleanup" and row["ping"] == "community.writes":
             if expected or not cleanup_requests_complete(row["requests"]):
                 return False
         elif not complete(
-            row["probe"],
+            row["ping"],
             row["requests"],
             expected,
-            allow_sms=value.get("schoolSMSCoverage") == "verified" and row["probe"] in sms_items,
+            allow_sms=value.get("schoolSMSCoverage") == "verified" and row["ping"] in sms_items,
         ):
             return False
-        observed.add(row["probe"])
+        observed.add(row["ping"])
     return bool(required) and required <= observed
 
 
@@ -595,7 +595,7 @@ def report_lock(*, path: Path | None = None):
 
 
 def write_report(report: dict, *, path: Path | None = None, preserve_inputs: bool = True) -> None:
-    from validation_policy import MAXIMUM_REPORT_BYTES
+    from validation_guide import MAXIMUM_REPORT_BYTES
 
     destination = path if path is not None else REPORT
     if preserve_inputs and destination in _REPORT_INPUTS:
@@ -751,8 +751,8 @@ def _local_source_identity(
         report = json.loads(REPORT.read_text(encoding="utf-8")) if REPORT.is_file() else {}
         inputs = report.setdefault("sourceInputs", {"files": {}, "groups": {}})
         if any(
-            name not in dirty_files and len(str(val)) > 1024
-            for name, val in list(inputs.get("files", {}).items())
+            not isinstance(val, dict) or "identity" not in val
+            for val in inputs.get("files", {}).values()
         ):
             inputs["files"] = {}
             inputs["groups"] = {}

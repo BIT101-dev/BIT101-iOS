@@ -218,7 +218,7 @@ struct CommunityRecoveryCompositionTests {
                 MineRootView(
                     dependencies: dependencies, media: media(), posters: posters,
                     settings: settings,
-                    fallbackStudentID: "fixture", onLogout: {}))
+                    fallbackStudentID: "preset", onLogout: {}))
         let (window, _) = try window(NavigationStack { view })
         defer {
             window.isHidden = true
@@ -380,7 +380,7 @@ struct CommunityRecoveryCompositionTests {
             httpClient: HTTPClient(transport: UnusedTransport(), observer: nil),
             baseURL: AppURL.required("https://example.invalid"),
             credentials: {
-                .init(identity: .init(accountIdentifier: "composition-recovery"), cookie: "fixture")
+                .init(identity: .init(accountIdentifier: "composition-recovery"), cookie: "preset")
             }, refresh: { _ in })
     }
 
@@ -504,7 +504,7 @@ struct CommunityRecoveryCompositionTests {
                 useWebView: false, hideMakeupOutliers: false), saveMakeupFilter: { _ in })
         let gallery = GalleryService(session: session(), preferences: { preferences.snapshot })
         let dependencies = GalleryDependencies(
-            webCredentials: .init(cookie: { "fixture" }, changes: Empty().eraseToAnyPublisher()),
+            webCredentials: .init(cookie: { "preset" }, changes: Empty().eraseToAnyPublisher()),
             currentIdentity: { .init(accountIdentifier: domain) }, feed: gallery,
             messageService: service, posterDetail: gallery,
             subscriptions: gallery, reporting: gallery, composer: gallery, images: gallery,

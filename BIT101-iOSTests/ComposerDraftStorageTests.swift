@@ -21,10 +21,10 @@ struct ComposerDraftStorageTests {
         }
         let drafts = store()
         let original = PaperComposerDraftSnapshot(
-            paperID: nil, baselineUpdatedAt: nil,
+            paperID: nil, anchorUpdatedAt: nil,
             title: "新文章", intro: "简介", content: "保留正文", anonymous: false)
         let editing = PaperComposerDraftSnapshot(
-            paperID: 42, baselineUpdatedAt: "saved-version",
+            paperID: 42, anchorUpdatedAt: "saved-version",
             title: "编辑文章", intro: "简介", content: "独立正文", anonymous: true)
         #expect(await drafts.savePaper(original))
         #expect(await drafts.savePaper(editing))

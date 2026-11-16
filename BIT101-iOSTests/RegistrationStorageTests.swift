@@ -28,7 +28,7 @@ extension LoginStorageTests {
             case "/user/webvpn_verify_init":
                 body =
                     #"""
-                    {"salt":"AAAAAAAAAAAAAAAAAAAAAA==","cookie":"fixture","execution":"fixture\#
+                    {"salt":"AAAAAAAAAAAAAAAAAAAAAA==","cookie":"preset","execution":"preset\#
                     ","captcha":""}
                     """#
                     .replacingOccurrences(of: #""captcha":"""#, with: #""captcha":"\#(captcha)""#)
@@ -65,16 +65,16 @@ extension LoginStorageTests {
         let transport = RegistrationResponses()
         let http = HTTPClient(transport: transport, observer: nil)
         transport.loginStatus = 500
-        transport.captcha = "data:image/png;base64,fixture"
+        transport.captcha = "data:image/png;base64,preset"
         let service = LoginService(
             storage: storage,
             apiClient: BIT101APIClient(httpClient: http, noRedirectHTTPClient: http))
         for registration in [false, true] {
             do {
                 if registration {
-                    _ = try await service.verifyRegistration(studentID: "A", password: "fixture")
+                    _ = try await service.verifyRegistration(studentID: "A", password: "preset")
                 } else {
-                    _ = try await service.login(studentID: "A", password: "fixture")
+                    _ = try await service.login(studentID: "A", password: "preset")
                 }
                 Issue.record("Captcha requires an actionable authentication response")
             } catch LoginServiceError.schoolCaptchaRequired {

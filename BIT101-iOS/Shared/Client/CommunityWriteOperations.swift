@@ -11,7 +11,7 @@ import StorageCore
 import TransportCore
 import UIKit
 
-extension CommunityWriteSmoke {
+extension CommunityWriteDrill {
     struct Operations {
         typealias RecordImage = @MainActor (String) throws -> Void
         typealias RecordSubmission = @MainActor () throws -> Void
@@ -157,14 +157,14 @@ extension CommunityWriteSmoke {
         static func production(
             papers: PaperService = PaperService(), courses: CourseService = CourseService(),
             gallery: GalleryService = GalleryService(),
-            mine: MineService = ReleaseNetworkSmokeDependencies.mineService(),
-            followTarget: Int? = nil, courseFixture: NetworkSmokeFixtures? = nil,
+            mine: MineService = ReleaseNetworkDrillDependencies.mineService(),
+            followTarget: Int? = nil, coursePreset: NetworkDrillPresets? = nil,
             verifyImages: @escaping ([CommunityImage]) async throws -> Void = { images in
-                let urls = NetworkSmokePaging.imageURLs(in: images)
+                let urls = NetworkDrillPaging.imageURLs(in: images)
                 guard !urls.isEmpty else { throw URLError(.cannotParseResponse) }
                 for value in urls {
                     guard let url = URL(string: value) else { throw URLError(.badURL) }
-                    _ = try await ReleaseNetworkSmokeDependencies.probeRemoteImage(at: url)
+                    _ = try await ReleaseNetworkDrillDependencies.pingRemoteImage(at: url)
                 }
             }
         ) -> Self {
@@ -172,13 +172,13 @@ extension CommunityWriteSmoke {
                 identity: { AppAccountSession.storage.communityCredentials.identity },
                 account: { try await mine.fetchMyInfo().user.id },
                 course: {
-                    try await fetchCourseID(fixture: courseFixture, courses: courses)
+                    try await fetchCourseID(preset: coursePreset, courses: courses)
                 },
                 create: { kind, text, record, submit in
                     switch kind {
                     case .poster:
                         let image = try await gallery.uploadImage(
-                            data: CommunityWriteMedia.jpeg(), filename: "smoke.jpg")
+                            data: CommunityWriteMedia.jpeg(), filename: "drill.jpg")
                         guard !image.mid.isEmpty else { throw URLError(.cannotParseResponse) }
                         try record(image.mid)
                         return try await Self.submission {
@@ -255,7 +255,7 @@ extension CommunityWriteSmoke {
                     var progress = CommunityPageProgress<Int>()
                     var page = 0
                     while true {
-                        try NetworkSmokePaging.checkSampleBudget(
+                        try NetworkDrillPaging.checkSampleBudget(
                             page: page, items: result.count)
                         let rows = try await gallery.fetchRawComments(
                             objectID: object,
@@ -263,7 +263,7 @@ extension CommunityWriteSmoke {
                         if rows.isEmpty { return result.values.sorted { $0.id < $1.id } }
                         try progress.record(rows.map(\.id))
                         for row in rows { result[row.id] = row }
-                        try NetworkSmokePaging.checkSampleBudget(
+                        try NetworkDrillPaging.checkSampleBudget(
                             page: page, items: result.count)
                         if let identifiers, identifiers.isSubset(of: Set(result.keys)) {
                             return result.values.filter { identifiers.contains($0.id) }
@@ -293,7 +293,7 @@ extension CommunityWriteSmoke {
                         }
                     } else {
                         let image = try await gallery.uploadCommentImage(
-                            data: CommunityWriteMedia.jpeg(), filename: "smoke.jpg")
+                            data: CommunityWriteMedia.jpeg(), filename: "drill.jpg")
                         guard !image.mid.isEmpty else { throw URLError(.cannotParseResponse) }
                         try record(image.mid)
                         value = try await Self.submission {
@@ -336,7 +336,7 @@ extension CommunityWriteSmoke {
                         throw URLError(.cannotParseResponse)
                     }
                     let identity = AppAccountSession.storage.communityCredentials.identity
-                    let posts = try await NetworkSmokePaging.arrayPage(
+                    let posts = try await NetworkDrillPaging.arrayPage(
                         currentIdentity: {
                             AppAccountSession.storage.communityCredentials.identity
                         }, load: { try await mine.fetchUserPosters(userID: id, page: $0) })
@@ -347,14 +347,14 @@ extension CommunityWriteSmoke {
                 }, follow: { try await mine.followUser(id: $0).following })
         }
 
-        private static func fetchCourseID(fixture: NetworkSmokeFixtures?, courses: CourseService)
+        private static func fetchCourseID(preset: NetworkDrillPresets?, courses: CourseService)
             async throws -> Int
         {
-            guard let fixture = fixture, fixture.isValid else {
+            guard let preset = preset, preset.isValid else {
                 throw URLError(.badURL)
             }
-            let course = try await courses.fetchCourse(id: fixture.courseID)
-            guard course.id == fixture.courseID, course.number == fixture.courseNumber
+            let course = try await courses.fetchCourse(id: preset.courseID)
+            guard course.id == preset.courseID, course.number == preset.courseNumber
             else { throw URLError(.cannotParseResponse) }
             return course.id
         }
@@ -367,13 +367,13 @@ extension CommunityWriteSmoke {
             var progress = CommunityPageProgress<Int>()
             var page = 0
             while true {
-                try NetworkSmokePaging.checkSampleBudget(
+                try NetworkDrillPaging.checkSampleBudget(
                     page: page, items: scanned.count)
                 if kind == .poster {
                     let rows = try await mine.fetchMyPosters(page: page)
                     if rows.isEmpty { return result.sorted() }
                     scanned.formUnion(rows.map(\.id))
-                    try NetworkSmokePaging.checkSampleBudget(
+                    try NetworkDrillPaging.checkSampleBudget(
                         page: page, items: scanned.count)
                     try progress.record(rows.map(\.id))
                     result.formUnion(rows.filter { $0.text.contains(text) }.map(\.id))
@@ -382,10 +382,10 @@ extension CommunityWriteSmoke {
                         search: text, order: .newest, page: page)
                     if rows.isEmpty { return result.sorted() }
                     scanned.formUnion(rows.map(\.id))
-                    try NetworkSmokePaging.checkSampleBudget(
+                    try NetworkDrillPaging.checkSampleBudget(
                         page: page, items: scanned.count)
                     try progress.record(rows.map(\.id))
-                    let matchingIDs = try await CommunityWriteSmoke.matchingPaperIDs(
+                    let matchingIDs = try await CommunityWriteDrill.matchingPaperIDs(
                         in: rows, text: text, papers: papers
                     )
                     result.formUnion(matchingIDs)

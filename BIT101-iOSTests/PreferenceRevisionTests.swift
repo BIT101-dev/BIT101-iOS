@@ -253,7 +253,7 @@ extension PreferenceMergeTests {
         let extra = PreferenceJSONValue.string(
             String(
                 repeating: "x",
-                count: ExperimentalPreferenceCloudQuotaPolicy.maximumValueSize * 3 / 4))
+                count: ExperimentalPreferenceCloudQuotaGuide.maximumValueSize * 3 / 4))
         value.cloud.set(
             try JSONEncoder().encode(
                 ExperimentalPreferenceSyncEnvelope(
@@ -273,9 +273,9 @@ extension PreferenceMergeTests {
             #expect(value.cloud.data(forKey: key) == nil)
             let totalBytes = value.cloud.dictionaryRepresentation.values.compactMap { $0 as? Data }
                 .reduce(0) { $0 + $1.count }
-            #expect(totalBytes <= ExperimentalPreferenceCloudQuotaPolicy.maximumValueSize)
+            #expect(totalBytes <= ExperimentalPreferenceCloudQuotaGuide.maximumValueSize)
             #expect(
-                data.count <= ExperimentalPreferenceCloudQuotaPolicy.maximumValueSize
+                data.count <= ExperimentalPreferenceCloudQuotaGuide.maximumValueSize
                     && value.sync.syncIssue == nil)
         }
     }

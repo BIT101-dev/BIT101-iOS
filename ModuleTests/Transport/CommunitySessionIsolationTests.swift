@@ -10,12 +10,12 @@ struct CommunitySessionIsolationTests {
     func publicReadingContinues(privateOnly: Bool) async throws {
         let credentials = Credentials()
         let coordinator = CommunitySessionRefreshCoordinator()
-        let gate = RestoreGate()
+        let latch = RestoreLatch()
         var cookies: [String?] = []
         var finished = false
         func restore(_ observed: CommunityCredentials) async throws {
             try await coordinator.refresh(observed: observed, current: { credentials.snapshot }) {
-                await gate.restore()
+                await latch.restore()
                 try Task.checkCancellation()
                 credentials.cookie = "fresh"
             }
@@ -45,17 +45,17 @@ struct CommunitySessionIsolationTests {
         defer {
             reading.cancel()
             coordinator.cancel()
-            gate.finish()
+            latch.finish()
         }
-        try await gate.waitUntilStarted()
+        try await latch.waitUntilStarted()
         if !privateOnly {
             let first = try await reading.value
             #expect(first.value.id == 1 && !first.isAuthenticated && !finished)
             let second: CommunityAPIResponse<Receipt> = try await client.response(
                 path: "papers", authentication: .optional)
-            #expect(!second.isAuthenticated && gate.calls == 1)
+            #expect(!second.isAuthenticated && latch.calls == 1)
         }
-        gate.finish()
+        latch.finish()
         try await waitForTestEvent { finished }
         #expect(credentials.cookie == "fresh")
         let result = try await reading.value
@@ -68,26 +68,26 @@ struct CommunitySessionIsolationTests {
     @Test(.timeLimit(.minutes(1))) func ownedBackgroundRecoveryEnds() async throws {
         let credentials = Credentials()
         let coordinator = CommunitySessionRefreshCoordinator()
-        let gate = RestoreGate()
+        let latch = RestoreLatch()
         var finished = false
         coordinator.start(observed: credentials.snapshot) {
             defer { finished = true }
             try await coordinator.refresh(
                 observed: credentials.snapshot, current: { credentials.snapshot }
             ) {
-                await gate.restore()
+                await latch.restore()
                 try Task.checkCancellation()
                 credentials.cookie = "late"
             }
         }
         defer {
             coordinator.cancel()
-            gate.finish()
+            latch.finish()
         }
-        try await gate.waitUntilStarted()
+        try await latch.waitUntilStarted()
         coordinator.cancel()
         try await waitForTestEvent { finished }
-        gate.finish()
+        latch.finish()
         #expect(credentials.cookie == "cookie-a")
     }
 
@@ -120,7 +120,7 @@ struct CommunitySessionIsolationTests {
         if ["cancel", "account"].contains(scenario) {
             do {
                 _ = try await client.requestData(path: "papers", authentication: .optional)
-                Issue.record("Cancelled reads preserve their boundary")
+                Issue.record("Cancelled reads preserve their border")
             } catch { #expect(TaskCancellation.matches(error)) }
             #expect(cookies == ["cookie-a"])
         } else {
@@ -231,7 +231,7 @@ struct CommunitySessionIsolationTests {
         do {
             let _: Receipt = try await client.request(
                 path: path, method: "POST", mutation: .creation)
-            Issue.record("Creation fixture must fail")
+            Issue.record("Creation preset must fail")
         } catch {
             #expect(
                 (error is CommunityCreateOutcomeUnknown) == ![
@@ -307,11 +307,11 @@ struct CommunitySessionIsolationTests {
         await #expect(throws: CancellationError.self) { try await client.requestData(path: "user") }
     }
 
-    @Test(.timeLimit(.minutes(1))) func refreshCancelKeepsCancelSemantics() async {
+    @Test(.timeLimit(.minutes(1))) func refreshCancelKeepsCancelThemes() async {
         await assertRefreshError(CancellationError(), expected: CancellationError.self)
     }
 
-    @Test(.timeLimit(.minutes(1))) func refreshTimeoutKeepsTransportSemantics() async {
+    @Test(.timeLimit(.minutes(1))) func refreshTimeoutKeepsTransportThemes() async {
         await assertRefreshError(URLError(.timedOut), expected: URLError.self)
     }
 
@@ -341,7 +341,7 @@ struct CommunitySessionIsolationTests {
         }
     }
 
-    @Test(.timeLimit(.minutes(1))) func endpointCanChooseItsRetryPolicy() async {
+    @Test(.timeLimit(.minutes(1))) func endpointCanChooseItsRetryGuide() async {
         let credentials = Credentials()
         var requests = 0
         let transport = Transport { request in
@@ -352,9 +352,9 @@ struct CommunitySessionIsolationTests {
             httpClient: HTTPClient(transport: transport, observer: nil),
             baseURL: AppURL.required("https://example.invalid"), errorDomain: "test",
             credentials: { credentials.snapshot },
-            refreshHandler: { _ in Issue.record("Endpoint retry policy owns refresh admission") })
+            refreshHandler: { _ in Issue.record("Endpoint retry guide owns refresh admission") })
         await #expect(throws: Failure.self) {
-            try await client.requestVoid(path: "action", method: "POST", retryPolicy: .never)
+            try await client.requestVoid(path: "action", method: "POST", retryGuide: .never)
         }
         #expect(requests == 1)
     }
@@ -382,29 +382,29 @@ struct CommunitySessionIsolationTests {
     func cancelReleasesWaiter(allConsumers: Bool) async throws {
         let credentials = Credentials()
         let coordinator = CommunitySessionRefreshCoordinator()
-        let gate = RestoreGate()
+        let latch = RestoreLatch()
         var cancelled = false
         let first = Task {
             do {
                 try await coordinator.refresh(
                     observed: credentials.snapshot, current: { credentials.snapshot },
-                    restore: { await gate.restore() })
+                    restore: { await latch.restore() })
             } catch is CancellationError { cancelled = true } catch { Issue.record(error) }
         }
-        try await gate.waitUntilStarted()
+        try await latch.waitUntilStarted()
         let second =
             allConsumers
             ? nil
             : Task {
                 try await coordinator.refresh(
                     observed: credentials.snapshot, current: { credentials.snapshot },
-                    restore: { await gate.restore() })
+                    restore: { await latch.restore() })
             }
         if second != nil { await Task.yield() }
         first.cancel()
         try await waitForTestEvent { cancelled }
-        #expect(gate.calls == 1)
-        gate.finish()
+        #expect(latch.calls == 1)
+        latch.finish()
         await first.value
         try await second?.value
         if allConsumers {
@@ -416,7 +416,7 @@ struct CommunitySessionIsolationTests {
         }
     }
 
-    private final class RestoreGate {
+    private final class RestoreLatch {
         var calls = 0
         private var completion: CheckedContinuation<Void, Never>?
         func restore() async {
@@ -435,13 +435,13 @@ struct CommunitySessionIsolationTests {
     @Test(.timeLimit(.minutes(1))) func concurrentRequestsShareOneSession() async throws {
         let credentials = Credentials()
         let coordinator = CommunitySessionRefreshCoordinator()
-        let gate = RestoreGate()
+        let latch = RestoreLatch()
         let first = Task {
             try await coordinator.refresh(
                 observed: credentials.snapshot, current: { credentials.snapshot },
-                restore: { await gate.restore() })
+                restore: { await latch.restore() })
         }
-        try await gate.waitUntilStarted()
+        try await latch.waitUntilStarted()
         var joined = false
         let second = Task {
             joined = true
@@ -452,37 +452,37 @@ struct CommunitySessionIsolationTests {
         defer {
             first.cancel()
             second.cancel()
-            gate.finish()
+            latch.finish()
         }
         try await waitForTestEvent { joined }
-        #expect(gate.calls == 1)
-        gate.finish()
+        #expect(latch.calls == 1)
+        latch.finish()
         try await first.value
         try await second.value
     }
 
     @Test(.timeLimit(.minutes(1))) func sessionCoordinatorsOwnTheirRestoreTasks() async throws {
         let credentials = Credentials()
-        let firstGate = RestoreGate()
-        let secondGate = RestoreGate()
+        let firstLatch = RestoreLatch()
+        let secondLatch = RestoreLatch()
         let firstCoordinator = CommunitySessionRefreshCoordinator()
         let secondCoordinator = CommunitySessionRefreshCoordinator()
         let first = Task {
             try await firstCoordinator.refresh(
                 observed: credentials.snapshot, current: { credentials.snapshot },
-                restore: { await firstGate.restore() })
+                restore: { await firstLatch.restore() })
         }
-        try await firstGate.waitUntilStarted()
+        try await firstLatch.waitUntilStarted()
         let second = Task {
             try await secondCoordinator.refresh(
                 observed: credentials.snapshot, current: { credentials.snapshot },
-                restore: { await secondGate.restore() })
+                restore: { await secondLatch.restore() })
         }
-        try await secondGate.waitUntilStarted()
-        #expect(firstGate.calls == 1)
-        #expect(secondGate.calls == 1)
-        firstGate.finish()
-        secondGate.finish()
+        try await secondLatch.waitUntilStarted()
+        #expect(firstLatch.calls == 1)
+        #expect(secondLatch.calls == 1)
+        firstLatch.finish()
+        secondLatch.finish()
         try await first.value
         try await second.value
     }

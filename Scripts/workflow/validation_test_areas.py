@@ -1,22 +1,22 @@
-"""Declare App test inventories and verify smoke capability coverage."""
+"""Declare App test inventories and verify drill capability coverage."""
 
 from functools import cache, lru_cache
 from pathlib import Path
 import re
 
-from smoke_call_graph import (
+from drill_call_graph import (
     _build_enum_syntax_index,
     _is_owner_path,
     _resolve_case_iterable_count,
-    platform_smoke_calls as platform_smoke_calls,
-    reachable_smoke_calls as reachable_smoke_calls,
-    smoke_receiver_resolver,
+    platform_drill_calls as platform_drill_calls,
+    reachable_drill_calls as reachable_drill_calls,
+    drill_receiver_resolver,
 )
 from swift_scope_facts import forward_reachable
 from swift_source_index import swift_test_index_sources
 from validation_compilation import active_swift_source
-from validation_media import fixture_resource_findings as fixture_resource_findings
-from validation_policy import (
+from validation_media import preset_resource_findings as preset_resource_findings
+from validation_guide import (
     SERVICE_CAPABILITY_RULES,
     manual_capabilities as manual_capabilities,
     resolve_capability_target,
@@ -33,8 +33,8 @@ TEST_AREA_SUITES = {
         "CloudSyncPresentationTests",
         "CourseLookupMatcherTests",
         "CourseScheduleRowParserTests",
-        "ErrorReportAndSchedulePolicyTests",
-        "ExtendedSchedulePolicyTests",
+        "ErrorReportAndScheduleGuideTests",
+        "ExtendedScheduleGuideTests",
         "ReminderContextTests",
         "ReminderPlannerTests",
         "ScheduleCacheMigrationTests",
@@ -45,7 +45,7 @@ TEST_AREA_SUITES = {
         "ScheduleCourseSyncCoordinatorTests",
         "ScheduleDDLEditorTests",
         "ScheduleICSParserTests",
-        "ScheduleModuleBoundaryTests",
+        "ScheduleModuleBorderTests",
         "ScheduleNotificationTimeZoneTests",
         "ScheduleShareCodeCodecTests",
         "ScheduleSystemCalendarEventBuilderTests",
@@ -61,11 +61,11 @@ TEST_AREA_SUITES = {
         "AppLocalDataOwnershipTests",
         "AppLocalDataResourceTests",
         "AppPageInteractionTests",
-        "AppSettingsPersistenceBoundaryTests",
+        "AppSettingsPersistenceBorderTests",
         "AppUpdateCheckerTests",
         "CampusMapLocationTests",
         "ComposerDraftStorageTests",
-        "ErrorReportAndSchedulePolicyTests",
+        "ErrorReportAndScheduleGuideTests",
         "ErrorReportURLRedactionTests",
         "ExperimentalPreferenceCloudSyncTests",
         "NetworkDiagnosticSupportTests",
@@ -73,7 +73,7 @@ TEST_AREA_SUITES = {
         "CommunityRecoveryCompositionTests",
         "FeatureCompositionTests",
         "GalleryRecommendationPrefetchTests",
-        "ICloudSmokeEvidenceTests",
+        "ICloudDrillEvidenceTests",
         "ImageCacheDiskQuotaTests",
         "InfrastructureTests",
         "KeyboardAccessoryOwnershipTests",
@@ -81,21 +81,21 @@ TEST_AREA_SUITES = {
         "MediaDependencyTests",
         "MediaPresentationTests",
         "NetworkClientTests",
-        "NetworkSmokeSMSPromptTests",
+        "NetworkDrillSMSPromptTests",
         "PaperCommentPagingTests",
         "PaperContentRecoveryTests",
         "NetworkEvidenceProjectionTests",
-        "NetworkSmokeCoverageTests",
-        "NetworkSmokeExternalContentTests",
-        "NetworkSmokeRegressionContractTests",
+        "NetworkDrillCoverageTests",
+        "NetworkDrillExternalContentTests",
+        "NetworkDrillDriftSpecTests",
         "NetworkBusinessDiagnosticsTests",
         "TrustedTranscriptRecoveryTests",
         "MaintenancePerformanceTests",
         "PersistentBackupPreparationTests",
         "PreferenceCloudPayloadTests",
         "PreferenceMergeTests",
-        "ReleaseNetworkSmokeLifecycleTests",
-        "ReleaseRuntimeContractTests",
+        "ReleaseNetworkDrillLifecycleTests",
+        "ReleaseRuntimeSpecTests",
         "SchoolCookieIsolationTests",
         "ScoreCacheDiskRepositoryTests",
         "ScorePresentationTests",
@@ -119,10 +119,10 @@ TEST_AREA_SUITES = {
     },
 }
 
-SMOKE_ONLY_SUITES = (
-    "ReleaseNetworkSmokeTests",
-    "NetworkSmokeRegressionTests",
-    "ICloudCrossDeviceSmokeTests",
+DRILL_ONLY_SUITES = (
+    "ReleaseNetworkDrillTests",
+    "NetworkDrillDriftTests",
+    "ICloudCrossDeviceDrillTests",
 )
 
 
@@ -205,9 +205,9 @@ def network_capability_findings(
     from validation_manual import MANUAL_DEVICE_CHECKS, MANUAL_SCENARIOS
 
     index = exec_index if exec_index is not None else execution_index(index)
-    actual, reachable = precomputed or (business_methods(index), reachable_smoke_calls(index))
+    actual, reachable = precomputed or (business_methods(index), reachable_drill_calls(index))
     types = SwiftTypeIndex(index)
-    receiver_owner = smoke_receiver_resolver(index)
+    receiver_owner = drill_receiver_resolver(index)
     reachable_capabilities, _ = _collect_reachable_capabilities(
         index, actual, reachable, types, receiver_owner
     )
@@ -321,19 +321,19 @@ def test_selectors(group: str) -> dict[str, str]:
         return {
             test: selector
             for test, selector in selectors.items()
-            if test.split("/", 1)[0] not in SMOKE_ONLY_SUITES
+            if test.split("/", 1)[0] not in DRILL_ONLY_SUITES
         }
-    if group == "network-smoke":
+    if group == "network-drill":
         return {
             test: selector
             for test, selector in selectors.items()
-            if test.split("/", 1)[0] in {"ReleaseNetworkSmokeTests", "NetworkSmokeRegressionTests"}
+            if test.split("/", 1)[0] in {"ReleaseNetworkDrillTests", "NetworkDrillDriftTests"}
         }
-    if group in {"icloud", "icloud-smoke"}:
+    if group in {"icloud", "icloud-drill"}:
         return {
             test: selector
             for test, selector in selectors.items()
-            if test.split("/", 1)[0] == "ICloudCrossDeviceSmokeTests"
+            if test.split("/", 1)[0] == "ICloudCrossDeviceDrillTests"
         }
     return selectors
 

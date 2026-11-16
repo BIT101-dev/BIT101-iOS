@@ -12,23 +12,23 @@ struct CourseDetailTests {
     @Test(.timeLimit(.minutes(1)), arguments: [false, true])
     func courseLikeWaitsUsersConfirmedState(readFails: Bool) async throws {
         let service = Service()
-        let gate = Gate()
+        let latch = Latch()
         let viewModel = model(service)
         service.detailResult =
             readFails
             ? .failure(URLError(.timedOut)) : .success(Self.detail.updatingLike(true, likeNum: 9))
-        service.firstDetailGate = gate
+        service.firstDetailLatch = latch
         await viewModel.likeCourse()
         #expect(!viewModel.hasKnownLikeState && service.likedObjects.isEmpty)
         let loading = Task { await viewModel.refresh() }
         defer {
             loading.cancel()
-            gate.resume()
+            latch.resume()
         }
-        try await gate.waitForEntry()
+        try await latch.waitForEntry()
         await viewModel.likeCourse()
         #expect(service.likedObjects.isEmpty)
-        gate.resume()
+        latch.resume()
         await loading.value
         if readFails {
             await viewModel.likeCourse()
@@ -43,8 +43,8 @@ struct CourseDetailTests {
     @Test(.timeLimit(.minutes(1)))
     func hydratedCourseStartsIndependentHistory() async throws {
         let service = Service()
-        let gate = Gate()
-        service.commentReadGate = gate
+        let latch = Latch()
+        service.commentReadLatch = latch
         let resolved = try await CourseEvaluationRouteResolver(
             listService: service, detailService: service
         )
@@ -56,14 +56,14 @@ struct CourseDetailTests {
         let loading = Task { await viewModel.bootstrapIfNeeded() }
         defer {
             loading.cancel()
-            gate.resume()
+            latch.resume()
         }
-        try await gate.waitForEntry()
+        try await latch.waitForEntry()
         await viewModel.loadHistoryGradesIfNeeded()
         #expect(service.detailCalls == 1 && service.historyNumbers == ["CS101"])
         #expect(
             viewModel.historyGradeStatus == .loaded && viewModel.commentState.status == .loading)
-        gate.resume()
+        latch.resume()
         await loading.value
         service.commentResult = .failure(URLError(.networkConnectionLost))
         await viewModel.refreshComments()
@@ -77,21 +77,21 @@ struct CourseDetailTests {
 
     @Test(.timeLimit(.minutes(1))) func commentsAppearWhileCourseDetailsArePending() async throws {
         let service = Service()
-        let gate = Gate()
-        service.firstDetailGate = gate
+        let latch = Latch()
+        service.firstDetailLatch = latch
         service.commentResult = .success([Self.comment(1)])
         let viewModel = model(service)
         let loading = Task { await viewModel.refresh() }
         defer {
             loading.cancel()
-            gate.resume()
+            latch.resume()
         }
-        try await gate.waitForEntry()
+        try await latch.waitForEntry()
         try await waitForTestEvent { !service.commentRequests.isEmpty }
         #expect(
             viewModel.commentState.status == .loaded
                 && viewModel.commentState.items.map(\.id) == [1])
-        gate.resume()
+        latch.resume()
         await loading.value
         #expect(viewModel.status == .loaded)
     }
@@ -170,7 +170,7 @@ struct CourseDetailTests {
         likeNum: 1, commentNum: 2, rate: 8, teachersName: " 教师 ", teachersNumber: " T1 ",
         like: false)
 
-    private final class Gate {
+    private final class Latch {
         var pending: CheckedContinuation<Void, Never>?
         func pause() async {
             await withCheckedContinuation { pending = $0 }
@@ -199,10 +199,10 @@ struct CourseDetailTests {
         var submitted: (String, String, String?, Int?, Bool, Int?)?
         var submissionError: (any Error)?
         var submissionCount = 0
-        var firstDetailGate: Gate?
-        var commentGate: Gate?
-        var commentReadGate: Gate?
-        var likeGate: Gate?
+        var firstDetailLatch: Latch?
+        var commentLatch: Latch?
+        var commentReadLatch: Latch?
+        var likeLatch: Latch?
         var likeError: (any Error)?
         var suspendRequests = false
         var enteredRequests: Set<String> = []
@@ -219,9 +219,9 @@ struct CourseDetailTests {
             detailCalls += 1
             try await pauseIfRequested("body")
             let captured = detailResult
-            if let gate = firstDetailGate {
-                firstDetailGate = nil
-                await gate.pause()
+            if let latch = firstDetailLatch {
+                firstDetailLatch = nil
+                await latch.pause()
             }
             return try captured.get()
         }
@@ -235,17 +235,17 @@ struct CourseDetailTests {
             let captured =
                 page.flatMap { pages[$0] }.map { Result<[CommunityComment], Error>.success($0) }
                 ?? commentResult
-            if let gate = commentReadGate {
-                commentReadGate = nil
-                await gate.pause()
+            if let latch = commentReadLatch {
+                commentReadLatch = nil
+                await latch.pause()
             }
             return try captured.get()
         }
         func like(objectID: String) async throws -> CommunityLikeResult {
             likedObjects.append(objectID)
-            if let gate = likeGate {
-                likeGate = nil
-                await gate.pause()
+            if let latch = likeLatch {
+                likeLatch = nil
+                await latch.pause()
             }
             if let likeError { throw likeError }
             return CommunityLikeResult(like: true, likeNum: 9)
@@ -256,9 +256,9 @@ struct CourseDetailTests {
         ) async throws -> CommunityComment {
             submissionCount += 1
             submitted = (objectID, text, replyObjectID, replyUID, anonymous, rate)
-            if let gate = commentGate {
-                commentGate = nil
-                await gate.pause()
+            if let latch = commentLatch {
+                commentLatch = nil
+                await latch.pause()
             }
             try Task.checkCancellation()
             if let submissionError { throw submissionError }
@@ -333,8 +333,8 @@ struct CourseDetailTests {
 
     @Test(.timeLimit(.minutes(1))) func cancelledCommentSubmissionRetainsNewEditor() async throws {
         let service = Service()
-        let gate = Gate()
-        service.commentGate = gate
+        let latch = Latch()
+        service.commentLatch = latch
         let viewModel = model(service)
         var editor = "first"
         let submission = Task {
@@ -344,10 +344,10 @@ struct CourseDetailTests {
                 editor = ""
             }
         }
-        try await gate.waitForEntry()
+        try await latch.waitForEntry()
         submission.cancel()
         editor = "reopened"
-        gate.resume()
+        latch.resume()
         await submission.value
         #expect(
             editor == "reopened" && viewModel.alert == nil && viewModel.isSubmittingComment == false
@@ -455,24 +455,24 @@ struct CourseDetailTests {
         service.commentResult = .success([comment])
         let viewModel = model(service)
         await viewModel.refresh()
-        let readGate = Gate()
-        let likeGate = Gate()
-        service.commentReadGate = readGate
-        service.likeGate = likeGate
+        let readLatch = Latch()
+        let likeLatch = Latch()
+        service.commentReadLatch = readLatch
+        service.likeLatch = likeLatch
         if readFails { service.commentResult = .failure(URLError(.timedOut)) }
         let refresh = Task { await viewModel.refresh() }
-        try await readGate.waitForEntry()
+        try await readLatch.waitForEntry()
         let like = Task { await viewModel.likeComment(comment.sub[0]) }
-        try await likeGate.waitForEntry()
+        try await likeLatch.waitForEntry()
         if likeFinishesFirst {
-            likeGate.resume()
+            likeLatch.resume()
             await like.value
-            readGate.resume()
+            readLatch.resume()
             await refresh.value
         } else {
-            readGate.resume()
+            readLatch.resume()
             await refresh.value
-            likeGate.resume()
+            likeLatch.resume()
             await like.value
         }
         #expect(viewModel.commentState.items.first?.sub.first?.like == true)
@@ -482,14 +482,14 @@ struct CourseDetailTests {
 
     @Test(.timeLimit(.minutes(1))) func supersededCourseRefreshKeepsTheNewerDetail() async throws {
         let service = Service()
-        let gate = Gate()
-        service.firstDetailGate = gate
+        let latch = Latch()
+        service.firstDetailLatch = latch
         let viewModel = model(service)
         let old = Task { await viewModel.refresh() }
-        try await gate.waitForEntry()
+        try await latch.waitForEntry()
         service.detailResult = .success(Self.detail.updatingLike(true, likeNum: 77))
         await viewModel.refresh()
-        gate.resume()
+        latch.resume()
         await old.value
         #expect(viewModel.resolvedLikeNum == 77 && viewModel.isCourseLiked)
     }
@@ -497,27 +497,27 @@ struct CourseDetailTests {
     @Test(.timeLimit(.minutes(1)), arguments: [false, true])
     func successfulCourseLikeSurvivesOlderRead(likeStartsFirst: Bool) async throws {
         let service = Service()
-        let detailGate = Gate()
-        let likeGate = Gate()
+        let detailLatch = Latch()
+        let likeLatch = Latch()
         let viewModel = model(service)
         await viewModel.refresh()
-        service.firstDetailGate = detailGate
+        service.firstDetailLatch = detailLatch
         var like: Task<Void, Never>?
         if likeStartsFirst {
-            service.likeGate = likeGate
+            service.likeLatch = likeLatch
             like = Task { await viewModel.likeCourse() }
-            try await likeGate.waitForEntry()
+            try await likeLatch.waitForEntry()
         }
         let refresh = Task { await viewModel.refresh() }
-        try await detailGate.waitForEntry()
+        try await detailLatch.waitForEntry()
         if let like {
-            likeGate.resume()
+            likeLatch.resume()
             await like.value
         } else {
             await viewModel.likeCourse()
         }
         #expect(viewModel.isCourseLiked && viewModel.resolvedLikeNum == 9)
-        detailGate.resume()
+        detailLatch.resume()
         await refresh.value
         #expect(viewModel.isCourseLiked && viewModel.resolvedLikeNum == 9)
         #expect(viewModel.resolvedName == Self.detail.name)

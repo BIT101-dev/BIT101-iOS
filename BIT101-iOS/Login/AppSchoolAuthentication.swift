@@ -16,19 +16,19 @@ struct SchoolIdentityVerification {
 enum AppNativeSchoolAuthentication {
     static let shared = make()
     #if DEBUG
-    static var smokeSMSCodeHandler: SchoolSMSCodeHandler?
+    static var drillSMSCodeHandler: SchoolSMSCodeHandler?
     #endif
 
     static func make(
         state: TeachingCenterSessionState = AppSchoolSession.teachingCenter,
-        productionPolicy: Bool = false
+        productionGuide: Bool = false
     ) -> NativeSchoolAuthenticator {
         let manual = NetworkSessionPool.schoolCASTransport(
-            state: state, followsRedirects: false, productionPolicy: productionPolicy)
+            state: state, followsRedirects: false, productionGuide: productionGuide)
         let api = BIT101APIClient(
             httpClient: HTTPClient(
                 transport: NetworkSessionPool.schoolCASTransport(
-                    state: state, followsRedirects: true, productionPolicy: productionPolicy)),
+                    state: state, followsRedirects: true, productionGuide: productionGuide)),
             noRedirectHTTPClient: HTTPClient(transport: manual),
             schoolCookieStorage: { state.cookieStorage })
         let restorer = AppScheduleSchoolSessionRestorer(restore: {
@@ -47,7 +47,7 @@ enum AppNativeSchoolAuthentication {
             state: state, credentials: AppAccountSession.storage, restorer: restorer, api: api,
             client: HTTPClient(transport: manual),
             smsTransport: NetworkSessionPool.teachingCenter(
-                state: state, productionPolicy: productionPolicy),
+                state: state, productionGuide: productionGuide),
             acceptingServiceTicket: false,
             updateCredentials: { try await AppAccountSession.storage.updateSchoolCredentials() })
     }
@@ -111,8 +111,8 @@ enum AppNativeSchoolAuthentication {
         let secondFactor: (SchoolSecondFactorContext) async throws -> Void = { context in
             let handler: SchoolSMSCodeHandler
             #if DEBUG
-            if AppFileDirectories.isRunningNetworkSmoke || Self.smokeSMSCodeHandler != nil {
-                guard let configured = Self.smokeSMSCodeHandler else {
+            if AppFileDirectories.isRunningNetworkDrill || Self.drillSMSCodeHandler != nil {
+                guard let configured = Self.drillSMSCodeHandler else {
                     throw ScheduleServiceError.schoolSecondFactorRequired
                 }
                 handler = configured

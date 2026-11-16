@@ -99,7 +99,7 @@ struct ScheduleRepositoryReconciliationTests {
                 return .loaded(disk)
             },
             save: { cache, _, _ in
-                guard cache.cloudSyncBaselineRecordTag == disk.cloudSyncBaselineRecordTag else {
+                guard cache.cloudSyncAnchorRecordTag == disk.cloudSyncAnchorRecordTag else {
                     throw CocoaError(.fileWriteUnknown)
                 }
                 disk = cache
@@ -107,7 +107,7 @@ struct ScheduleRepositoryReconciliationTests {
         await repository.loadIfNeeded()
         repository.courseState.primaryScheduleTitle = "本机"
         disk.primaryScheduleTitle = "同步"
-        disk.cloudSyncBaselineRecordTag = "new-version"
+        disk.cloudSyncAnchorRecordTag = "new-version"
         #expect(await repository.persistAndWait() == false)
         pauseRead = true
         let choice = Task { await repository.resolveStorageConflict(.keepLocal) }
@@ -183,8 +183,8 @@ struct ScheduleRepositoryReconciliationTests {
             userStateMatches: ScheduleCloudSyncState.matches)
         var initial = ScheduleCache()
         initial.iCloudSyncEnabled = true
-        initial.cloudSyncBaselineRecordTag = "initial"
-        initial.syncData.cloudSyncBaselineUserState = try ScheduleCloudStateMerge.baseline(
+        initial.cloudSyncAnchorRecordTag = "initial"
+        initial.syncData.cloudSyncAnchorUserState = try ScheduleCloudStateMerge.anchor(
             for: initial)
         try await write(initial, to: store, account: account)
         let changes = PassthroughSubject<AppStorageSession, Never>()
@@ -210,8 +210,8 @@ struct ScheduleRepositoryReconciliationTests {
         try await waitForTestEvent { pending != nil }
         var remote = initial
         remote.primaryScheduleTitle = "同步标题"
-        remote.cloudSyncBaselineRecordTag = "remote"
-        remote.syncData.cloudSyncBaselineUserState = try ScheduleCloudStateMerge.baseline(
+        remote.cloudSyncAnchorRecordTag = "remote"
+        remote.syncData.cloudSyncAnchorUserState = try ScheduleCloudStateMerge.anchor(
             for: remote)
         try await write(remote, to: store, account: account)
         changes.send(account)
@@ -228,7 +228,7 @@ struct ScheduleRepositoryReconciliationTests {
         if let second { #expect(await second.value) } else { #expect(repository.notice == nil) }
         let result = try #require(await store.load(for: account).cacheIfReadable)
         #expect(result.primaryScheduleTitle == "同步标题" && result.showSunday == false)
-        #expect(result.showSaturday == !queuedEdit && result.cloudSyncBaselineRecordTag == "remote")
+        #expect(result.showSaturday == !queuedEdit && result.cloudSyncAnchorRecordTag == "remote")
         #expect(repository.persistenceSnapshot.primaryScheduleTitle == "同步标题")
         repository.presentationPreferences.showExamInfo = false
         #expect(await repository.persistAndWait())
@@ -243,7 +243,7 @@ struct ScheduleRepositoryReconciliationTests {
             files: ModuleScoreFiles(), storageRoot: URL(fileURLWithPath: "/repository-choice"),
             userStateMatches: ScheduleCloudSyncState.matches)
         var initial = ScheduleCache()
-        initial.cloudSyncBaselineRecordTag = "initial"
+        initial.cloudSyncAnchorRecordTag = "initial"
         initial.currentTerm = "term"
         initial.courseData.store(
             TermScheduleSnapshot(
@@ -283,7 +283,7 @@ struct ScheduleRepositoryReconciliationTests {
         var remote = initial
         remote.primaryScheduleTitle = "同步标题"
         remote.showSaturday = false
-        remote.cloudSyncBaselineRecordTag = "remote"
+        remote.cloudSyncAnchorRecordTag = "remote"
         try await write(remote, to: store, account: account)
         #expect(await repository.persistAndWait() == false && repository.hasPersistenceConflict)
         #expect(repository.persistenceSnapshot.primaryScheduleTitle == "本机标题")

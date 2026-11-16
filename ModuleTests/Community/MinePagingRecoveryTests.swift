@@ -467,26 +467,26 @@ struct MineLifecycleTests {
 
     @Test(.timeLimit(.minutes(1))) func profileSupersedesDelayedResponse() async throws {
         let service = PagingMineService()
-        let gate = ListRequestGate<[CommunityPoster]>()
-        service.posters = { page in page == 0 ? [listPoster(1)] : try await gate.request() }
+        let latch = ListRequestLatch<[CommunityPoster]>()
+        service.posters = { page in page == 0 ? [listPoster(1)] : try await latch.request() }
         let model = MineViewModel(service: service)
         await model.refreshPosters()
         let pending = Task { await model.loadMorePostersIfNeeded(currentPoster: listPoster(1)) }
-        try await gate.waitUntilRequested()
+        try await latch.waitUntilRequested()
         service.posters = { _ in [listPoster(3)] }
         await model.refreshPosters()
-        gate.finish([listPoster(2)])
+        latch.finish([listPoster(2)])
         await pending.value
         #expect(model.posterState.items.map(\.id) == [3])
         #expect(model.posterState.nextPage == 1)
-        let profileGate = ListRequestGate<MineUserInfo>()
+        let profileLatch = ListRequestLatch<MineUserInfo>()
         let info = try await service.profile()
-        service.profile = { try await profileGate.request() }
+        service.profile = { try await profileLatch.request() }
         let first = Task { await model.refreshProfile() }
-        try await profileGate.waitUntilRequested()
+        try await profileLatch.waitUntilRequested()
         service.profile = { throw URLError(.networkConnectionLost) }
         await model.refreshProfile()
-        profileGate.finish(info)
+        profileLatch.finish(info)
         await first.value
         #expect(model.userInfo == nil)
         #expect(
@@ -544,13 +544,13 @@ struct MineLifecycleTests {
         let info = MineUserInfo(
             user: listUser(1), followingNum: 0, followerNum: 0, following: false, follower: false,
             own: true)
-        let gate = ListRequestGate<MineUserInfo>()
-        service.profile = { try await gate.request() }
+        let latch = ListRequestLatch<MineUserInfo>()
+        service.profile = { try await latch.request() }
         let model = MineViewModel(service: service)
         let pending = Task { await model.refreshProfile() }
-        try await gate.waitUntilRequested()
+        try await latch.waitUntilRequested()
         pending.cancel()
-        gate.finish(info)
+        latch.finish(info)
         await pending.value
         #expect(model.userInfo == nil)
         #expect(model.profileStatus == .idle)
@@ -565,24 +565,24 @@ struct MineLifecycleTests {
         let confirmed = MineUserInfo(
             user: listUser(1), followingNum: 2, followerNum: 4,
             following: true, follower: false, own: false)
-        let gate = ListRequestGate<Bool>()
+        let latch = ListRequestLatch<Bool>()
         service.profile = {
-            if cancelDuringReconciliation { _ = try await gate.request() }
+            if cancelDuringReconciliation { _ = try await latch.request() }
             return confirmed
         }
         service.follow = {
-            if !cancelDuringReconciliation { _ = try await gate.request() }
+            if !cancelDuringReconciliation { _ = try await latch.request() }
             throw CommunityToggleOutcomeUnknown(underlying: CancellationError())
         }
         let operations = CommunityDetailTasks()
         defer {
             operations.cancel()
-            gate.finish(true)
+            latch.finish(true)
         }
         let pending = operations.enqueue { await model.followUser() }
-        try await gate.waitUntilRequested()
+        try await latch.waitUntilRequested()
         operations.cancel()
-        gate.finish(true)
+        latch.finish(true)
         await pending.value
         #expect(model.alert == nil && !model.isFollowingUser && model.userInfo?.following == false)
         let expectedRequests = cancelDuringReconciliation ? 2 : 1

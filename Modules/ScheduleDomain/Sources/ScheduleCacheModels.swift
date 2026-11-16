@@ -1,5 +1,5 @@
 import Foundation
-import ScheduleContracts
+import ScheduleModels
 
 public nonisolated enum ScheduleCacheLoadResult: Sendable {
     case loaded(ScheduleCache)
@@ -52,7 +52,7 @@ public nonisolated enum ScheduleCacheSaveSource: Sendable {
     case rebuild
     case cloud
     /// 记录已确认的云端参照状态，同时保留后续本地编辑的待上传状态。
-    case cloudBaseline
+    case cloudAnchor
 }
 
 /// 账号日程的版本化磁盘快照，各业务区域独立拥有其状态。
@@ -213,7 +213,7 @@ public nonisolated struct ScheduleCache: Codable, Sendable {
             return .customSchedules
         }
         if !ddlEvents.allSatisfy(\.hasValidRecord) || !hasUniqueIdentities(ddlEvents.map(\.id))
-            || DDLImagePolicy.totalBytes(in: ddlEvents) > DDLImagePolicy.maximumTotalBytes
+            || DDLImageGuide.totalBytes(in: ddlEvents) > DDLImageGuide.maximumTotalBytes
         {
             return .ddlEvents
         }
@@ -396,13 +396,13 @@ public nonisolated struct ScheduleCache: Codable, Sendable {
         get { syncData.iCloudSyncEnabled }
         set { syncData.iCloudSyncEnabled = newValue }
     }
-    public var cloudSyncBaselineAt: Date {
-        get { syncData.cloudSyncBaselineAt }
-        set { syncData.cloudSyncBaselineAt = newValue }
+    public var cloudSyncAnchorAt: Date {
+        get { syncData.cloudSyncAnchorAt }
+        set { syncData.cloudSyncAnchorAt = newValue }
     }
-    public var cloudSyncBaselineRecordTag: String {
-        get { syncData.cloudSyncBaselineRecordTag }
-        set { syncData.cloudSyncBaselineRecordTag = newValue }
+    public var cloudSyncAnchorRecordTag: String {
+        get { syncData.cloudSyncAnchorRecordTag }
+        set { syncData.cloudSyncAnchorRecordTag = newValue }
     }
     public var hasUnpushedCloudChanges: Bool {
         get { syncData.hasUnpushedCloudChanges }

@@ -26,23 +26,23 @@ NETWORK_FOUNDATION_API = {
     "CommunityTransport.CommunityAPIClient": {
         (
             "request(path:String,pathComponent:String?,queryItems:[URLQueryItem],method:String,bod"
-            "y:Data?,contentType:String?,authentication:CommunityAuthentication,retryPolicy:Commun"
-            "ityRetryPolicy,mutation:CommunityMutationKind?,validate:(@Sendable(Response)throws->V"
+            "y:Data?,contentType:String?,authentication:CommunityAuthentication,retryGuide:Commun"
+            "ityRetryGuide,mutation:CommunityMutationKind?,validate:(@Sendable(Response)throws->V"
             "oid)?)"
         ),
         (
             "response(path:String,pathComponent:String?,queryItems:[URLQueryItem],method:String,bo"
-            "dy:Data?,contentType:String?,authentication:CommunityAuthentication,retryPolicy:Commu"
-            "nityRetryPolicy,mutation:CommunityMutationKind?,validate:(@Sendable(Response)throws->"
+            "dy:Data?,contentType:String?,authentication:CommunityAuthentication,retryGuide:Commu"
+            "nityRetryGuide,mutation:CommunityMutationKind?,validate:(@Sendable(Response)throws->"
             "Void)?)"
         ),
         (
             "requestData(path:String,queryItems:[URLQueryItem],method:String,body:Data?,contentTyp"
-            "e:String?,authentication:CommunityAuthentication,retryPolicy:CommunityRetryPolicy)"
+            "e:String?,authentication:CommunityAuthentication,retryGuide:CommunityRetryGuide)"
         ),
         (
             "requestVoid(path:String,method:String,body:Data?,contentType:String?,authentication:C"
-            "ommunityAuthentication,retryPolicy:CommunityRetryPolicy,mutation:CommunityMutationKin"
+            "ommunityAuthentication,retryGuide:CommunityRetryGuide,mutation:CommunityMutationKin"
             "d?)"
         ),
     },
@@ -103,7 +103,7 @@ NETWORK_FOUNDATION_API = {
     },
     "BIT101-iOS.AppScheduleSchoolSessionRestorer": {"restoreSchoolSession()"},
     "BIT101-iOS.AppNativeSchoolAuthentication": {
-        "static make(state:TeachingCenterSessionState,productionPolicy:Bool)"
+        "static make(state:TeachingCenterSessionState,productionGuide:Bool)"
     },
 }
 
@@ -209,13 +209,13 @@ NETWORK_TRANSPORT_METHODS = {
 
 
 NETWORK_HARNESS_TYPES = {
-    "BIT101-iOS.ReleaseNetworkSmokeRunner": "BIT101-iOS/Shared/Client/ReleaseNetworkSmoke.swift",
-    "BIT101-iOS.ReleaseNetworkSmokeDependencies": (
-        "BIT101-iOS/Shared/Client/ReleaseNetworkSmokeModels.swift"
+    "BIT101-iOS.ReleaseNetworkDrillRunner": "BIT101-iOS/Shared/Client/ReleaseNetworkDrill.swift",
+    "BIT101-iOS.ReleaseNetworkDrillDependencies": (
+        "BIT101-iOS/Shared/Client/ReleaseNetworkDrillModels.swift"
     ),
-    "BIT101-iOS.CommunityWriteSmoke": "BIT101-iOS/Shared/Client/CommunityWriteSmoke.swift",
-    "BIT101-iOS.NetworkSmokeProductionSession": (
-        "BIT101-iOS/Shared/Client/NetworkSmokeProductionSession.swift"
+    "BIT101-iOS.CommunityWriteDrill": "BIT101-iOS/Shared/Client/CommunityWriteDrill.swift",
+    "BIT101-iOS.NetworkDrillProductionSession": (
+        "BIT101-iOS/Shared/Client/NetworkDrillProductionSession.swift"
     ),
 }
 
@@ -371,7 +371,7 @@ def _omitted_default_parameter_starts(function: dict, invocation: dict) -> set[i
 
 
 def matching_execution_entries(index, entries, call, declarations, invocation, *, types):
-    """Select declaration bodies and omitted defaults using the shared argument contract."""
+    """Select declaration bodies and omitted defaults using the shared argument spec."""
     if invocation is None:
         return [entry for entry in entries if entry[0][3] == declarations[entry[0]][1]["start"]]
     candidates = {

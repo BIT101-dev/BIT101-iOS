@@ -7,9 +7,9 @@ import CommunityUI
 import Foundation
 import GalleryFeature
 import MediaKit
-import ScheduleContracts
 import ScheduleDomain
 import ScheduleFeature
+import ScheduleModels
 import ScorePorts
 import StorageCore
 import Testing
@@ -64,7 +64,7 @@ struct ErrorReportURLRedactionTests {
 @MainActor
 struct SuggestionDependencyTests {
     @Test(.timeLimit(.minutes(1))) func diagnosticPreparationUsesCredentials() async throws {
-        let marker = "CAPTURED_FIXTURE_SECRET"
+        let marker = "CAPTURED_PRESET_SECRET"
         let context = FeedbackDeviceContext.current
         let body = String(repeating: marker + " ", count: (256 * 1_024) / (marker.utf8.count + 1))
         let diagnostics = (0..<10).map { _ in
@@ -76,7 +76,7 @@ struct SuggestionDependencyTests {
         }
         let payload = ErrorReportPayload(
             mode: "raw", isDevelopmentBuild: false, comment: marker, contact: nil,
-            errorTitle: "fixture", errorMessage: marker, appVersion: "test", build: "test",
+            errorTitle: "preset", errorMessage: marker, appVersion: "test", build: "test",
             systemVersion: "test",
             deviceModel: "test", networkStatus: context.networkStatus, diagnostics: diagnostics,
             submittedAt: Date(),
@@ -87,7 +87,7 @@ struct SuggestionDependencyTests {
         let mainActorWork = Task { @MainActor in heartbeat = true }
         defer { mainActorWork.cancel() }
         let prepared = try await payload.preparedForSubmission(
-            credentials: [marker], studentID: "fixture")
+            credentials: [marker], studentID: "preset")
         #expect(heartbeat)
         await mainActorWork.value
         let encoder = JSONEncoder()
@@ -134,7 +134,7 @@ struct SuggestionDependencyTests {
     private func payload(comment: String = "injected suggestion") -> DeveloperSuggestionPayload {
         let context = FeedbackDeviceContext.current
         return DeveloperSuggestionPayload(
-            comment: comment, contact: "fixture", appVersion: "test", build: "test",
+            comment: comment, contact: "preset", appVersion: "test", build: "test",
             systemVersion: "test", deviceModel: "test", networkStatus: context.networkStatus,
             submittedAt: Date(timeIntervalSince1970: 0), context: context, attachments: [])
     }
@@ -216,7 +216,7 @@ struct SuggestionDependencyTests {
     @Test(.timeLimit(.minutes(1))) func restoredSuggestionKeepsFullWireIdentity() async throws {
         let files = PreferenceMemoryFiles()
         let drafts = store(files)
-        let bytes = Data(repeating: 0xab, count: ComposerDraftImagePolicy.maximumBytes)
+        let bytes = Data(repeating: 0xab, count: ComposerDraftImageGuide.maximumBytes)
         let images = [
             ComposerImageDraftSnapshot(
                 filename: "suggestion.jpg", previewData: bytes, uploadData: bytes)
@@ -229,9 +229,9 @@ struct SuggestionDependencyTests {
                 data: bytes.base64EncodedString())
         ]
         let draft = DeveloperSuggestionDraftSnapshot(
-            text: original.comment, images: images, contact: "fixture")
+            text: original.comment, images: images, contact: "preset")
         let metadata = try #require(try original.draftMetadata(matching: draft))
-        #expect(metadata.count < ComposerDraftImagePolicy.maximumMetadataBytes)
+        #expect(metadata.count < ComposerDraftImageGuide.maximumMetadataBytes)
         let saved = DeveloperSuggestionDraftSnapshot(
             text: draft.text, images: images, contact: draft.contact,
             pendingSubmissionMetadata: metadata)
@@ -401,23 +401,23 @@ final class LocalDataActionsSpy {
 nonisolated final class AppLocalDataResourceTests: XCTestCase {
     @MainActor
     func testAppCompositionClearsDiskResources() async throws {
-        try await verifyAppComposition(storagePolicy: .allowed)
+        try await verifyAppComposition(storageGuide: .allowed)
     }
 
     @MainActor
     func testAppCompositionClearsMemoryResources() async throws {
-        try await verifyAppComposition(storagePolicy: .allowedInMemoryOnly)
+        try await verifyAppComposition(storageGuide: .allowedInMemoryOnly)
     }
 
     @MainActor
-    private func verifyAppComposition(storagePolicy: URLCache.StoragePolicy) async throws {
+    private func verifyAppComposition(storageGuide: URLCache.StoragePolicy) async throws {
         let files = AppFileDirectories.files
         let defaults = AppFileDirectories.defaults
         let originalCache = URLCache.shared
         let cacheDirectory = try XCTUnwrap(files.directoryURL(.cachesDirectory)).appending(
-            path: "cleanup-fixture")
+            path: "cleanup-preset")
         let cache = URLCache(
-            memoryCapacity: storagePolicy == .allowed ? 0 : originalCache.memoryCapacity,
+            memoryCapacity: storageGuide == .allowed ? 0 : originalCache.memoryCapacity,
             diskCapacity: originalCache.diskCapacity, directory: cacheDirectory)
         URLCache.shared = cache
         defer {
@@ -435,10 +435,10 @@ nonisolated final class AppLocalDataResourceTests: XCTestCase {
             })
         XCTAssertEqual(webDataRequests, 0)
         let support = AppFileDirectories.appSupportURL(named: "BIT101-iOS").appending(
-            path: "cleanup-fixture.dat")
-        let report = try XCTUnwrap(ReleaseNetworkSmokeReportStore.fileURL)
+            path: "cleanup-preset.dat")
+        let report = try XCTUnwrap(ReleaseNetworkDrillReportStore.fileURL)
         let mediaCache = try XCTUnwrap(media.cacheDirectories.first).appending(
-            path: "cleanup-fixture.dat")
+            path: "cleanup-preset.dat")
         for file in [support, report, mediaCache] {
             try files.createDirectory(at: file.deletingLastPathComponent())
             try files.writeData(Data([1, 2, 3]), to: file, options: [.atomic])
@@ -447,12 +447,12 @@ nonisolated final class AppLocalDataResourceTests: XCTestCase {
         try snapshotStore.write(
             ScheduleExternalSnapshot(
                 revision: 1, isLoggedIn: true,
-                studentID: "cleanup-fixture", firstDayString: "2026-01-01", timeTable: [],
+                studentID: "cleanup-preset", firstDayString: "2026-01-01", timeTable: [],
                 courses: []))
         try AppAccountSession.storage.saveLoginState(
-            studentID: "cleanup-fixture", password: "fixture", fakeCookie: "fixture")
-        defaults.set("fixture", forKey: "cleanup-fixture")
-        let url = AppURL.required("https://example.invalid/cleanup-fixture")
+            studentID: "cleanup-preset", password: "preset", fakeCookie: "preset")
+        defaults.set("preset", forKey: "cleanup-preset")
+        let url = AppURL.required("https://example.invalid/cleanup-preset")
         let request = URLRequest(url: url)
         let response = try XCTUnwrap(
             HTTPURLResponse(
@@ -462,19 +462,19 @@ nonisolated final class AppLocalDataResourceTests: XCTestCase {
         cache.storeCachedResponse(
             CachedURLResponse(
                 response: response, data: Data([1, 2, 3]),
-                userInfo: nil, storagePolicy: storagePolicy), for: request)
+                userInfo: nil, storagePolicy: storageGuide), for: request)
         let cookies = AppLocalDataComposition.websiteDataStore.httpCookieStore
         let cookie = try XCTUnwrap(
             HTTPCookie(properties: [
                 .domain: "example.invalid", .path: "/",
-                .name: "cleanup-fixture", .value: "fixture",
+                .name: "cleanup-preset", .value: "preset",
                 .expires: Date().addingTimeInterval(3_600),
             ]))
         await cookies.setCookie(cookie)
         let seededCookies = await cookies.allCookies()
         XCTAssertTrue(seededCookies.contains { $0.name == cookie.name }, "网页 Cookie 测试数据应完成写入。")
         try await waitForTestEvent { cache.cachedResponse(for: request)?.data == Data([1, 2, 3]) }
-        if storagePolicy == .allowed { XCTAssertGreaterThan(cache.currentDiskUsage, 0) }
+        if storageGuide == .allowed { XCTAssertGreaterThan(cache.currentDiskUsage, 0) }
         XCTAssertTrue(snapshotStore.load()?.isLoggedIn == true, "共享日程测试数据应已登录。")
         XCTAssertTrue(!AppAccountSession.storage.fakeCookie.isEmpty, "账号测试数据应持有社区会话。")
         var loggedOut = false
@@ -490,7 +490,7 @@ nonisolated final class AppLocalDataResourceTests: XCTestCase {
             AppAccountSession.storage.fakeCookie.isEmpty
                 && AppAccountSession.storage.currentStudentID.isEmpty, "账号内存会话应完成清理。")
         XCTAssertTrue(try AppAccountSession.storage.loadCredentials() == nil, "学校凭据应完成清理。")
-        XCTAssertTrue(defaults.object(forKey: "cleanup-fixture") == nil, "所属偏好应完成清理。")
+        XCTAssertTrue(defaults.object(forKey: "cleanup-preset") == nil, "所属偏好应完成清理。")
         XCTAssertTrue(URLCache.shared === cache, "缓存实例应保持所属测试选择。")
         try await waitForTestEvent { cache.cachedResponse(for: request) == nil }
         let remainingCookies = await cookies.allCookies()
@@ -509,16 +509,16 @@ struct AppLocalDataOwnershipTests {
         let files = PreferenceMemoryFiles()
         let journal = Data("pending recovery".utf8)
         let directory = files.temporaryDirectoryURL.appendingPathComponent(
-            "NetworkSmoke", isDirectory: true)
+            "NetworkDrill", isDirectory: true)
         let url = directory.appendingPathComponent(
-            ReleaseNetworkSmokeReportStore.communityJournalFileName)
+            ReleaseNetworkDrillReportStore.communityJournalFileName)
         if !legacy {
             try files.createDirectory(at: directory)
             try files.writeData(journal, to: url, options: [.atomic])
         }
         var legacyData: Data? = legacy ? journal : nil
         selected.hasPendingRecovery = {
-            ReleaseNetworkSmokeReportStore.hasPendingCommunityWrites(
+            ReleaseNetworkDrillReportStore.hasPendingCommunityWrites(
                 files: files, directory: directory, legacyData: legacyData)
         }
         let service = AppLocalDataService(files: files, actions: selected.actions)
@@ -645,7 +645,7 @@ struct AppLocalDataOwnershipTests {
         let owned = [
             account.appending(path: "account.dat"),
             support.appending(path: "ComposerDrafts/draft.dat"),
-            support.appending(path: "NetworkSmoke/report.json"),
+            support.appending(path: "NetworkDrill/report.json"),
             documents.appending(path: "document.dat"),
             inbox.appending(path: "imported.dat"),
         ]
@@ -725,7 +725,7 @@ struct SettingsDependencyOwnershipTests {
         let account = AppStorageSession(accountIdentifier: "settings-A")
         let credentials = CommunityCredentials(
             identity: .init(accountIdentifier: account.accountIdentifier, generation: 7),
-            cookie: "fixture-A")
+            cookie: "preset-A")
         let session = CommunitySession(
             httpClient: client, baseURL: AppURL.required("https://example.invalid"),
             credentials: { credentials }, refresh: { _ in })
@@ -771,7 +771,7 @@ struct SettingsDependencyOwnershipTests {
                 identity: { .init(accountIdentifier: account.accountIdentifier, generation: 0) },
                 currentTerm: {
                     schoolCalls.append("term")
-                    return "fixture"
+                    return "preset"
                 },
                 syncCourses: { schoolCalls.append($0) },
                 ddl: {
@@ -797,7 +797,7 @@ struct SettingsDependencyOwnershipTests {
         #expect(selected.networkDiagnosis.identity().community == credentials.identity)
         #expect(requests.filter { $0.host == "example.invalid" }.count == 2)
         #expect(requests.contains { $0.host == "open.aihelpme.dev" })
-        #expect(schoolCalls == ["term", "fixture", "ddl"] && transcript.calls == 1)
+        #expect(schoolCalls == ["term", "preset", "ddl"] && transcript.calls == 1)
         var currentCredentials = credentials
         let checks = SettingsAccountDependencies(
             service: selected.account.service, credentials: { currentCredentials })

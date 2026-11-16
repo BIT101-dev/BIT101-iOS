@@ -9,7 +9,7 @@ from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from validate_distribution import valid_archive_provenance
 from validation_media import media_complete
-from validation_policy import (
+from validation_guide import (
     MAXIMUM_ATTACHMENT_BYTES,
     MAXIMUM_REPORT_BYTES,
     workflow_conditions,
@@ -110,7 +110,7 @@ INSTALLATION_ACTIONS = {
         "cold-start",
     },
 }
-BASELINE_CHECKS = {
+ANCHOR_CHECKS = {
     "iOS": {"cold-start-session", "offline-persistence", "media-and-navigation"},
     "watchOS": {"snapshot-receive", "timeline-render", "clear-and-retry"},
 }
@@ -120,8 +120,8 @@ CATALYST_ACTIONS = {
     "permission-dialogs": {"photos", "calendar", "notifications"},
 }
 PERFORMANCE_WORKLOADS = performance_workloads()
-MANUAL_SCENARIOS["performance-baseline"] = set(PERFORMANCE_WORKLOADS)
-MANUAL_DEVICE_CHECKS.add("performance-baseline")
+MANUAL_SCENARIOS["performance-anchor"] = set(PERFORMANCE_WORKLOADS)
+MANUAL_DEVICE_CHECKS.add("performance-anchor")
 
 
 def capture(
@@ -145,7 +145,7 @@ def capture(
         if outcome == "passed" and check in MANUAL_SCENARIOS:
             raise ValueError(manual_evidence_problem(check, data))
         raise ValueError("验收附件需要有效影像、PDF 或所属专项的结构化证据")
-    if check == "performance-baseline" and outcome == "passed":
+    if check == "performance-anchor" and outcome == "passed":
         from validation_performance import validate_capture
 
         validate_capture(json.loads(data))
@@ -234,7 +234,7 @@ def evidence_content_complete(check: str, data: bytes, *, observed_at: str | Non
             return False
     if check == "minimum-platforms":
         try:
-            return baseline_complete(json.loads(data))
+            return anchor_complete(json.loads(data))
         except (ValueError, TypeError, KeyError, OSError):
             return False
     if check == "distribution-signing":
@@ -422,7 +422,7 @@ def scenario_row_complete(check: str, name: str, row, proof: dict) -> bool:
         or not capability_observations_complete(check, name, row.get("capabilities"))
     ):
         return False
-    if check == "performance-baseline" and not performance_comparison_complete(
+    if check == "performance-anchor" and not performance_comparison_complete(
         name, row.get("measurement")
     ):
         return False
@@ -527,7 +527,7 @@ def manual_structure(check: str) -> dict:
         capabilities = manual_capabilities(check, name)
         if capabilities:
             row["capabilities"] = {key: dict(observation) for key in sorted(capabilities)}
-        if check == "performance-baseline":
+        if check == "performance-anchor":
             row["measurement"] = "所属性能场景的完整测量与批准参照对象"
         if check == "installation-paths":
             row["actions"] = {key: dict(observation) for key in sorted(INSTALLATION_ACTIONS[name])}
@@ -636,7 +636,7 @@ def application_identity_complete(proof: dict, platform: str) -> bool:
     from validation_compilation import compilation_settings
     from validation_provenance import input_identity
     from validate_distribution import (
-        distribution_contracts,
+        distribution_specs,
         minimum_os_version,
         valid_executable_uuids,
     )
@@ -659,14 +659,14 @@ def application_identity_complete(proof: dict, platform: str) -> bool:
         or not isinstance(application, dict)
     ):
         return False
-    contracts = distribution_contracts()
-    contract = contracts.get(application.get("identifier"))
+    specs = distribution_specs()
+    spec = specs.get(application.get("identifier"))
     return (
-        bool(contract)
-        and not contract["extension"]
-        and contract["platform"] == ("watchOS" if platform == "watchOS" else "iOS")
-        and application.get("version") == contract["version"]
-        and application.get("build") == contract["build"]
+        bool(spec)
+        and not spec["extension"]
+        and spec["platform"] == ("watchOS" if platform == "watchOS" else "iOS")
+        and application.get("version") == spec["version"]
+        and application.get("build") == spec["build"]
         and application.get("configuration")
         == ("Debug" if platform == "macCatalyst" else "Release")
         and application.get("testHostMarkers") == []
@@ -680,9 +680,9 @@ def application_identity_complete(proof: dict, platform: str) -> bool:
     )
 
 
-def baseline_complete(proof: dict) -> bool:
+def anchor_complete(proof: dict) -> bool:
     from validate_distribution import (
-        distribution_contracts,
+        distribution_specs,
         minimum_os_version,
         valid_executable_uuids,
     )
@@ -691,16 +691,16 @@ def baseline_complete(proof: dict) -> bool:
         not isinstance(proof, dict)
         or proof.get("schemaVersion") != 1
         or not isinstance(proof.get("platforms"), dict)
-        or set(proof["platforms"]) != set(BASELINE_CHECKS)
+        or set(proof["platforms"]) != set(ANCHOR_CHECKS)
     ):
         return False
-    contracts = distribution_contracts()
-    for platform, required in BASELINE_CHECKS.items():
+    specs = distribution_specs()
+    for platform, required in ANCHOR_CHECKS.items():
         row = proof["platforms"][platform]
         minimum = max(
-            minimum_os_version(contract["minimumOSVersion"])
-            for contract in contracts.values()
-            if contract["platform"] == platform
+            minimum_os_version(spec["minimumOSVersion"])
+            for spec in specs.values()
+            if spec["platform"] == platform
         )
         if (
             not isinstance(row, dict)
@@ -737,7 +737,7 @@ def baseline_complete(proof: dict) -> bool:
             return False
         bundles = row.get("installedBundles")
         expected = {
-            identifier for identifier, value in contracts.items() if value["platform"] == platform
+            identifier for identifier, value in specs.items() if value["platform"] == platform
         }
         if (
             not isinstance(bundles, list)
@@ -750,10 +750,10 @@ def baseline_complete(proof: dict) -> bool:
         ):
             return False
         for bundle in bundles:
-            contract = contracts[bundle["identifier"]]
+            spec = specs[bundle["identifier"]]
             if (
-                bundle.get("version") != contract["version"]
-                or bundle.get("build") != contract["build"]
+                bundle.get("version") != spec["version"]
+                or bundle.get("build") != spec["build"]
                 or not valid_executable_uuids(bundle.get("executableUUIDs"))
             ):
                 return False
@@ -790,9 +790,7 @@ def complete(checks: dict) -> bool:
     )
     return (
         valid
-        and baseline_matches_distribution(
-            checks["minimum-platforms"], checks["distribution-signing"]
-        )
+        and anchor_matches_distribution(checks["minimum-platforms"], checks["distribution-signing"])
         and scenarios_match_distribution(checks, checks["distribution-signing"])
     )
 
@@ -877,7 +875,7 @@ def catalyst_matches_runtime(observation: dict, runtime: dict) -> bool:
         return False
 
 
-def baseline_matches_distribution(observation: dict, distribution_observation: dict) -> bool:
+def anchor_matches_distribution(observation: dict, distribution_observation: dict) -> bool:
     try:
         if not artifact_complete(
             observation.get("evidence", {}), "minimum-platforms"

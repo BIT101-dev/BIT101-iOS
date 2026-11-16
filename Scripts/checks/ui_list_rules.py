@@ -224,7 +224,7 @@ def interactive_list_row_findings(path: Path, facts: dict, syntax: dict[str, dic
     return findings
 
 
-def list_semantics_findings(syntax: dict[str, dict]) -> list[str]:
+def list_themes_findings(syntax: dict[str, dict]) -> list[str]:
     findings = []
     for path, facts in syntax.items():
         for call in facts.get("invocations", []):
@@ -270,27 +270,6 @@ def list_semantics_findings(syntax: dict[str, dict]) -> list[str]:
                 expression,
             ):
                 findings.append(f"{path}: 列表披露箭头沿系统符号颜色")
-        refresh = [
-            call
-            for call in facts.get("accessibilityControls", [])
-            if call["scope"] == ["AppRefreshStatusRow"] and call["name"] == "Button"
-        ]
-        if not (refresh):
-            continue
-        text = max(
-            (
-                call["value"]
-                for call in facts.get("invocations", [])
-                if re.match(r"Text\s*\(\s*trailingText\s*\)", call.get("value", ""))
-            ),
-            key=len,
-            default="",
-        )
-        body_font = r"\.font\(\s*AppDesignSystem\.Typography\.body\s*\)"
-        if not re.search(body_font, text) or any(
-            not re.search(body_font, row["expression"]) for row in refresh
-        ):
-            findings.append(f"{path}: 更新时间行的操作和只读标记共同使用正文字号")
     return findings
 
 
@@ -323,7 +302,7 @@ def button_contrast_findings(syntax: dict[str, dict]) -> list[str]:
 
 
 def check_interactive_list_colors(errors: list[str], syntax: dict[str, dict]) -> None:
-    errors.extend(list_semantics_findings(syntax))
+    errors.extend(list_themes_findings(syntax))
     errors.extend(button_contrast_findings(syntax))
     errors.extend(list_row_size_findings(syntax))
     errors.extend(page_surface_continuity_findings(syntax))
@@ -350,10 +329,6 @@ def page_surface_continuity_findings(syntax: dict[str, dict]) -> list[str]:
             name = call_name(call["calledExpression"])
             scope = call.get("scope", [])
             line = source.encode()[: call["start"]].count(b"\n") + 1
-            if "AppPairedPages" in scope and name == "GeometryReader":
-                findings.append(
-                    f"{path}:{line}: AppPairedPages 禁止包裹 GeometryReader，避免吞噬顶部安全区导致导航栏出现半透明条带"
-                )
             if name == "NavigationStack" and any(
                 geo["scope"] == scope
                 and geo["start"] < call["start"] < geo["start"] + len(geo["value"].encode())

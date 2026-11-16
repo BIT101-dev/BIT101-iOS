@@ -14,7 +14,7 @@
 | Wrangler、Miniflare | Cloudflare 报告访问与 Worker 本地验证 | 在 `Cloudflare/EmergencyUpdateWorker` 执行 `npm ci` |
 | GitHub CLI（`gh`） | Issues、GitHub Actions 失败记录和反馈汇总 | `brew install gh` |
 | ripgrep（`rg`） | 源码和文件检索 | `brew install ripgrep` |
-| openpyxl | 从教务 Excel 生成校园地图 fixture | 安装到 Homebrew Python，见下文 |
+| openpyxl | 从教务 Excel 生成校园地图 preset | 安装到 Homebrew Python，见下文 |
 
 App 的基础构建依赖 Xcode、Git 和 Python。Node.js 工具链用于完整维护流程，`gh` 用于 GitHub 信息读取，`openpyxl` 用于地图数据整理，`rg` 用于开发检索。
 
@@ -101,20 +101,20 @@ Wrangler 与 Miniflare 共用仓库内的安装位置：
 
 `npm ci` 按锁文件安装，生成的 `node_modules/` 进入 Git 忽略范围。Wrangler 的 Node.js 支持范围见 [Cloudflare 官方说明](https://developers.cloudflare.com/workers/wrangler/install-and-update/)。
 
-需要生成地图 fixture 时安装 Excel 解析包：
+需要生成地图 preset 时安装 Excel 解析包：
 
 ```sh
 python3 -m pip install --break-system-packages openpyxl
 ```
 
-使用 Homebrew Python 的现有环境。地图 fixture 读取教务导出的 Excel，工作表包含“学校校区”和“已排时间地点”列：
+使用 Homebrew Python 的现有环境。地图 preset 读取教务导出的 Excel，工作表包含“学校校区”和“已排时间地点”列：
 
 ```sh
-python3 Scripts/generate_campus_map_fixture.py /path/to/课程表.xlsx --allow-new
+python3 Scripts/generate_campus_map_preset.py /path/to/课程表.xlsx --allow-new
 Scripts/run-extended-tests.sh CampusMapLocationTests
 ```
 
-生成器合并地点并更新固定文件 `BIT101-iOSTests/Fixtures/campus-map-locations.json`。新增地点标为 `review: pending`，人工核对校园地图后，将可匹配地点的 `expected` 填为建筑名称并标为 `mapped`；排除地点的 `expected` 填为 `null` 并标为 `excluded`。完成审核后运行上述地点复验，验收全部记录的审核状态与匹配结果。
+生成器合并地点并更新固定文件 `BIT101-iOSTests/Presets/campus-map-locations.json`。新增地点标为 `review: pending`，人工核对校园地图后，将可匹配地点的 `expected` 填为建筑名称并标为 `mapped`；排除地点的 `expected` 填为 `null` 并标为 `excluded`。完成审核后运行上述地点复验，验收全部记录的审核状态与匹配结果。
 
 ## 编译与运行
 
@@ -174,7 +174,7 @@ gh auth login
 
 GitHub、Cloudflare 和 Apple 签名分别使用各自的授权，账号凭据保存在受信开发或真机宿主。日常 CI 执行静态审计，托管任务使用 `xcode-27` 镜像，各 Job 在所属工作区复用固定编译缓存和增量产物。手动全量和发布流程执行编译与完整行为测试。UI 测试在本地真机执行，发布 CI 核对已绑定的真机验收证据；配置检查器拒绝 CI 中的 UI 测试入口。角色、标签与验收流程见 [构建与测试](TESTING.md)。
 
-测试、静态审计、网络 Smoke 和 iCloud Smoke 按指定范围执行；分组、入口和固定产物见 [构建与测试](TESTING.md)。iCloud 双向验证使用同一 Apple ID 的 iPhone 与 Catalyst。线上资源部署按对应授权和 [Cloudflare 资源文档](../Cloudflare/README.md)执行。
+测试、静态审计、网络 Drill 和 iCloud Drill 按指定范围执行；分组、入口和固定产物见 [构建与测试](TESTING.md)。iCloud 双向验证使用同一 Apple ID 的 iPhone 与 Catalyst。线上资源部署按对应授权和 [Cloudflare 资源文档](../Cloudflare/README.md)执行。
 
 ## 常见环境问题
 

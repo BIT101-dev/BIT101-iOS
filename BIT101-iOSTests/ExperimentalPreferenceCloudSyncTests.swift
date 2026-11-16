@@ -359,7 +359,7 @@ struct ExperimentalPreferenceCloudSyncTests {
     }
 
     @Test(.timeLimit(.minutes(1)), arguments: [false, true])
-    func scoreMutationKeepsObservedRemoteBoundary(newRemote: Bool) async throws {
+    func scoreMutationKeepsObservedRemoteBorder(newRemote: Bool) async throws {
         let (sync, defaults, cloud, account) = try context(synchronizedDomains: [.scoreCache])
         defer { defaults.removePersistentDomain(forName: preferenceDomain) }
         sync.setEnabled(false)
@@ -442,7 +442,7 @@ struct ExperimentalPreferenceCloudSyncTests {
             credentials: {
                 CommunityCredentials(
                     identity: .init(accountIdentifier: account.session.accountIdentifier),
-                    cookie: "fixture")
+                    cookie: "preset")
             }, refresh: { _ in })
         let community = AppCommunityDependencies(
             settings: sync.settings, session: session, checkLogin: { true },
@@ -457,7 +457,7 @@ struct ExperimentalPreferenceCloudSyncTests {
                 identity: {
                     .init(accountIdentifier: account.session.accountIdentifier, generation: 0)
                 },
-                currentTerm: { "fixture" }, syncCourses: { _ in },
+                currentTerm: { "preset" }, syncCourses: { _ in },
                 ddl: { DDLSyncPayload(url: "", events: []) }), settings: sync.settings,
             stores: sync.stores, preferenceCloudSync: sync,
             accountChanges: account.changes.eraseToAnyPublisher(),
@@ -497,7 +497,7 @@ struct ExperimentalPreferenceCloudSyncTests {
         originalSchedule.selectedSection = .classroom
         originalPrompts.enqueue(
             AppPrompt(
-                id: "reset-check", title: "fixture", message: "fixture", actions: [],
+                id: "reset-check", title: "preset", message: "preset", actions: [],
                 account: account.identity))
         AppDeepLinkCoordinator.shared.receive(AppURL.required("bit101://schedule/courses"))
         #expect(AppDeepLinkCoordinator.shared.pendingURL != nil)
@@ -543,7 +543,7 @@ struct ExperimentalPreferenceCloudSyncTests {
         originalSchedule.selectedSection = .ddl
         originalPrompts.enqueue(
             AppPrompt(
-                id: "logout-check", title: "fixture", message: "fixture", actions: [],
+                id: "logout-check", title: "preset", message: "preset", actions: [],
                 account: account.identity))
         AppDeepLinkCoordinator.shared.receive(AppURL.required("bit101://schedule/courses"))
         original.localData.logoutAndRebuild(onLogout: loginViewModel.logout)
@@ -597,11 +597,11 @@ struct ExperimentalPreferenceCloudSyncTests {
         let secondPrompts = AppPromptCoordinator(advanceDelay: .zero)
         firstPrompts.enqueue(
             AppPrompt(
-                id: "thanks", title: "fixture", message: "fixture", actions: [],
+                id: "thanks", title: "preset", message: "preset", actions: [],
                 account: firstAccount.identity))
         secondPrompts.enqueue(
             AppPrompt(
-                id: "thanks", title: "fixture", message: "fixture", actions: [],
+                id: "thanks", title: "preset", message: "preset", actions: [],
                 account: secondAccount.identity))
         let first = lifecycle(
             sync: firstSync, account: firstAccount, displays: firstDisplays,
@@ -810,9 +810,9 @@ struct ExperimentalPreferenceCloudSyncTests {
         #expect(restored.payload.rows.map(\.id) == rows.map(\.id))
     }
 
-    @Test func rawCourseCaptureBelongsSmokeService() {
-        let smoke = ScheduleServiceFactory.make(rawCourseResponseHandler: { _ in })
-        #expect(smoke.rawCourseResponseHandler != nil)
+    @Test func rawCourseCaptureBelongsDrillService() {
+        let drill = ScheduleServiceFactory.make(rawCourseResponseHandler: { _ in })
+        #expect(drill.rawCourseResponseHandler != nil)
         #expect(ScheduleServiceFactory.make().rawCourseResponseHandler == nil)
     }
 

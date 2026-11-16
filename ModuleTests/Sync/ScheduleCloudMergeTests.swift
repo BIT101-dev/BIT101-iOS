@@ -6,7 +6,7 @@ import Testing
 
 struct ScheduleCloudMergeTests {
     @Test(arguments: ["root", "records", "dictionary", "nested-records", "legacy-field"])
-    func baselineCollectionsPreserveCorruption(fault: String) throws {
+    func anchorCollectionsPreserveCorruption(fault: String) throws {
         let base = ScheduleCache()
         var local = base
         var remote = base
@@ -21,7 +21,7 @@ struct ScheduleCloudMergeTests {
             ]
         ]
         var object = try #require(
-            try JSONSerialization.jsonObject(with: ScheduleCloudStateMerge.baseline(for: base))
+            try JSONSerialization.jsonObject(with: ScheduleCloudStateMerge.anchor(for: base))
                 as? [String: Any])
         switch fault {
         case "records": object["customSchedules"] = [String: String]()
@@ -34,7 +34,7 @@ struct ScheduleCloudMergeTests {
         if fault == "legacy-field" {
             let merged = try #require(
                 try ScheduleCloudStateMerge.merge(
-                    local: .init(cache: local), remote: .init(cache: remote), baseline: data))
+                    local: .init(cache: local), remote: .init(cache: remote), anchor: data))
             var result = local
             merged.apply(to: &result)
             #expect(
@@ -44,7 +44,7 @@ struct ScheduleCloudMergeTests {
         } else {
             #expect(throws: CocoaError.self) {
                 try ScheduleCloudStateMerge.merge(
-                    local: .init(cache: local), remote: .init(cache: remote), baseline: data)
+                    local: .init(cache: local), remote: .init(cache: remote), anchor: data)
             }
         }
     }
@@ -62,7 +62,7 @@ struct ScheduleCloudMergeTests {
         let state = try #require(
             try ScheduleCloudStateMerge.merge(
                 local: .init(cache: local), remote: .init(cache: remote),
-                baseline: ScheduleCloudStateMerge.baseline(for: base), resolution: resolution))
+                anchor: ScheduleCloudStateMerge.anchor(for: base), resolution: resolution))
         var result = local
         state.apply(to: &result)
         let expected: Set<String> =
@@ -82,11 +82,11 @@ struct ScheduleCloudMergeTests {
     private func merged(_ base: ScheduleCache, _ local: ScheduleCache, _ remote: ScheduleCache)
         throws -> ScheduleCache?
     {
-        let baseline = try ScheduleCloudStateMerge.baseline(for: base)
+        let anchor = try ScheduleCloudStateMerge.anchor(for: base)
         guard
             let state = try ScheduleCloudStateMerge.merge(
                 local: .init(cache: local), remote: .init(cache: remote),
-                baseline: baseline)
+                anchor: anchor)
         else { return nil }
         var cache = local
         state.apply(to: &cache)

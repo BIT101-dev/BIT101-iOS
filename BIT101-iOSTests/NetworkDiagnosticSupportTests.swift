@@ -22,13 +22,13 @@ import os
 
 #if DEBUG
 
-@Suite("Network diagnostic utility contracts")
+@Suite("Network diagnostic utility specs")
 struct NetworkDiagnosticSupportTests {
     @Test(.timeLimit(.minutes(1))) @MainActor
     func canceledFeedbackSubmissionPreservesState() async throws {
         var release: CheckedContinuation<Void, Never>?
         let model = ErrorReportViewModel(
-            alert: AppAlert(title: "fixture", message: "fixture"),
+            alert: AppAlert(title: "preset", message: "preset"),
             submitReport: { _ in
                 await withCheckedContinuation { release = $0 }
             })
@@ -50,7 +50,7 @@ struct NetworkDiagnosticSupportTests {
     {
         var submitted: [ErrorReportPayload] = []
         let model = ErrorReportViewModel(
-            alert: AppAlert(title: "fixture", message: "fixture"),
+            alert: AppAlert(title: "preset", message: "preset"),
             submitReport: {
                 submitted.append($0)
                 throw URLError(.timedOut)
@@ -88,7 +88,7 @@ struct NetworkDiagnosticSupportTests {
             : caseName == "missing"
                 ? "{}"
                 : caseName == "bad-id"
-                    ? #"{"id":"fixture"}"# : #"{"id":"11111111-1111-4111-8111-111111111111"}"#
+                    ? #"{"id":"preset"}"# : #"{"id":"11111111-1111-4111-8111-111111111111"}"#
         let response = HTTPResponse(
             data: Data(body.utf8), response: http, finalRequest: finalRequest)
         if caseName == "valid" {

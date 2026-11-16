@@ -15,7 +15,7 @@ import UIKit
 
 @MainActor
 struct CommunitySessionRecoveryTests {
-    @Observable final class RecoveryProbe {
+    @Observable final class RecoveryPing {
         var visible = true
         var enabled = true
         var pageVisible = true
@@ -42,82 +42,82 @@ struct CommunitySessionRecoveryTests {
         }
     }
     private struct RecoveryView: View {
-        var probe: RecoveryProbe
+        var ping: RecoveryPing
         let path: NetworkPathState
         var body: some View {
             Group {
-                if probe.visible {
+                if ping.visible {
                     Text("恢复读取")
-                        .communityReadRecovery(networkPath: path, isEnabled: probe.enabled) {
-                            await probe.retry()
+                        .communityReadRecovery(networkPath: path, isEnabled: ping.enabled) {
+                            await ping.retry()
                         }
-                        .onAppear { probe.mounted = true }
-                        .onDisappear { probe.mounted = false }
+                        .onAppear { ping.mounted = true }
+                        .onDisappear { ping.mounted = false }
                 }
             }
-            .environment(\.scenePhase, probe.phase)
-            .environment(\.appPageIsVisible, probe.pageVisible)
+            .environment(\.scenePhase, ping.phase)
+            .environment(\.appPageIsVisible, ping.pageVisible)
         }
     }
 
     @Test(.serialized, .timeLimit(.minutes(1)), arguments: [false, true])
     func readRecoveryRespectsCancel(hiddenPage: Bool) async throws {
         let path = NetworkPathState(snapshot: .init(status: .disconnected))
-        let probe = RecoveryProbe()
+        let ping = RecoveryPing()
         let scene = try #require(
             UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(
-            rootView: RecoveryView(probe: probe, path: path))
+            rootView: RecoveryView(ping: ping, path: path))
         window.makeKeyAndVisible()
         window.layoutIfNeeded()
         defer {
             window.isHidden = true
             window.rootViewController = nil
-            probe.pending?.resume()
-            probe.pending = nil
+            ping.pending?.resume()
+            ping.pending = nil
         }
         var stage = "mount"
         defer {
             if stage != "complete" {
                 Issue.record(
                     """
-                    读取恢复阶段：\(stage)，事件 \(probe.events)，请求 \(probe.requests)，取消 \
-                    \(probe.cancellations)
+                    读取恢复阶段：\(stage)，事件 \(ping.events)，请求 \(ping.requests)，取消 \
+                    \(ping.cancellations)
                     """
                 )
             }
         }
-        try await waitForTestEvent { probe.mounted }
+        try await waitForTestEvent { ping.mounted }
         stage = "connected"
         path.update(snapshot: .init(status: .connected))
-        try await waitForTestEvent { probe.requests == 1 && probe.pending != nil }
-        if hiddenPage { probe.pageVisible = false } else { probe.enabled = false }
+        try await waitForTestEvent { ping.requests == 1 && ping.pending != nil }
+        if hiddenPage { ping.pageVisible = false } else { ping.enabled = false }
         stage = "cancel"
-        try await waitForTestEvent { probe.cancellations == 1 }
-        probe.pending?.resume()
-        probe.pending = nil
-        probe.phase = .inactive
-        probe.phase = .active
-        if hiddenPage { probe.pageVisible = true } else { probe.enabled = true }
+        try await waitForTestEvent { ping.cancellations == 1 }
+        ping.pending?.resume()
+        ping.pending = nil
+        ping.phase = .inactive
+        ping.phase = .active
+        if hiddenPage { ping.pageVisible = true } else { ping.enabled = true }
         stage = "enabled"
-        try await waitForTestEvent { probe.requests == 2 && probe.pending != nil }
-        probe.pending?.resume()
-        probe.pending = nil
-        try await waitForTestEvent { !probe.failed }
-        probe.visible = false
+        try await waitForTestEvent { ping.requests == 2 && ping.pending != nil }
+        ping.pending?.resume()
+        ping.pending = nil
+        try await waitForTestEvent { !ping.failed }
+        ping.visible = false
         stage = "disappear"
-        try await waitForTestEvent { !probe.mounted }
+        try await waitForTestEvent { !ping.mounted }
         path.update(snapshot: .init(status: .disconnected))
         path.update(snapshot: .init(status: .connected))
-        probe.phase = .background
-        probe.visible = true
+        ping.phase = .background
+        ping.visible = true
         stage = "appear"
-        try await waitForTestEvent { probe.mounted }
-        probe.phase = .active
+        try await waitForTestEvent { ping.mounted }
+        ping.phase = .active
         stage = "active"
-        try await waitForTestEvent { probe.events > 2 }
-        #expect(probe.requests == 2)
+        try await waitForTestEvent { ping.events > 2 }
+        #expect(ping.requests == 2)
         stage = "complete"
     }
 
@@ -289,7 +289,7 @@ struct CommunitySessionRecoveryTests {
         var renewals = 0
         let client = CommunityAPIClient<RefreshFailure>(
             httpClient: HTTPClient(transport: transport, observer: nil),
-            baseURL: AppURL.required("https://example.invalid"), errorDomain: "fixture",
+            baseURL: AppURL.required("https://example.invalid"), errorDomain: "preset",
             credentials: { owner },
             refreshHandler: { observed in
                 try await coordinator.refresh(observed: observed, current: { owner }) {
@@ -328,7 +328,7 @@ struct CommunitySessionRecoveryTests {
         var renewals = 0
         let client = CommunityAPIClient<RefreshFailure>(
             httpClient: HTTPClient(transport: transport, observer: nil),
-            baseURL: AppURL.required("https://example.invalid"), errorDomain: "fixture",
+            baseURL: AppURL.required("https://example.invalid"), errorDomain: "preset",
             credentials: { owner },
             backgroundRefresh: { observed in
                 coordinator.start(observed: observed) {
@@ -360,7 +360,7 @@ struct CommunitySessionRecoveryTests {
                 let storage = LoginStorage(
                     defaults: defaults, credentials: Credentials(), clearSchoolCookies: { _ in })
                 try storage.saveLoginState(
-                    studentID: "A", password: "fixture", fakeCookie: "old-cookie",
+                    studentID: "A", password: "preset", fakeCookie: "old-cookie",
                     communityPasswordDigest: "digest")
                 let transport = SharedRenewalResponses()
                 let http = HTTPClient(transport: transport, observer: nil)
@@ -371,27 +371,27 @@ struct CommunitySessionRecoveryTests {
                 let client: CommunityAPIClient<RefreshFailure> =
                     sessionFactory
                     ? CommunitySession.appSession(storage: storage, httpClient: http).client(
-                        errorDomain: "fixture")
-                    : CommunityAPIClient(storage: storage, httpClient: http, errorDomain: "fixture")
+                        errorDomain: "preset")
+                    : CommunityAPIClient(storage: storage, httpClient: http, errorDomain: "preset")
                 var pending: CheckedContinuation<Void, Never>?
                 transport.beforeRenew = { await withCheckedContinuation { pending = $0 } }
                 let first = Task {
                     if startupFirst {
                         #expect(try await login.checkLogin() == "A")
                     } else {
-                        try await client.requestVoid(path: "fixture-renewal", method: "GET")
+                        try await client.requestVoid(path: "preset-renewal", method: "GET")
                     }
                 }
                 try await waitForTestEvent { pending != nil }
                 let second = Task {
                     if startupFirst {
-                        try await client.requestVoid(path: "fixture-renewal", method: "GET")
+                        try await client.requestVoid(path: "preset-renewal", method: "GET")
                     } else {
                         #expect(try await login.checkLogin() == "A")
                     }
                 }
                 try await waitForTestEvent {
-                    transport.paths.contains(startupFirst ? "/fixture-renewal" : "/user/check")
+                    transport.paths.contains(startupFirst ? "/preset-renewal" : "/user/check")
                 }
                 pending?.resume()
                 try await first.value
@@ -400,7 +400,7 @@ struct CommunitySessionRecoveryTests {
                 #expect(
                     storage.fakeCookie == "renewed-cookie"
                         && model.screenState == .signedIn(studentID: "A"))
-                #expect(storage.currentPassword == "fixture")
+                #expect(storage.currentPassword == "preset")
             }
         }
     }
@@ -426,7 +426,7 @@ struct CommunitySessionRecoveryTests {
         let storage = LoginStorage(
             defaults: defaults, credentials: Credentials(), clearSchoolCookies: { _ in })
         try storage.saveLoginState(
-            studentID: "A", password: "fixture", fakeCookie: "old-cookie",
+            studentID: "A", password: "preset", fakeCookie: "old-cookie",
             communityPasswordDigest: "digest")
         let transport = SharedRenewalResponses()
         let http = HTTPClient(transport: transport, observer: nil)
@@ -443,10 +443,10 @@ struct CommunitySessionRecoveryTests {
                 let client: CommunityAPIClient<RefreshFailure> =
                     entry == "session"
                     ? CommunitySession.appSession(storage: storage, httpClient: http)
-                        .client(errorDomain: "fixture")
+                        .client(errorDomain: "preset")
                     : CommunityAPIClient(
-                        storage: storage, httpClient: http, errorDomain: "fixture")
-                try await client.requestVoid(path: "fixture-renewal", method: "GET")
+                        storage: storage, httpClient: http, errorDomain: "preset")
+                try await client.requestVoid(path: "preset-renewal", method: "GET")
                 Issue.record("An expired session requires recovery")
             }
         } catch {
@@ -459,7 +459,7 @@ struct CommunitySessionRecoveryTests {
         }
         #expect(model.screenState == .signedIn(studentID: "A") && login.hasCachedSession)
         #expect(storage.fakeCookie == (outcome == "rejected" ? "" : "old-cookie"))
-        #expect(storage.currentPassword == "fixture")
+        #expect(storage.currentPassword == "preset")
         await model.bootstrapIfNeeded()
         #expect(model.screenState == .signedIn(studentID: "A"))
     }

@@ -256,7 +256,7 @@ struct ScheduleTimeTableTests {
             nowMinutes: 8 * 60)
     }
     @Test(arguments: ["invalid", "reverse", "overlap", "id", "order", "start", "gap"])
-    func invalidTablesFailAtCacheAndShareBoundaries(kind: String) throws {
+    func invalidTablesFailAtCacheAndShareBorders(kind: String) throws {
         let first = TimeSlot(id: 1, start: "08:00", end: "08:45")
         let second: TimeSlot
         switch kind {
@@ -342,7 +342,7 @@ struct ScheduleTimeTableTests {
         #expect(try files.readData(at: url) != bytes)
     }
 
-    @Test(.timeLimit(.minutes(1))) func dayBoundaryHasOneContract() async throws {
+    @Test(.timeLimit(.minutes(1))) func dayBorderHasOneSpec() async throws {
         let slots = [TimeSlot(id: 1, start: "23:00", end: "24:00")]
         #expect(TimeSlot.isValidTable(slots))
         try ScheduleExportPayload(

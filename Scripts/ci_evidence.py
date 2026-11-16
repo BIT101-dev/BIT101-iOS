@@ -348,22 +348,22 @@ def check_release() -> None:
     print("公开发布回执通过：维护者确认、源码、工具链及采样时间。")
 
 
-def baseline(commit: str) -> None:
+def anchor(commit: str) -> None:
     if not commit:
         from validation_provenance import report_lock, write_report
 
         with report_lock():
             report = json.loads(REPORT.read_text()) if REPORT.is_file() else {}
-            report.update(coverageBaseCommit="", coveragePolicy={})
+            report.update(coverageBaseCommit="", coverageGuide={})
             write_report(report)
         return
     if not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", commit):
         raise ValueError("覆盖率基准需要目标提交 SHA。")
     source = subprocess.check_output(
-        ["git", "show", f"{commit}:Scripts/validation_policy.py"], cwd=ROOT, text=True
+        ["git", "show", f"{commit}:Scripts/validation_guide.py"], cwd=ROOT, text=True
     )
     names = {"MODULE_COVERAGE_FLOORS": "modules", "IOS_MODULE_COVERAGE_FLOORS": "all"}
-    policy = {}
+    guide = {}
     app_floor = 35
     for node in ast.parse(source).body:
         if (
@@ -395,15 +395,15 @@ def baseline(commit: str) -> None:
             )
         ):
             raise ValueError("目标提交需要有效的模块覆盖率阈值。")
-        policy[names[node.targets[0].id]] = value
-    if set(policy) != set(names.values()):
+        guide[names[node.targets[0].id]] = value
+    if set(guide) != set(names.values()):
         raise ValueError("目标提交需要 macOS 与 iOS 两组覆盖率基准。")
-    policy["all"]["BIT101-iOS.app"] = app_floor
+    guide["all"]["BIT101-iOS.app"] = app_floor
     from validation_provenance import report_lock, write_report
 
     with report_lock():
         report = json.loads(REPORT.read_text()) if REPORT.is_file() else {}
-        report.update(coverageBaseCommit=commit, coveragePolicy=policy)
+        report.update(coverageBaseCommit=commit, coverageGuide=guide)
         write_report(report)
 
 
@@ -611,7 +611,7 @@ def main() -> int:
     parser.add_argument(
         "action",
         choices=(
-            "baseline",
+            "anchor",
             "current",
             "review-pr",
             "release",
@@ -631,8 +631,8 @@ def main() -> int:
     parser.add_argument("--results", default="")
     args = parser.parse_args()
     try:
-        if args.action == "baseline":
-            baseline(args.identity)
+        if args.action == "anchor":
+            anchor(args.identity)
         elif args.action == "current":
             current(args.results)
         elif args.action == "review-pr":

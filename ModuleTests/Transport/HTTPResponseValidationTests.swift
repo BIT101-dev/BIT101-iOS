@@ -35,7 +35,7 @@ private nonisolated final class InterruptedResponseServer: Sendable {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         listener = try NWListener(using: parameters)
-        let queue = DispatchQueue(label: "BIT101.InterruptedResponseFixture")
+        let queue = DispatchQueue(label: "BIT101.InterruptedResponsePreset")
         listener.stateUpdateHandler = { [listener, state] value in
             state.withLock {
                 if case .ready = value { $0.port = listener.port?.rawValue }
@@ -248,9 +248,9 @@ struct HTTPResponseValidationTests {
         let observer = Observer()
         let client = CommunityAPIClient<Failure>(
             httpClient: HTTPClient(transport: Transport(), observer: observer),
-            baseURL: try #require(URL(string: "https://example.invalid")), errorDomain: "fixture",
+            baseURL: try #require(URL(string: "https://example.invalid")), errorDomain: "preset",
             credentials: {
-                .init(identity: .init(accountIdentifier: "fixture", generation: 0), cookie: "")
+                .init(identity: .init(accountIdentifier: "preset", generation: 0), cookie: "")
             })
         do {
             let _: [String: String] = try await client.request(

@@ -40,7 +40,7 @@ struct ComposerLifecycleTests {
 
     @Test(.timeLimit(.minutes(1)), arguments: [false, true])
     func imageImportsStopCancelOrOwnerReplacement(cancel: Bool) async throws {
-        let gate = Gate()
+        let latch = Latch()
         var current = true
         var prepared: [Data] = []
         var failures = 0
@@ -49,7 +49,7 @@ struct ComposerLifecycleTests {
             await ImageDataCompressor.importImages(
                 from: [
                     {
-                        await gate.pause()
+                        await latch.pause()
                         return Data([1])
                     },
                     {
@@ -61,22 +61,22 @@ struct ComposerLifecycleTests {
         }
         defer {
             task.cancel()
-            gate.resume()
+            latch.resume()
         }
-        try await gate.waitUntilPaused()
+        try await latch.waitUntilPaused()
         if cancel { task.cancel() } else { current = false }
-        gate.resume()
+        latch.resume()
         await task.value
         #expect(prepared.isEmpty && failures == 0 && laterReads == 0)
     }
 
     @Test(.timeLimit(.minutes(1))) func cancellingRetriedLegacyRetainsPreviewBytes() async throws {
-        let gate = Gate()
+        let latch = Latch()
         var received = Data()
         let images = ComposerImageUploads(
             upload: { data, _ in
                 received = data
-                await gate.pause()
+                await latch.pause()
                 try Task.checkCancellation()
                 return .init(mid: "unexpected", url: "", lowUrl: "")
             }, prepare: { $0 }, isCurrentSession: { true })
@@ -86,12 +86,12 @@ struct ComposerLifecycleTests {
         let retry = Task { await images.retry(id: draft.id) }
         defer {
             retry.cancel()
-            gate.resume()
+            latch.resume()
         }
-        try await gate.waitUntilPaused()
+        try await latch.waitUntilPaused()
         #expect(received == draft.previewData)
         retry.cancel()
-        gate.resume()
+        latch.resume()
         await retry.value
         #expect(images.drafts.first?.previewData == draft.previewData && !images.isReadyToSubmit)
         #expect(!images.hasUploadingImages && images.uploadedImages.isEmpty)
@@ -116,7 +116,7 @@ struct ComposerLifecycleTests {
 
     @Test(.timeLimit(.minutes(1)), arguments: ["task", "transport", "caller"])
     func cancelledImageUploadsRetainBytes(kind: String) async throws {
-        let gate = Gate()
+        let latch = Latch()
         let recovery = UploadRecovery()
         let uploaded = CommunityImage(
             mid: "uploaded", url: "https://example.invalid/image.jpg", lowUrl: "")
@@ -124,7 +124,7 @@ struct ComposerLifecycleTests {
             upload: { _, _ in
                 if recovery.retrying { return uploaded }
                 if kind == "caller" {
-                    await gate.pause()
+                    await latch.pause()
                     try Task.checkCancellation()
                 }
                 if kind == "transport" { throw URLError(.cancelled) }
@@ -132,9 +132,9 @@ struct ComposerLifecycleTests {
             }, prepare: { $0 }, isCurrentSession: { true })
         let adding = Task { await images.addImages(from: [{ Data([7]) }]) }
         if kind == "caller" {
-            try await gate.waitUntilPaused()
+            try await latch.waitUntilPaused()
             adding.cancel()
-            gate.resume()
+            latch.resume()
         }
         await adding.value
         let draft = try #require(images.drafts.first)
@@ -183,11 +183,11 @@ struct ComposerLifecycleTests {
 
     @Test(.timeLimit(.minutes(1)), arguments: [false, true])
     func savingRetainsWholeSelection(pausePreparation: Bool) async throws {
-        let preparation = Gate()
-        let upload = Gate()
+        let preparation = Latch()
+        let upload = Latch()
         let drafts = Drafts()
         let service = Service()
-        service.uploadGate = upload
+        service.uploadLatch = upload
         var first = true
         let viewModel = model(
             service, drafts: drafts,
@@ -240,7 +240,7 @@ struct ComposerLifecycleTests {
 
     private final class UploadRecovery { var retrying = false }
 
-    private final class Gate {
+    private final class Latch {
         private var pending: CheckedContinuation<Void, Never>?
         func pause() async {
             await withCheckedContinuation { pending = $0 }
@@ -292,22 +292,22 @@ struct ComposerLifecycleTests {
         var revision = 0
         var failsSaving = false
         var failsRemoval = false
-        var readGate: Gate?
-        var saveGate: Gate?
-        var removalGate: Gate?
+        var readLatch: Latch?
+        var saveLatch: Latch?
+        var removalLatch: Latch?
         func loadGallery() async -> ComposerDraftLoadResult<GalleryComposerDraftSnapshot> {
             loadCount += 1
             let result = result
-            let gate = readGate
-            readGate = nil
-            await gate?.pause()
+            let latch = readLatch
+            readLatch = nil
+            await latch?.pause()
             return result
         }
         func saveGallery(_ snapshot: GalleryComposerDraftSnapshot) async -> Bool {
             saveCount += 1
-            let gate = saveGate
-            saveGate = nil
-            await gate?.pause()
+            let latch = saveLatch
+            saveLatch = nil
+            await latch?.pause()
             guard !failsSaving, result.allowsWrite else { return false }
             revision += 1
             result = .loaded(snapshot)
@@ -315,9 +315,9 @@ struct ComposerLifecycleTests {
         }
         func removeGallery() async -> Bool {
             removalCount += 1
-            let gate = removalGate
-            removalGate = nil
-            await gate?.pause()
+            let latch = removalLatch
+            removalLatch = nil
+            await latch?.pause()
             guard !failsRemoval else { return false }
             revision += 1
             result = .missing
@@ -358,22 +358,22 @@ struct ComposerLifecycleTests {
         var claimsCount = 0
         var uploads: [Data] = []
         var submissions: [Payload] = []
-        var uploadGate: Gate?
-        var submissionGate: Gate?
-        var claimsGate: Gate?
+        var uploadLatch: Latch?
+        var submissionLatch: Latch?
+        var claimsLatch: Latch?
         func fetchClaims() async throws -> [CommunityClaim] {
             claimsCount += 1
-            let gate = claimsGate
-            claimsGate = nil
-            await gate?.pause()
+            let latch = claimsLatch
+            claimsLatch = nil
+            await latch?.pause()
             if failsClaims { throw URLError(.notConnectedToInternet) }
             return claims
         }
         func uploadImage(data: Data, filename: String) async throws -> CommunityImage {
             uploads.append(data)
-            let gate = uploadGate
-            uploadGate = nil
-            await gate?.pause()
+            let latch = uploadLatch
+            uploadLatch = nil
+            await latch?.pause()
             if uploadFailures > 0 {
                 uploadFailures -= 1
                 throw URLError(.networkConnectionLost)
@@ -402,9 +402,9 @@ struct ComposerLifecycleTests {
         }
         private func send(_ payload: Payload) async throws {
             submissions.append(payload)
-            let gate = submissionGate
-            submissionGate = nil
-            await gate?.pause()
+            let latch = submissionLatch
+            submissionLatch = nil
+            await latch?.pause()
             if failsSubmission { throw URLError(.notConnectedToInternet) }
             if unknownSubmission {
                 throw CommunityCreateOutcomeUnknown(underlying: URLError(.networkConnectionLost))
@@ -689,24 +689,24 @@ struct ComposerLifecycleTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func suspendedImagePreparationKeepsResponsive() async throws {
-        let gate = Gate()
+        let latch = Latch()
         let service = Service()
         let viewModel = model(
             service,
             prepare: { data in
-                await gate.pause()
+                await latch.pause()
                 return Data([42]) + data
             })
         let adding = Task { await viewModel.addImages(from: [{ Data([7]) }]) }
         defer {
             adding.cancel()
-            gate.resume()
+            latch.resume()
         }
-        try await gate.waitUntilPaused()
+        try await latch.waitUntilPaused()
         viewModel.title = "继续编辑"
         #expect(viewModel.isAddingImages)
         adding.cancel()
-        gate.resume()
+        latch.resume()
         await adding.value
         #expect(viewModel.title == "继续编辑")
         #expect(viewModel.imageDrafts.isEmpty)
@@ -724,15 +724,15 @@ struct ComposerLifecycleTests {
 
     @Test(.timeLimit(.minutes(1)), arguments: ["read", "prepare"], [false, true])
     func draftRestoreOwnsEditorAcrossSuspension(stage: String, cancelled: Bool) async throws {
-        let gate = Gate()
+        let latch = Latch()
         let drafts = Drafts()
         let service = Service()
         drafts.result = .loaded(snapshot())
-        if stage == "read" { drafts.readGate = gate }
+        if stage == "read" { drafts.readLatch = latch }
         let viewModel = model(
             service, drafts: drafts,
             prepare: { data in
-                if stage == "prepare" { await gate.pause() }
+                if stage == "prepare" { await latch.pause() }
                 return data
             })
         valid(viewModel)
@@ -740,9 +740,9 @@ struct ComposerLifecycleTests {
         let restoring = Task { await viewModel.restoreDraft() }
         defer {
             restoring.cancel()
-            gate.resume()
+            latch.resume()
         }
-        try await gate.waitUntilPaused()
+        try await latch.waitUntilPaused()
         #expect(viewModel.isRestoringDraft && viewModel.isBusy)
         #expect(viewModel.title == previousTitle && viewModel.imageDrafts.isEmpty)
         await viewModel.restoreDraft()
@@ -758,7 +758,7 @@ struct ComposerLifecycleTests {
         #expect(drafts.loadCount == 1 && drafts.saveCount == 0 && drafts.removalCount == 0)
         #expect(service.uploads.isEmpty && service.submissions.isEmpty)
         if cancelled { viewModel.cancelPendingOperations() }
-        gate.resume()
+        latch.resume()
         await restoring.value
         #expect(!viewModel.isRestoringDraft && !viewModel.isBusy)
         if cancelled {
@@ -772,15 +772,15 @@ struct ComposerLifecycleTests {
 
     @Test(.timeLimit(.minutes(1)), arguments: ["save", "publish", "discard"])
     func savingPublish(first: String) async throws {
-        let gate = Gate()
+        let latch = Latch()
         let drafts = Drafts()
         let service = Service()
         if first == "save" {
-            drafts.saveGate = gate
+            drafts.saveLatch = latch
         } else if first == "publish" {
-            service.submissionGate = gate
+            service.submissionLatch = latch
         } else {
-            drafts.removalGate = gate
+            drafts.removalLatch = latch
         }
         let viewModel = model(service, drafts: drafts)
         valid(viewModel)
@@ -791,9 +791,9 @@ struct ComposerLifecycleTests {
         }
         defer {
             pending.cancel()
-            gate.resume()
+            latch.resume()
         }
-        try await gate.waitUntilPaused()
+        try await latch.waitUntilPaused()
         #expect(viewModel.isBusy)
         #expect(await viewModel.discardDraft() == false)
         #expect(await viewModel.submit() == false)
@@ -801,29 +801,29 @@ struct ComposerLifecycleTests {
         #expect(service.submissions.count == (first == "publish" ? 1 : 0))
         #expect(drafts.saveCount == (first == "save" ? 1 : 0))
         #expect(drafts.removalCount == (first == "discard" ? 1 : 0))
-        gate.resume()
+        latch.resume()
         #expect(await pending.value)
         #expect(viewModel.isBusy == false)
     }
 
     @Test(.timeLimit(.minutes(1)))
     func duplicateSubmissionUsesOneCapturedPayload() async throws {
-        let gate = Gate()
+        let latch = Latch()
         let service = Service()
-        service.submissionGate = gate
+        service.submissionLatch = latch
         let drafts = Drafts()
         let viewModel = model(service, drafts: drafts)
         valid(viewModel)
         let pending = Task { await viewModel.submit() }
         defer {
             pending.cancel()
-            gate.resume()
+            latch.resume()
         }
-        try await gate.waitUntilPaused()
+        try await latch.waitUntilPaused()
         #expect(await viewModel.submit() == false)
         viewModel.title = "后续编辑"
         #expect(await drafts.saveGallery(snapshot()))
-        gate.resume()
+        latch.resume()
         #expect(await pending.value)
         #expect(service.submissions.count == 1)
         #expect(service.submissions[0].title == "标题")
@@ -832,21 +832,21 @@ struct ComposerLifecycleTests {
 
     @Test(.timeLimit(.minutes(1)))
     func removedImagesAndRetriesHonorActiveUpload() async throws {
-        let gate = Gate()
+        let latch = Latch()
         let service = Service()
-        service.uploadGate = gate
+        service.uploadLatch = latch
         let viewModel = model(service)
         let pending = Task { await viewModel.addImages(from: [{ Data([7]) }]) }
         defer {
             pending.cancel()
-            gate.resume()
+            latch.resume()
         }
-        try await gate.waitUntilPaused()
+        try await latch.waitUntilPaused()
         let id = viewModel.imageDrafts[0].id
         await viewModel.retryImageUpload(id: id)
         #expect(service.uploads.count == 1)
         viewModel.removeImageDraft(id: id)
-        gate.resume()
+        latch.resume()
         await pending.value
         #expect(viewModel.imageDrafts.isEmpty)
         #expect(viewModel.isAddingImages == false)
@@ -854,18 +854,18 @@ struct ComposerLifecycleTests {
 
     @Test(.timeLimit(.minutes(1)))
     func pageCancelStopsPublish() async throws {
-        let gate = Gate()
+        let latch = Latch()
         let service = Service()
-        service.uploadGate = gate
+        service.uploadLatch = latch
         let viewModel = model(service)
         let pending = Task { await viewModel.addImages(from: [{ Data([7]) }]) }
         defer {
             pending.cancel()
-            gate.resume()
+            latch.resume()
         }
-        try await gate.waitUntilPaused()
+        try await latch.waitUntilPaused()
         viewModel.cancelPendingOperations()
-        gate.resume()
+        latch.resume()
         await pending.value
         #expect(viewModel.imageDrafts[0].uploadedImage == nil)
         #expect(viewModel.hasUploadingImages == false)
@@ -878,18 +878,18 @@ struct ComposerLifecycleTests {
         let identity = Identity()
         let drafts = Drafts()
         drafts.result = .loaded(snapshot())
-        let readGate = Gate()
-        drafts.readGate = readGate
+        let readLatch = Latch()
+        drafts.readLatch = readLatch
         let viewModel = model(drafts: drafts, identity: identity)
         let pending = Task { await viewModel.restoreDraft() }
         defer {
             pending.cancel()
-            readGate.resume()
+            readLatch.resume()
         }
-        try await readGate.waitUntilPaused()
+        try await readLatch.waitUntilPaused()
         identity.current = .init(accountIdentifier: "composer-B", generation: 2)
         identity.current = .init(accountIdentifier: "composer-A", generation: 3)
-        readGate.resume()
+        readLatch.resume()
         await pending.value
         #expect(viewModel.title.isEmpty)
         #expect(await viewModel.saveDraft() == false)
@@ -900,20 +900,20 @@ struct ComposerLifecycleTests {
 
     @Test(.timeLimit(.minutes(1)))
     func cancelledSubmissionRetainsDraft() async throws {
-        let gate = Gate()
+        let latch = Latch()
         let service = Service()
-        service.submissionGate = gate
+        service.submissionLatch = latch
         let drafts = Drafts()
         let viewModel = model(service, drafts: drafts)
         valid(viewModel)
         let pending = Task { await viewModel.submit() }
         defer {
             pending.cancel()
-            gate.resume()
+            latch.resume()
         }
-        try await gate.waitUntilPaused()
+        try await latch.waitUntilPaused()
         pending.cancel()
-        gate.resume()
+        latch.resume()
         #expect(await pending.value == false)
         #expect(drafts.cleanupCount == 0)
         #expect(viewModel.alert == nil)

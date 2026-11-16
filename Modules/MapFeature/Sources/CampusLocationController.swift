@@ -54,7 +54,7 @@ typealias MapNotice = AppAlert
     }
 
     func handleLocationFailure(_ error: Error) {
-        notice = CampusLocationFailurePolicy.notice(for: error)
+        notice = CampusLocationFailureGuide.notice(for: error)
     }
 
     func openDirections(
@@ -82,7 +82,7 @@ typealias MapNotice = AppAlert
     }
 }
 
-nonisolated enum CampusLocationFailurePolicy {
+nonisolated enum CampusLocationFailureGuide {
     static func notice(for error: Error) -> MapNotice {
         if contains(error, code: .denied) {
             return .userInput(

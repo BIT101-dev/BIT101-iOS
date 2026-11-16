@@ -386,7 +386,7 @@ extension ScoreFeatureTests {
     }
 
     @Test(arguments: ["nan", "NaN", "inf", "-inf", "Infinity"])
-    func nonFiniteScoresShareMissingValueBoundary(value: String) {
+    func nonFiniteScoresShareMissingValueBorder(value: String) {
         let row = ScoreRow(index: 0, headers: ["成绩", "平均分", "学分"], values: [value, value, value])
         for index in [ScoreSortIndex.score, .averageScore, .credit] {
             #expect(index.isMissingValue(in: row))

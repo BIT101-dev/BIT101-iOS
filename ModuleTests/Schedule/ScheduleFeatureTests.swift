@@ -2,8 +2,8 @@ import BIT101TestSupport
 import ClientCore
 import Combine
 import Foundation
-import ScheduleContracts
 import ScheduleDomain
+import ScheduleModels
 import SchedulePorts
 import StorageCore
 import Testing
@@ -490,7 +490,7 @@ struct ScheduleFeatureTests {
         #expect(model.selectedCourseScheduleIndex == 0)
     }
 
-    @Test func weekFollowsSuppliedClockAcrossWeekBoundary() throws {
+    @Test func weekFollowsSuppliedClockAcrossWeekBorder() throws {
         let first = try #require(ScheduleDateCodec.parseDate("2026-09-07"))
         let next = try #require(ScheduleDateCodec.parseDate("2026-09-14"))
         #expect(resolvedCurrentWeek(firstDay: first, now: first) == 1)
@@ -817,7 +817,7 @@ struct ScheduleFeatureTests {
         var initial = ScheduleCache()
         initial.ddlBeforeDay = 3
         initial.selectedBuildingID = "building"
-        initial.cloudSyncBaselineRecordTag = "baseline"
+        initial.cloudSyncAnchorRecordTag = "anchor"
         var saved: ScheduleCache?
         let repository = ScheduleRepository(
             session: { session }, load: { _ in .loaded(initial) },
@@ -830,7 +830,7 @@ struct ScheduleFeatureTests {
         #expect(saved?.showSaturday == false)
         #expect(saved?.ddlBeforeDay == 3)
         #expect(saved?.selectedBuildingID == "building")
-        #expect(saved?.cloudSyncBaselineRecordTag == "baseline")
+        #expect(saved?.cloudSyncAnchorRecordTag == "anchor")
         #expect(
             ScheduleSettingsSnapshot(
                 courses: repository.courseState, preferences: repository.presentationPreferences,
@@ -855,7 +855,7 @@ struct ScheduleFeatureTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func concurrentLoadSurvivesCallerCancel() async throws {
-        let gate = AsyncStream<Void>.makeStream()
+        let latch = AsyncStream<Void>.makeStream()
         var loads = 0
         var initial = ScheduleCache()
         initial.currentTerm = "2026-2027-1"
@@ -867,7 +867,7 @@ struct ScheduleFeatureTests {
             session: { AppStorageSession(accountIdentifier: "coalesced-load") },
             load: { _ in
                 loads += 1
-                var iterator = gate.stream.makeAsyncIterator()
+                var iterator = latch.stream.makeAsyncIterator()
                 _ = await iterator.next()
                 return .loaded(initial)
             },
@@ -881,8 +881,8 @@ struct ScheduleFeatureTests {
         firstCaller.cancel()
         await firstCaller.value
         #expect(loads == 1)
-        gate.continuation.yield(())
-        gate.continuation.finish()
+        latch.continuation.yield(())
+        latch.continuation.finish()
         await secondCaller.value
         await viewModel.loadIfNeeded()
         #expect(loads == 1)

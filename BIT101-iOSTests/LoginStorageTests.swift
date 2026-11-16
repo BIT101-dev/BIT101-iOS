@@ -42,10 +42,10 @@ struct LoginStorageTests {
         let client = BIT101APIClient(httpClient: http, noRedirectHTTPClient: http)
         if scenario == "valid" || scenario == "revoked" {
             #expect(
-                try await client.checkBIT101Login(fakeCookie: "fixture") == (scenario == "valid"))
+                try await client.checkBIT101Login(fakeCookie: "preset") == (scenario == "valid"))
         } else {
             do {
-                _ = try await client.checkBIT101Login(fakeCookie: "fixture")
+                _ = try await client.checkBIT101Login(fakeCookie: "preset")
                 Issue.record("Login requires the requested business endpoint")
             } catch {
                 guard case LoginServiceError.invalidServerResponse = error else {
@@ -61,7 +61,7 @@ struct LoginStorageTests {
         let http = HTTPClient(transport: EndpointResponses(scenario), observer: nil)
         let client = BIT101APIClient(httpClient: http, noRedirectHTTPClient: http)
         do {
-            _ = try await client.checkBIT101Login(fakeCookie: "fixture")
+            _ = try await client.checkBIT101Login(fakeCookie: "preset")
             Issue.record("故障请求需要传播错误")
         } catch {
             #expect(TaskCancellation.matches(error) == (scenario == "cancelled"))
@@ -144,7 +144,7 @@ struct LoginStorageTests {
             let storage = LoginStorage(
                 defaults: defaults, credentials: Credentials(), clearSchoolCookies: { _ in })
             try storage.saveLoginState(
-                studentID: "fixture-account", password: "fixture-password", fakeCookie: "old-cookie"
+                studentID: "preset-account", password: "preset-password", fakeCookie: "old-cookie"
             )
             let diagnostics = NetworkDiagnosticStore(currentIdentity: {
                 storage.schoolSessionIdentity
@@ -156,10 +156,10 @@ struct LoginStorageTests {
             let client: CommunityAPIClient<RefreshFailure> =
                 sessionFactory
                 ? CommunitySession.appSession(storage: storage, httpClient: http).client(
-                    errorDomain: "fixture")
-                : CommunityAPIClient(storage: storage, httpClient: http, errorDomain: "fixture")
-            try await client.requestVoid(path: "fixture-renewal", method: "GET")
-            let expected = ["/fixture-renewal", "/user/login", "/fixture-renewal"]
+                    errorDomain: "preset")
+                : CommunityAPIClient(storage: storage, httpClient: http, errorDomain: "preset")
+            try await client.requestVoid(path: "preset-renewal", method: "GET")
+            let expected = ["/preset-renewal", "/user/login", "/preset-renewal"]
             #expect(transport.paths == expected && storage.fakeCookie == "renewed-cookie")
             let records = await diagnostics.recent()
             #expect(records.compactMap { URL(string: $0.url)?.path } == expected)
@@ -178,8 +178,8 @@ struct LoginStorageTests {
         let storage = LoginStorage(
             defaults: defaults, credentials: Credentials(), clearSchoolCookies: { _ in })
         try storage.saveLoginState(
-            studentID: "fixture-account", password: "fixture-password", fakeCookie: "old-cookie",
-            communityPasswordDigest: "fixture-digest")
+            studentID: "preset-account", password: "preset-password", fakeCookie: "old-cookie",
+            communityPasswordDigest: "preset-digest")
         let transport = RenewalResponses()
         var pending: CheckedContinuation<Void, Never>?
         transport.beforeLoginResponse = { await withCheckedContinuation { pending = $0 } }
@@ -191,13 +191,13 @@ struct LoginStorageTests {
         let client: CommunityAPIClient<RefreshFailure> =
             sessionFactory
             ? CommunitySession.appSession(storage: storage, httpClient: http).client(
-                errorDomain: "fixture")
-            : CommunityAPIClient(storage: storage, httpClient: http, errorDomain: "fixture")
-        _ = try await client.requestData(path: "fixture-renewal", authentication: .optional)
+                errorDomain: "preset")
+            : CommunityAPIClient(storage: storage, httpClient: http, errorDomain: "preset")
+        _ = try await client.requestData(path: "preset-renewal", authentication: .optional)
         try await waitForTestEvent { pending != nil }
         #expect(
             storage.fakeCookie == "old-cookie"
-                && transport.paths.filter { $0 == "/fixture-renewal" }.count == 2)
+                && transport.paths.filter { $0 == "/preset-renewal" }.count == 2)
         pending?.resume()
         pending = nil
         try await waitForTestEvent { storage.fakeCookie == "renewed-cookie" }
@@ -252,12 +252,12 @@ struct LoginStorageTests {
         let backend = Credentials()
         let storage = LoginStorage(
             defaults: defaults, credentials: backend, clearSchoolCookies: { _ in })
-        try storage.saveLoginState(studentID: "A", password: "fixture", fakeCookie: "cookie-A")
+        try storage.saveLoginState(studentID: "A", password: "preset", fakeCookie: "cookie-A")
         let owner = storage.communityCredentials
         let reads = backend.readCount
         backend.failsReads = true
         #expect(storage.communityCredentials == owner)
-        #expect(storage.currentStudentID == "A" && storage.currentPassword == "fixture")
+        #expect(storage.currentStudentID == "A" && storage.currentPassword == "preset")
         #expect(try storage.loadCredentials()?.studentID == "A")
         #expect(backend.readCount == reads)
         let reopened = LoginStorage(
@@ -287,8 +287,8 @@ struct LoginStorageTests {
         let storage = LoginStorage(
             defaults: defaults, credentials: Credentials(), clearSchoolCookies: { _ in })
         try storage.saveLoginState(
-            studentID: "A", password: "fixture", fakeCookie: "old-cookie",
-            communityPasswordDigest: "fixture-digest")
+            studentID: "A", password: "preset", fakeCookie: "old-cookie",
+            communityPasswordDigest: "preset-digest")
         let owner = storage.communityCredentials.identity
         let transport = SuspendedCookieCheck(oldStatus: 401)
         let http = HTTPClient(transport: transport, observer: nil)
@@ -305,7 +305,7 @@ struct LoginStorageTests {
             storage.communityCredentials.identity == owner && storage.fakeCookie.isEmpty
                 && storage.hasCachedSession)
         #expect(model.screenState == .signedIn(studentID: "A") && model.password.isEmpty)
-        try storage.saveLoginState(studentID: "B", password: "fixture", fakeCookie: "new-cookie")
+        try storage.saveLoginState(studentID: "B", password: "preset", fakeCookie: "new-cookie")
         #expect(model.screenState == .signedIn(studentID: "B") && model.studentID == "B")
     }
 
@@ -317,7 +317,7 @@ struct LoginStorageTests {
         defer { defaults.removePersistentDomain(forName: domain) }
         let storage = LoginStorage(
             defaults: defaults, credentials: Credentials(), clearSchoolCookies: { _ in })
-        try storage.saveLoginState(studentID: "A", password: "fixture", fakeCookie: "old-cookie")
+        try storage.saveLoginState(studentID: "A", password: "preset", fakeCookie: "old-cookie")
         let identity = storage.communityCredentials.identity
         let transport = SuspendedCookieCheck(oldStatus: status)
         let http = HTTPClient(transport: transport, observer: nil)
@@ -327,7 +327,7 @@ struct LoginStorageTests {
         let old = Task { try await service.checkLogin() }
         try await waitForTestEvent { transport.pending != nil }
         try storage.saveLoginState(
-            studentID: "A", password: "fixture", fakeCookie: "renewed-cookie")
+            studentID: "A", password: "preset", fakeCookie: "renewed-cookie")
         #expect(storage.communityCredentials.identity == identity)
         transport.pending?.resume()
         await #expect(throws: CancellationError.self) { try await old.value }
@@ -345,7 +345,7 @@ struct LoginStorageTests {
             let login =
                 #"""
                 <input id="login-croypto" value="MTIzNDU2Nzg5MDEyMzQ1Ng=="><input id="login-pa\#
-                ge-flowkey" value="fixture-flow">
+                ge-flowkey" value="preset-flow">
                 """#
             var status = 200
             var headers: [String: String] = [:]
@@ -355,7 +355,7 @@ struct LoginStorageTests {
             } else if requests == 2, scenario.hasPrefix("redirect-") {
                 status = 302
                 headers["Location"] =
-                    scenario == "redirect-gate" ? "/gate/cas-success" : "/cas/login?retry=1"
+                    scenario == "redirect-latch" ? "/gate/cas-success" : "/cas/login?retry=1"
                 html = ""
             } else {
                 switch scenario {
@@ -363,7 +363,7 @@ struct LoginStorageTests {
                 case "english-error", "redirect-error": html = "<html>Invalid credentials</html>"
                 case "login-form", "redirect-login": html = login
                 case "spaced-login": html = #"<input name = "username"><span>注销</span>"#
-                case "redirect-gate":
+                case "redirect-latch":
                     status = 401
                     html = ""
                 default: html = #"<a href="/cas/logout">退出登录</a>"#
@@ -382,7 +382,7 @@ struct LoginStorageTests {
         .timeLimit(.minutes(1)),
         arguments: [
             "empty", "english-error", "login-form", "spaced-login", "redirect-login",
-            "redirect-error", "direct-success", "redirect-gate",
+            "redirect-error", "direct-success", "redirect-latch",
         ])
     func productionSchoolRestoreRequiresEvidence(scenario: String) async throws {
         let domain = "BIT101Tests.school-restore-response"
@@ -392,22 +392,22 @@ struct LoginStorageTests {
         let storage = LoginStorage(
             defaults: defaults, credentials: Credentials(), clearSchoolCookies: { _ in })
         try storage.saveLoginState(
-            studentID: "fixture-account", password: "fixture-password", fakeCookie: "fixture-cookie"
+            studentID: "preset-account", password: "preset-password", fakeCookie: "preset-cookie"
         )
         let transport = SchoolRestoreResponses(scenario)
         let client = HTTPClient(transport: transport, observer: nil)
         let service = LoginService(
             storage: storage,
             apiClient: BIT101APIClient(httpClient: client, noRedirectHTTPClient: client))
-        if ["direct-success", "redirect-gate"].contains(scenario) {
-            #expect(try await service.restoreSchoolSession() == "fixture-account")
+        if ["direct-success", "redirect-latch"].contains(scenario) {
+            #expect(try await service.restoreSchoolSession() == "preset-account")
         } else {
             await #expect(throws: LoginServiceError.self) {
                 try await service.restoreSchoolSession()
             }
         }
         #expect(transport.requests == (scenario.hasPrefix("redirect-") ? 3 : 2))
-        #expect(storage.fakeCookie == "fixture-cookie")
+        #expect(storage.fakeCookie == "preset-cookie")
     }
 
     private final class SuspendedSchoolRestore: HTTPTransport {
@@ -423,7 +423,7 @@ struct LoginStorageTests {
                 requests == 1
                 ? #"""
                 <input id="login-croypto" value="MTIzNDU2Nzg5MDEyMzQ1Ng=="><input id="login-pa\#
-                ge-flowkey" value="fixture-flow">
+                ge-flowkey" value="preset-flow">
                 """#
                 : "cas-success"
             return (
@@ -443,7 +443,7 @@ struct LoginStorageTests {
         let storage = LoginStorage(
             defaults: defaults, credentials: Credentials(), clearSchoolCookies: { _ in })
         try storage.saveLoginState(
-            studentID: "account-a", password: "fixture-password", fakeCookie: "fixture-a")
+            studentID: "account-a", password: "preset-password", fakeCookie: "preset-a")
         let transport = SuspendedSchoolRestore(suspendedRequest: request)
         let client = HTTPClient(transport: transport, observer: nil)
         let service = LoginService(
@@ -453,10 +453,10 @@ struct LoginStorageTests {
         try await waitForTestEvent { transport.pending != nil }
         storage.clearSession()
         try storage.saveLoginState(
-            studentID: "account-a", password: "fixture-password", fakeCookie: "fixture-next")
+            studentID: "account-a", password: "preset-password", fakeCookie: "preset-next")
         transport.pending?.resume()
         await #expect(throws: CancellationError.self) { try await task.value }
-        #expect(storage.fakeCookie == "fixture-next")
+        #expect(storage.fakeCookie == "preset-next")
         #expect(transport.requests == request)
     }
 
@@ -692,7 +692,7 @@ struct LoginStorageTests {
             let backend = Credentials()
             let stored = LoginStorage(
                 defaults: defaults, credentials: backend, clearSchoolCookies: { _ in })
-            try stored.saveLoginState(studentID: "A", password: "fixture", fakeCookie: "cookie-A")
+            try stored.saveLoginState(studentID: "A", password: "preset", fakeCookie: "cookie-A")
             backend.failsReads = true
             let reopened = LoginStorage(
                 defaults: defaults, credentials: backend, clearSchoolCookies: { _ in })

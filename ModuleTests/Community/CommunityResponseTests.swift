@@ -10,13 +10,13 @@ import TransportCore
 
 @testable import GalleryFeature
 
-extension ServiceContractTests {
+extension ServiceSpecTests {
     @Test(.timeLimit(.minutes(1))) func authedPaperReadRestoresOnContentRequest() async throws {
         let transport = Transport([
             (401, ""), (200, "[" + paper + "]"), (200, paperDetailBody(own: true)), (200, "[]"),
         ])
         var credentials = CommunityCredentials(
-            identity: .init(accountIdentifier: "contracts"), cookie: "expired")
+            identity: .init(accountIdentifier: "specs"), cookie: "expired")
         var restores = 0
         let session = CommunitySession(
             httpClient: HTTPClient(transport: transport, observer: nil),
@@ -69,7 +69,7 @@ extension ServiceContractTests {
         #expect(fallback?.kind == (expected?.0 ?? .poster) && fallback?.id == (expected?.1 ?? 17))
     }
 
-    @Test(.timeLimit(.minutes(1))) func anonymousPaperReadKeepsItsPublicContract() async throws {
+    @Test(.timeLimit(.minutes(1))) func anonymousPaperReadKeepsItsPublicSpec() async throws {
         let transport = Transport([(200, paperDetailBody(own: false))])
         let detail = try await PaperService(session: session(transport, cookie: "")).fetchPaper(
             id: 17)
@@ -99,7 +99,7 @@ extension ServiceContractTests {
     @Test(.timeLimit(.minutes(1))) func paperPreviewKeepsBody() async throws {
         let transport = Transport([(401, ""), (200, paperDetailBody(own: true))])
         var credentials = CommunityCredentials(
-            identity: .init(accountIdentifier: "contracts"), cookie: "expired")
+            identity: .init(accountIdentifier: "specs"), cookie: "expired")
         let session = CommunitySession(
             httpClient: HTTPClient(transport: transport, observer: nil),
             baseURL: AppURL.required("https://example.invalid"), credentials: { credentials },
@@ -177,7 +177,7 @@ extension ServiceContractTests {
             try query(transport.requests[0]) == [
                 "search": "操作系统 & A+B", "order": "new", "page": "0",
             ])
-        #expect(transport.requests[0].value(forHTTPHeaderField: "fake-cookie") == "fixture-cookie")
+        #expect(transport.requests[0].value(forHTTPHeaderField: "fake-cookie") == "preset-cookie")
         #expect(try await service.fetchCourses(search: "", page: 1).isEmpty)
         #expect(try query(transport.requests[1]) == ["order": "new", "page": "1"])
         let value = try await service.fetchCourse(id: 42)
@@ -250,7 +250,7 @@ extension ServiceContractTests {
             baseURL: AppURL.required("https://example.invalid"),
             credentials: {
                 .init(
-                    identity: .init(accountIdentifier: "contracts", generation: 2), cookie: cookie)
+                    identity: .init(accountIdentifier: "specs", generation: 2), cookie: cookie)
             },
             refresh: { observed in
                 #expect(observed.cookie == "old-cookie")
@@ -272,7 +272,7 @@ extension ServiceContractTests {
         for course in [true, false] {
             do {
                 let selected = session(
-                    Transport([(200, response)]), cookie: course ? "fixture-cookie" : "")
+                    Transport([(200, response)]), cookie: course ? "preset-cookie" : "")
                 if course {
                     _ = try await CourseService(session: selected).fetchCourses(search: "", page: 0)
                 } else {
@@ -295,8 +295,8 @@ extension ServiceContractTests {
     @Test(
         .timeLimit(.minutes(1)),
         arguments: [(false, false), (false, true), (true, false), (true, true)], [400, 404, 500])
-    func resourceAbsenceHasServiceTypeRecovery(fixture: (Bool, Bool), status: Int) async throws {
-        let (paper, refresh) = fixture
+    func resourceAbsenceHasServiceTypeRecovery(preset: (Bool, Bool), status: Int) async throws {
+        let (paper, refresh) = preset
         let response = paper ? #"{"message":"文章不存在Orz"}"# : #"{"message":"帖子不存在Orz"}"#
         let transport = Transport(
             (refresh ? [(401, #"{"message":"expired"}"#)] : []) + [(status, response)])
@@ -417,7 +417,7 @@ extension ServiceContractTests {
     }
 
     @Test(.timeLimit(.minutes(1)), arguments: [0, -1])
-    func commentCreationKeepsInvalidIdsBoundary(id: Int) async throws {
+    func commentCreationKeepsInvalidIdsBorder(id: Int) async throws {
         let comment =
             #"""
             {"id":\#(id),"obj":"poster1","images":[],"user":\#(user),"anonymous":false,"create\#
@@ -445,7 +445,7 @@ extension ServiceContractTests {
         #expect(transport.requests.count == 3)
     }
 
-    @Test(.timeLimit(.minutes(1)), arguments: ["", "   ", "fixture-image"])
+    @Test(.timeLimit(.minutes(1)), arguments: ["", "   ", "preset-image"])
     func imageUploadRequiresAResourceIdentifier(mid: String) async throws {
         let response =
             """
@@ -461,14 +461,14 @@ extension ServiceContractTests {
                     hideBots: false, hiddenUserIDs: [], hideAnonymous: false, useWebView: false,
                     hideMakeupOutliers: false)
             })
-        if mid == "fixture-image" {
+        if mid == "preset-image" {
             #expect(try await gallery.uploadImage(data: Data([1, 2, 3])).mid == mid)
         } else {
             await #expect(throws: GalleryServiceError.self) {
                 try await gallery.uploadImage(data: Data([1, 2, 3]))
             }
         }
-        #expect(observer.failures == (mid == "fixture-image" ? 0 : 1))
+        #expect(observer.failures == (mid == "preset-image" ? 0 : 1))
     }
 
     @Test(.timeLimit(.minutes(1)), arguments: [0, -1, 18])
@@ -526,7 +526,7 @@ extension ServiceContractTests {
         let observer = ResponseObserver()
         let service = MineService(
             session: session(
-                transport, cookie: authenticated ? "fixture-cookie" : "", observer: observer),
+                transport, cookie: authenticated ? "preset-cookie" : "", observer: observer),
             preferences: {
                 .init(
                     hideBots: false, hiddenUserIDs: [], hideAnonymous: false, useWebView: false,
@@ -620,7 +620,7 @@ extension ServiceContractTests {
         #expect(observer.failures == (matching ? 0 : 1))
     }
 
-    @Test(.timeLimit(.minutes(1))) func paperCreationEditingPreserveWireContract() async throws {
+    @Test(.timeLimit(.minutes(1))) func paperCreationEditingPreserveWireSpec() async throws {
         let transport = Transport([(200, #"{"id":17}"#), (204, ""), (204, "")])
         let service = PaperService(session: session(transport))
         #expect(
@@ -688,7 +688,7 @@ extension ServiceContractTests {
         #expect(
             try await galleryService.createComment(
                 objectID: "poster9", text: "回复", replyObjectID: "comment2", replyUID: 1,
-                anonymous: true, imageMids: ["fixture-image"]
+                anonymous: true, imageMids: ["preset-image"]
             ).id == 5)
         let courseBody = try body(transport.requests[0])
         let paperBody = try body(transport.requests[1])
@@ -698,7 +698,7 @@ extension ServiceContractTests {
         let galleryBody = try body(transport.requests[2])
         #expect(
             galleryBody["obj"] as? String == "poster9"
-                && galleryBody["image_mids"] as? [String] == ["fixture-image"])
+                && galleryBody["image_mids"] as? [String] == ["preset-image"])
         #expect(
             galleryBody["reply_obj"] as? String == "comment2"
                 && galleryBody["reply_uid"] as? Int == 1)

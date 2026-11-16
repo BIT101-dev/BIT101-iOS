@@ -430,7 +430,7 @@ struct CampusNativeMapView: UIViewRepresentable {
         /// 过滤 `locationUnknown` 瞬时回调，将需要用户处理的定位错误交给页面提示。
         func mapView(_ mapView: MKMapView, didFailToLocateUserWithError error: Error) {
             guard pendingCenterOnUserRequestID != nil else { return }
-            if CampusLocationFailurePolicy.contains(error, code: .locationUnknown) {
+            if CampusLocationFailureGuide.contains(error, code: .locationUnknown) {
                 return
             }
 

@@ -18,7 +18,7 @@ struct CourseHistoryGradesChart: View {
 
     private var chartGrades: [CourseHistoryGrade] {
         guard hidesMakeupOutliers else { return sortedGrades }
-        let hiddenTerms = CourseHistoryMakeupPolicy.hiddenTerms(
+        let hiddenTerms = CourseHistoryMakeupGuide.hiddenTerms(
             in: sortedGrades,
             courseNumber: courseNumber
         )

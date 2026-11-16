@@ -70,9 +70,9 @@ function validReport(report, request) {
       ))
   )
     return false;
-  if (report.mode === "network-smoke") {
+  if (report.mode === "network-drill") {
     return (
-      request.headers.get("x-bit101-network-smoke") === "1" &&
+      request.headers.get("x-bit101-network-drill") === "1" &&
       typeof report.runID === "string" &&
       /^[a-zA-Z0-9-]{1,128}$/.test(report.runID)
     );
@@ -218,15 +218,15 @@ function redactHTML(value) {
     cursor = tag.index + text.length;
     if (!text.endsWith(">") || text.endsWith("/>") || voidTags.has(name)) continue;
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const boundaries = new RegExp("</?" + escaped + "\\b(?:[^>\"']|\"[^\"]*\"|'[^']*')*>", "gi");
-    boundaries.lastIndex = cursor;
+    const borders = new RegExp("</?" + escaped + "\\b(?:[^>\"']|\"[^\"]*\"|'[^']*')*>", "gi");
+    borders.lastIndex = cursor;
     let depth = 1,
       closing;
-    for (let boundary; (boundary = boundaries.exec(value));) {
-      if (boundary[0].startsWith("</")) depth -= 1;
-      else if (!boundary[0].endsWith("/>")) depth += 1;
+    for (let border; (border = borders.exec(value));) {
+      if (border[0].startsWith("</")) depth -= 1;
+      else if (!border[0].endsWith("/>")) depth += 1;
       if (depth === 0) {
-        closing = boundary;
+        closing = border;
         break;
       }
     }
@@ -348,8 +348,8 @@ export class ReportQuota extends DurableObject {
   }
 
   async fetch(request) {
-    const { source, smoke, admission, deletion, reservationID } = await request.json();
-    let sourceLimit = smoke
+    const { source, drill, admission, deletion, reservationID } = await request.json();
+    let sourceLimit = drill
       ? MAX_REPORTS_PER_SOURCE_PER_DAY
       : Number(this.env?.REPORT_SOURCE_DAILY_LIMIT ?? MAX_REPORTS_PER_SOURCE_PER_DAY);
     if (
@@ -364,12 +364,12 @@ export class ReportQuota extends DurableObject {
       ? deletion
         ? "deletion-admission"
         : "admission"
-      : smoke
-        ? "smoke"
+      : drill
+        ? "drill"
         : "daily";
     const day = new Date().toISOString().slice(0, 10);
     const reservationKey =
-      !admission && !smoke && reservationID ? `reservation:${reservationID}` : null;
+      !admission && !drill && reservationID ? `reservation:${reservationID}` : null;
     const expiration = Date.now() + REPORT_RETENTION_SECONDS * 1000;
     if (reservationKey && (await this.ctx.storage.getAlarm()) == null)
       await this.ctx.storage.setAlarm(expiration);
@@ -701,7 +701,7 @@ async function deleteReport(report, env) {
   return json({ deleted: true });
 }
 
-async function readVisibleSmokeRecord(storage, key) {
+async function readVisibleDrillRecord(storage, key) {
   const cacheTtl = 30;
   const deadline = Date.now() + 2 * cacheTtl * 1000;
   while (true) {
@@ -824,13 +824,13 @@ export default {
           ...fields,
           data: attachments[index].data,
         }));
-      if (report.requestID == null || report.mode === "network-smoke") {
+      if (report.requestID == null || report.mode === "network-drill") {
         serializedRecord = JSON.stringify({
           id,
           receivedAt,
           report,
           emailDelivery: {
-            status: env.REPORT_EMAIL && report.mode !== "network-smoke" ? "pending" : "disabled",
+            status: env.REPORT_EMAIL && report.mode !== "network-drill" ? "pending" : "disabled",
             attempts: 0,
           },
         });
@@ -845,7 +845,7 @@ export default {
       version: listText(report.appVersion, 24),
       build: listText(report.build, 16),
     };
-    if (report.requestID != null && report.mode !== "network-smoke") {
+    if (report.requestID != null && report.mode !== "network-drill") {
       if (!env.REPORT_EMAIL_DELIVERY)
         return json({ error: "notification_queue_not_configured" }, 503);
       let fingerprint;
@@ -883,24 +883,24 @@ export default {
 
     const quotaResponse = await quota.fetch("https://quota/reserve", {
       method: "POST",
-      body: JSON.stringify({ source, smoke: report.mode === "network-smoke" }),
+      body: JSON.stringify({ source, drill: report.mode === "network-drill" }),
     });
     if (!quotaResponse.ok) return json({ error: "quota_unavailable" }, 503);
     const reservation = await quotaResponse.json();
     if (!reservation.allowed) return json({ error: reservation.error }, 429);
 
-    if (report.mode === "network-smoke" && request.headers.get("x-bit101-network-smoke") === "1") {
+    if (report.mode === "network-drill" && request.headers.get("x-bit101-network-drill") === "1") {
       const runID = report.runID;
-      const smokeKey = `smoke:${runID}:${crypto.randomUUID()}`;
+      const drillKey = `drill:${runID}:${crypto.randomUUID()}`;
       let stored;
       try {
-        await env.ERROR_REPORTS.put(smokeKey, serializedRecord, {
+        await env.ERROR_REPORTS.put(drillKey, serializedRecord, {
           metadata: recordMetadata,
           expirationTtl: 120,
         });
-        stored = await readVisibleSmokeRecord(env.ERROR_REPORTS, smokeKey);
+        stored = await readVisibleDrillRecord(env.ERROR_REPORTS, drillKey);
       } finally {
-        await env.ERROR_REPORTS.delete(smokeKey);
+        await env.ERROR_REPORTS.delete(drillKey);
       }
       return stored.value === serializedRecord &&
         JSON.stringify(stored.metadata) === JSON.stringify(recordMetadata)
@@ -909,7 +909,7 @@ export default {
             201,
           )
         : json(
-            { error: stored.value === null ? "smoke_visibility_timeout" : "smoke_write_failed" },
+            { error: stored.value === null ? "drill_visibility_timeout" : "drill_write_failed" },
             stored.value === null ? 503 : 500,
           );
     }

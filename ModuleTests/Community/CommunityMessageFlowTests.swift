@@ -16,7 +16,7 @@ import os
 @testable import MineFeature
 @testable import PaperFeature
 
-extension CommunityDependencyBoundaryTests {
+extension CommunityDependencyBorderTests {
     @Test(.timeLimit(.minutes(1)), .serialized, arguments: [false, true])
     func unreadWindowSurvivesInterruptedPaging(cancelled: Bool) async throws {
         let domain = "BIT101ModulesTests.message-interruption"
@@ -177,25 +177,25 @@ extension CommunityDependencyBoundaryTests {
     }
 
     @Test(.timeLimit(.minutes(1)), arguments: ["replacement", "cancel", "account", "error"])
-    func messageNavigationKeepsLatestIntent(boundary: String) async throws {
+    func messageNavigationKeepsLatestIntent(border: String) async throws {
         let store = RecordingMessageReadStore()
         let model = GalleryMessageViewModel(service: RecordingMessageService(), readStore: store)
         let details = SuspendedMessageDetails()
         let messages = try RecordingMessageService.messages([1, 2])
         let first = Task { await model.openMessage(messages[0], in: .comment, using: details) }
         try await waitForTestEvent { details.pending[1] != nil }
-        if boundary == "replacement" {
+        if border == "replacement" {
             let second = Task { await model.openMessage(messages[1], in: .comment, using: details) }
             try await waitForTestEvent { details.pending[2] != nil }
             details.pending.removeValue(forKey: 2)?.resume(returning: details.poster(2))
             await second.value
-        } else if boundary == "cancel" {
+        } else if border == "cancel" {
             first.cancel()
-        } else if boundary == "account" {
+        } else if border == "account" {
             store.currentSession = AppStorageSession(accountIdentifier: "replacement")
         }
         let failure = URLError(.notConnectedToInternet)
-        if boundary == "error" {
+        if border == "error" {
             details.pending.removeValue(forKey: 1)?.resume(throwing: failure)
         } else {
             details.pending.removeValue(forKey: 1)?.resume(returning: details.poster(1))
@@ -207,8 +207,8 @@ extension CommunityDependencyBoundaryTests {
         } else {
             resolvedID = nil
         }
-        #expect(resolvedID == (boundary == "replacement" ? 2 : nil))
-        #expect(model.alert?.message == (boundary == "error" ? failure.localizedDescription : nil))
+        #expect(resolvedID == (border == "replacement" ? 2 : nil))
+        #expect(model.alert?.message == (border == "error" ? failure.localizedDescription : nil))
     }
 
     @Test(.timeLimit(.minutes(1))) func courseEvaluationFactoryUsesInjectedService() async throws {
@@ -287,7 +287,7 @@ extension CommunityDependencyBoundaryTests {
     }
 
     @Test(.timeLimit(.minutes(1)), arguments: ["newer", "list", "cancel"])
-    func unreadSummaryRejectsLateResponses(boundary: String) async throws {
+    func unreadSummaryRejectsLateResponses(border: String) async throws {
         let service = DelayedUnreadService()
         let store = RecordingMessageReadStore()
         store.unread = 0
@@ -295,7 +295,7 @@ extension CommunityDependencyBoundaryTests {
         let old = Task { await model.refreshUnreadCounts() }
         try await waitForTestEvent { service.pending != nil }
         service.delay = false
-        switch boundary {
+        switch border {
         case "newer": await model.refreshUnreadCounts()
         case "list": await model.refresh(type: .comment)
         default: old.cancel()
@@ -354,7 +354,7 @@ extension CommunityDependencyBoundaryTests {
         #expect(composer.publicEditValues == [true, false])
     }
 
-    @Test(.timeLimit(.minutes(1))) func mineOverviewPreservesInjectedSemantics() async {
+    @Test(.timeLimit(.minutes(1))) func mineOverviewPreservesInjectedThemes() async {
         let overview = RecordingMineOverview()
         let dependencies = MineDependencies(
             overview: overview,

@@ -69,7 +69,7 @@ nonisolated final class LoginAndScheduleUITests: UIAutomationTestCase {
 
     @MainActor
     func testPageSwipesCancelRowOpening() {
-        app = configureApp(resetStorage: true, ddlFixture: "sources", animations: true)
+        app = configureApp(resetStorage: true, ddlPreset: "sources", animations: true)
         tapHeader(app.segmentedControls.buttons["DDL"])
         let assignment = app.staticTexts["课程中心测试作业"]
         assertUI(assignment.appears(timeout: 5), "DDL 应显示可打开网页的作业。")

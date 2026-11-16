@@ -1,6 +1,6 @@
 import Foundation
-import ScheduleContracts
 import ScheduleDomain
+import ScheduleModels
 
 nonisolated struct CourseReminderOccurrence: Equatable, Sendable {
     let kindText: String

@@ -1,7 +1,7 @@
-"""Compare coverage with versioned policy and combine complete Simulator shards."""
+"""Compare coverage with versioned guide and combine complete Simulator shards."""
 
 from pathlib import Path
-from validation_policy import CORE_GROUPS, RELEASE_GROUPS, SIMULATOR_SHARDS
+from validation_guide import CORE_GROUPS, RELEASE_GROUPS, SIMULATOR_SHARDS
 
 ROOT = Path(__file__).resolve().parents[2]
 RECEIPT = ROOT / ".build/extended-automation/release-receipt.json"
@@ -35,7 +35,7 @@ def prepare_simulator_photos(device: str, root: Path) -> None:
     import subprocess
 
     marker = ["xcrun", "simctl", "spawn", device, "defaults"]
-    domain = "BIT101-dev.BIT101-ui-fixtures"
+    domain = "BIT101-dev.BIT101-ui-presets"
     ready = subprocess.run([*marker, "read", domain, "photosReady"], capture_output=True, text=True)
     if ready.returncode == 0 and ready.stdout.strip() == "1":
         return
@@ -324,8 +324,8 @@ def combined_line_coverage(shards: list[dict]) -> dict:
     return result
 
 
-def policy_floors(group: str, policy: dict) -> dict[str, int]:
-    from validation_policy import (
+def guide_floors(group: str, guide: dict) -> dict[str, int]:
+    from validation_guide import (
         APP_COVERAGE_FLOOR,
         IOS_MODULE_COVERAGE_FLOORS,
         MODULE_COVERAGE_FLOORS,
@@ -337,17 +337,17 @@ def policy_floors(group: str, policy: dict) -> dict[str, int]:
         current = {name: current[name] for name in UI_PRODUCTION_MODULES}
     if group == "catalyst":
         current = {
-            name: value for name, value in current.items() if name != "ScheduleActivityContracts"
+            name: value for name, value in current.items() if name != "ScheduleActivityModels"
         }
     prefix = "" if group == "modules" else "Catalyst/" if group == "catalyst" else "iOS/"
     target_group = "all" if group in {"ui", "catalyst"} else group
     floors = {
-        prefix + name: max(value, policy.get(target_group, {}).get(name, value))
+        prefix + name: max(value, guide.get(target_group, {}).get(name, value))
         for name, value in current.items()
     }
     if group in {"all", "ui", "catalyst"}:
         floors["BIT101-iOS.app"] = max(
-            APP_COVERAGE_FLOOR, policy.get("all", {}).get("BIT101-iOS.app", APP_COVERAGE_FLOOR)
+            APP_COVERAGE_FLOOR, guide.get("all", {}).get("BIT101-iOS.app", APP_COVERAGE_FLOOR)
         )
     return floors
 
@@ -362,7 +362,7 @@ def percentages(coverage: dict) -> dict[str, int]:
     }
 
 
-def regressions(coverage: dict, floors: dict) -> list[str]:
+def drifts(coverage: dict, floors: dict) -> list[str]:
     current = percentages(coverage)
     return [
         f"{name}: {current[name]}% < {floor}%"
@@ -371,7 +371,7 @@ def regressions(coverage: dict, floors: dict) -> list[str]:
     ]
 
 
-def policy_findings(report: dict, group: str) -> list[str]:
+def guide_findings(report: dict, group: str) -> list[str]:
     if group not in COVERAGE_GROUPS:
         return []
     from validation_provenance import complete_group_row
@@ -379,9 +379,9 @@ def policy_findings(report: dict, group: str) -> list[str]:
     row = complete_group_row(report.get("groups", {}).get(group, {}))
     return [
         f"{group} 覆盖率退化：{problem}"
-        for problem in regressions(
+        for problem in drifts(
             row.get("summary", {}).get("coverage", {}),
-            policy_floors(group, report.get("coveragePolicy", {})),
+            guide_floors(group, report.get("coverageGuide", {})),
         )
     ]
 
@@ -410,7 +410,7 @@ def merge_acceptance_findings(
     ):
         errors.append("核心真机验收需要匹配当前 CI 编译工具链及 SDK。")
     for group in sorted(CORE_GROUPS):
-        errors.extend(policy_findings(report, group))
+        errors.extend(guide_findings(report, group))
         row = complete_group_row(report.get("groups", {}).get(group, {}))
         if group == "restore" and any(
             row.get("summary", {}).get(key) != row.get(key) for key in ("runID", "inputDigest")

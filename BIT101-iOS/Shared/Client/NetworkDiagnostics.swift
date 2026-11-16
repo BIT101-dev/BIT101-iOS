@@ -84,7 +84,7 @@ final class NetworkMagicWarningCenter {
             ]
         )
         #if DEBUG
-        if AppFileDirectories.isRunningNetworkSmoke {
+        if AppFileDirectories.isRunningNetworkDrill {
             lastPathSummaryByScope[scope] = snapshot.summary
             lastShownAtByScope[scope] = currentDate
             promptCoordinator?.enqueue(prompt)

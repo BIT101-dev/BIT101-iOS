@@ -154,8 +154,8 @@ enum AppUITestBootstrap {
             await ScheduleCacheStore.loadResultAsync(for: session).cacheIfReadable
             ?? ScheduleCache()
         remote.primaryScheduleTitle = "同步标题"
-        remote.cloudSyncBaselineRecordTag = "ui-test-cloud-version"
-        remote.syncData.cloudSyncBaselineUserState = try ScheduleCloudStateMerge.baseline(
+        remote.cloudSyncAnchorRecordTag = "ui-test-cloud-version"
+        remote.syncData.cloudSyncAnchorUserState = try ScheduleCloudStateMerge.anchor(
             for: remote)
         guard
             await ScheduleCacheStore.saveAndWait(

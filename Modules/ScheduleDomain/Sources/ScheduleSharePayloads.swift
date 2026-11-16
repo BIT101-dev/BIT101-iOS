@@ -1,6 +1,6 @@
 import Compression
 import Foundation
-import ScheduleContracts
+import ScheduleModels
 
 /// 课表导出文件的精简载荷。
 ///

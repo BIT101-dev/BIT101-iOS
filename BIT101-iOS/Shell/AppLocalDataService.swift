@@ -77,7 +77,7 @@ struct AppLocalDataActions {
         await actions.suspendStorageOperations()
         let didClearSchedule = await actions.clearSchedule()
         let didClearSharedSnapshot = await actions.clearSharedSnapshot()
-        let didClearSmokeArtifacts = actions.clearReports()
+        let didClearDrillArtifacts = actions.clearReports()
         await actions.clearDiagnostics()
         actions.clearPreferences()
         let didClearMedia = await actions.clearMedia()
@@ -92,7 +92,7 @@ struct AppLocalDataActions {
             (didClearLoginData, "登录凭据"),
             (didClearSchedule, "课表缓存"),
             (didClearSharedSnapshot, "小组件与手表数据"),
-            (didClearSmokeArtifacts, "网络验收记录"),
+            (didClearDrillArtifacts, "网络验收记录"),
             (didClearMedia, "图片缓存"),
             (didClearSandboxFiles, "本机文稿与应用数据"),
         ].filter { !$0.0 }.map(\.1)
@@ -136,7 +136,7 @@ nonisolated enum AppLocalFileCleanup {
     @concurrent static func removeLocalData(files: any AppFileService) async -> Bool {
         var succeeded = true
         if let support = files.directoryURL(.applicationSupportDirectory) {
-            for name in ["BIT101-iOS", "ComposerDrafts", "NetworkSmoke"] {
+            for name in ["BIT101-iOS", "ComposerDrafts", "NetworkDrill"] {
                 succeeded =
                     removeItem(files: files, url: support.appending(path: name)) && succeeded
             }

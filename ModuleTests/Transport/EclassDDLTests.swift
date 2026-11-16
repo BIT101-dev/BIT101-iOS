@@ -91,8 +91,8 @@ struct EclassDDLTests {
             (200, 8_000_069, 62, false), (200, 8_000_068, 0, false), (200, 8_000_068, 121, false),
             (200, 8_000_068, -1, false), (503, 8_000_068, 62, false),
         ])
-    func schoolSmsCooldownRequiresSchoolsResponse(fixture: (Int, Int, Int, Bool)) async throws {
-        let (status, errorCode, remaining, reusable) = fixture
+    func schoolSmsCooldownRequiresSchoolsResponse(preset: (Int, Int, Int, Bool)) async throws {
+        let (status, errorCode, remaining, reusable) = preset
         let cooldown = String(
             decoding: try JSONSerialization.data(withJSONObject: [
                 "interval": 120, "remaining": remaining,
@@ -172,8 +172,8 @@ struct EclassDDLTests {
             ("phone", 403), ("phone", 503), ("send", 403), ("send", 503),
             ("verify", 403), ("verify", 503), ("login", 403), ("login", 503), ("login", 200),
         ])
-    func schoolSmsServicePreserveTheirSourceSource(fixture: (String, Int)) async throws {
-        let (failedStage, status) = fixture
+    func schoolSmsServicePreserveTheirSourceSource(preset: (String, Int)) async throws {
+        let (failedStage, status) = preset
         let transport = EclassTransport { request in
             let path = try #require(request.url?.path)
             let stage =
@@ -212,8 +212,8 @@ struct EclassDDLTests {
     }
 
     @Test(.timeLimit(.minutes(1)), arguments: [(true, true), (false, true), (true, false)])
-    func identitySmsCompletionRequiresCallback(fixture: (Bool, Bool)) async throws {
-        let (validCallback, acceptingTicket) = fixture
+    func identitySmsCompletionRequiresCallback(preset: (Bool, Bool)) async throws {
+        let (validCallback, acceptingTicket) = preset
         let transport = EclassTransport { request in
             if request.url?.path.hasSuffix("getPhoneNumberByUserId") == true {
                 return (
@@ -225,8 +225,8 @@ struct EclassDDLTests {
         }
         transport.responseHeaders["Location"] =
             validCallback
-            ? "https://webvpn.bit.edu.cn/login?cas_login=true&ticket=fixture"
-            : "https://outside.invalid/login?ticket=fixture"
+            ? "https://webvpn.bit.edu.cn/login?cas_login=true&ticket=preset"
+            : "https://outside.invalid/login?ticket=preset"
         let state = TeachingCenterSessionState(
             cookieStorage: try #require(URLSessionConfiguration.ephemeral.httpCookieStorage))
         let service = service(transport, state: state)
@@ -249,12 +249,12 @@ struct EclassDDLTests {
 
     @Test(.timeLimit(.minutes(1)))
     func parallelSchoolSourcesShareOneSmsChallenge() async throws {
-        @MainActor final class Gate {
+        @MainActor final class Latch {
             var pending: CheckedContinuation<String, Never>?
             var calls = 0
             var joined = false
         }
-        let gate = Gate()
+        let latch = Latch()
         let transport = EclassTransport { request in
             if request.url?.path.hasSuffix("getPhoneNumberByUserId") == true {
                 return (
@@ -270,8 +270,8 @@ struct EclassDDLTests {
             formAction: AppURL.required("https://sso.bit.edu.cn/gate/cas-success"),
             userObjectID: "user")
         let handler: SchoolSMSCodeHandler = { _ in
-            gate.calls += 1
-            return await withCheckedContinuation { gate.pending = $0 }
+            latch.calls += 1
+            return await withCheckedContinuation { latch.pending = $0 }
         }
         let first = Task {
             try await service.finishSchoolVerification(
@@ -280,21 +280,21 @@ struct EclassDDLTests {
         }
         defer {
             first.cancel()
-            gate.pending?.resume(returning: "123456")
-            gate.pending = nil
+            latch.pending?.resume(returning: "123456")
+            latch.pending = nil
         }
-        try await waitForTestEvent { gate.pending != nil }
+        try await waitForTestEvent { latch.pending != nil }
         let second = Task {
-            gate.joined = true
+            latch.joined = true
             try await service.finishSchoolVerification(
                 context, handler: handler, smsDeliveryMode: .send,
                 owner: Credentials().schoolSessionIdentity)
         }
         defer { second.cancel() }
-        try await waitForTestEvent { gate.joined }
-        #expect(gate.calls == 1)
-        gate.pending?.resume(returning: "123456")
-        gate.pending = nil
+        try await waitForTestEvent { latch.joined }
+        #expect(latch.calls == 1)
+        latch.pending?.resume(returning: "123456")
+        latch.pending = nil
         try await first.value
         try await second.value
         #expect(
@@ -366,11 +366,11 @@ struct EclassDDLTests {
 
     @Test(.timeLimit(.minutes(1)), arguments: ["eclass", "lexue"])
     func eachDdlSourcePublishesIsStillWaiting(heldSource: String) async throws {
-        @MainActor final class Gate {
+        @MainActor final class Latch {
             var pending: CheckedContinuation<Void, Never>?
             var held = false
         }
-        let gate = Gate()
+        let latch = Latch()
         let transport = EclassTransport { request in
             switch request.url?.path {
             case "/api/my-courses":
@@ -397,10 +397,10 @@ struct EclassDDLTests {
         }
         transport.beforeResponse = { request in
             if request.url?.path == (heldSource == "eclass" ? "/api/my-courses" : "/calendar.ics"),
-                !gate.held
+                !latch.held
             {
-                gate.held = true
-                await withCheckedContinuation { gate.pending = $0 }
+                latch.held = true
+                await withCheckedContinuation { latch.pending = $0 }
             }
         }
         var cache = ScheduleCache()
@@ -424,15 +424,15 @@ struct EclassDDLTests {
         let work = Task { await model.syncDDL() }
         defer {
             work.cancel()
-            gate.pending?.resume()
-            gate.pending = nil
+            latch.pending?.resume()
+            latch.pending = nil
         }
-        try await waitForTestEvent { gate.pending != nil && saves == 1 }
+        try await waitForTestEvent { latch.pending != nil && saves == 1 }
         let immediateID = heldSource == "eclass" ? "new-lexue" : "eclass:10"
         #expect(model.isSyncingDDL && saved.ddlEvents.contains { $0.id == immediateID })
         #expect(saved.ddlEvents.contains { $0.id == "old-\(heldSource)" })
-        gate.pending?.resume()
-        gate.pending = nil
+        latch.pending?.resume()
+        latch.pending = nil
         #expect(await work.value && saves == 2)
         #expect(Set(saved.ddlEvents.map(\.id)) == ["new-lexue", "eclass:10"])
     }

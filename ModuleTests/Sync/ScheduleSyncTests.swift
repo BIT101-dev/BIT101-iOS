@@ -56,7 +56,7 @@ struct ScheduleSyncTests {
     @Test func cloudRejectsInvalidPhotoAssets() throws {
         let invalid = [
             DDLImageAttachment(
-                data: Data(repeating: 1, count: DDLImagePolicy.maximumImageBytes + 1))
+                data: Data(repeating: 1, count: DDLImageGuide.maximumImageBytes + 1))
         ]
         let asset = try JSONEncoder().encode(["ddl": invalid])
         var cache = ScheduleCache()
@@ -263,14 +263,14 @@ struct ScheduleSyncTests {
         original.ddlData.reconcileCompleted(
             currentIDs: ["eclass:active"], syncedGroups: ["eclass"], now: now)
         #expect(original.ddlData.schoolDDLCompletionRetiredAtByID == ["eclass:gone": now])
-        let baseline = try ScheduleCloudStateMerge.baseline(for: original)
+        let anchor = try ScheduleCloudStateMerge.anchor(for: original)
         var retired = original
         retired.ddlData.reconcileCompleted(
             currentIDs: ["eclass:active"], syncedGroups: ["eclass"],
             now: now.addingTimeInterval(2 * 366 * 24 * 3_600))
         let merged = try #require(
             try ScheduleCloudStateMerge.merge(
-                local: .init(cache: original), remote: .init(cache: retired), baseline: baseline))
+                local: .init(cache: original), remote: .init(cache: retired), anchor: anchor))
         var restored = original
         merged.apply(to: &restored)
         #expect(
@@ -282,7 +282,7 @@ struct ScheduleSyncTests {
         second.ddlData.schoolDDLCompletionRetiredAtByID = ["eclass:gone": now.addingTimeInterval(2)]
         let independent = try #require(
             try ScheduleCloudStateMerge.merge(
-                local: .init(cache: first), remote: .init(cache: second), baseline: baseline))
+                local: .init(cache: first), remote: .init(cache: second), anchor: anchor))
         #expect(
             independent.schoolDDLCompletionRetiredAtByID?["eclass:gone"]
                 == now.addingTimeInterval(1))
@@ -326,13 +326,13 @@ struct ScheduleSyncTests {
             local.sharedSchedules.append(shared("c"))
             remote.sharedSchedules.append(shared("b"))
         }
-        let baseline = try ScheduleCloudStateMerge.baseline(for: base)
+        let anchor = try ScheduleCloudStateMerge.anchor(for: base)
         let merged = try #require(
             try ScheduleCloudStateMerge.merge(
-                local: .init(cache: local), remote: .init(cache: remote), baseline: baseline))
+                local: .init(cache: local), remote: .init(cache: remote), anchor: anchor))
         let mirrored = try #require(
             try ScheduleCloudStateMerge.merge(
-                local: .init(cache: remote), remote: .init(cache: local), baseline: baseline))
+                local: .init(cache: remote), remote: .init(cache: local), anchor: anchor))
         let expected =
             mode == "reordered"
             ? ["a", "z"] : mode == "additions" ? ["z", "a", "b", "c"] : ["z", "a"]
@@ -357,7 +357,7 @@ struct ScheduleSyncTests {
                 term: refreshed.currentTerm, firstDayString: "2026-09-07",
                 courses: courses, exams: [], updatedAt: Date()))
         refreshed.updatedAt = Date()
-        refreshed.cloudSyncBaselineRecordTag = "record"
+        refreshed.cloudSyncAnchorRecordTag = "record"
         refreshed.manualFirstDayStringsByTerm[refreshed.currentTerm] = "2026-09-28"
         #expect(refreshed.manualCourseRulesByTerm.isEmpty)
         #expect(try ScheduleCloudSyncState.matches(original, refreshed))
@@ -467,7 +467,7 @@ struct ScheduleSyncTests {
                 await store.write(
                     cache, accountIdentifier: account.session.accountStorageIdentifier,
                     legacyAccountIdentifier: account.session.legacyAccountDirectoryNameForMigration,
-                    source: .cloudBaseline, expectedUpdatedAt: nil))
+                    source: .cloudAnchor, expectedUpdatedAt: nil))
             persistence = store
         }
 
@@ -492,8 +492,8 @@ struct ScheduleSyncTests {
         var remote: ScheduleCloudRecord?
         var saved: [ScheduleCloudRecord] = []
         var readCount = 0
-        var readGate: CheckedContinuation<Void, Never>?
-        var saveGate: CheckedContinuation<Void, Never>?
+        var readLatch: CheckedContinuation<Void, Never>?
+        var saveLatch: CheckedContinuation<Void, Never>?
         var entered = false
         let holdRead: Bool
         let holdSave: Bool
@@ -521,10 +521,10 @@ struct ScheduleSyncTests {
             try await waitForTestEvent { entered }
         }
         func resume() {
-            readGate?.resume()
-            readGate = nil
-            saveGate?.resume()
-            saveGate = nil
+            readLatch?.resume()
+            readLatch = nil
+            saveLatch?.resume()
+            saveLatch = nil
         }
         private func signal() {
             entered = true
@@ -534,7 +534,7 @@ struct ScheduleSyncTests {
             if failsRead { throw URLError(.notConnectedToInternet) }
             if holdRead && !entered {
                 await withCheckedContinuation {
-                    readGate = $0
+                    readLatch = $0
                     signal()
                 }
             }
@@ -551,7 +551,7 @@ struct ScheduleSyncTests {
             saved.append(record)
             if holdSave {
                 await withCheckedContinuation {
-                    saveGate = $0
+                    saveLatch = $0
                     signal()
                 }
             }
@@ -586,10 +586,10 @@ struct ScheduleSyncTests {
         var base = local.cache
         base.primaryScheduleTitle = "base"
         base.ddlEvents = [event("shared")]
-        local.cache.syncData.cloudSyncBaselineUserState = try ScheduleCloudStateMerge.baseline(
+        local.cache.syncData.cloudSyncAnchorUserState = try ScheduleCloudStateMerge.anchor(
             for: base)
-        local.cache.cloudSyncBaselineAt = Date(timeIntervalSince1970: 20)
-        local.cache.cloudSyncBaselineRecordTag = "base-tag"
+        local.cache.cloudSyncAnchorAt = Date(timeIntervalSince1970: 20)
+        local.cache.cloudSyncAnchorRecordTag = "base-tag"
         local.cache.hasUnpushedCloudChanges = true
         local.cache.ddlEvents = [event("shared", title: "local edit"), event("local")]
         try await local.useDiskPersistence()
@@ -611,7 +611,7 @@ struct ScheduleSyncTests {
         #expect(Set(persisted.ddlEvents.map(\.id)) == ["shared", "local", "remote"])
         #expect(
             !persisted.hasUnpushedCloudChanges
-                && persisted.cloudSyncBaselineRecordTag == "saved-tag")
+                && persisted.cloudSyncAnchorRecordTag == "saved-tag")
     }
 
     func record(
@@ -686,16 +686,16 @@ struct ScheduleSyncTests {
     func schoolRefreshKeepsOlderCloudAuthoritative(pushFirst: Bool) async throws {
         let local = Local()
         try await local.useDiskPersistence()
-        local.cache.syncData.cloudSyncBaselineUserState = try ScheduleCloudStateMerge.baseline(
+        local.cache.syncData.cloudSyncAnchorUserState = try ScheduleCloudStateMerge.anchor(
             for: local.cache)
-        local.cache.cloudSyncBaselineRecordTag = "old-tag"
+        local.cache.cloudSyncAnchorRecordTag = "old-tag"
         local.cache = try #require(
             await local.persistence?.write(
                 local.cache,
                 accountIdentifier: local.account.session.accountStorageIdentifier,
                 legacyAccountIdentifier: local.account.session
                     .legacyAccountDirectoryNameForMigration,
-                source: .cloudBaseline, expectedUpdatedAt: local.cache.updatedAt))
+                source: .cloudAnchor, expectedUpdatedAt: local.cache.updatedAt))
         var refreshed = local.cache
         refreshed.currentTerm = "school-term"
         refreshed.courseData.store(
@@ -734,8 +734,8 @@ struct ScheduleSyncTests {
 
     @Test(.timeLimit(.minutes(1))) func keepingConflictPersistsRepository() async throws {
         let local = Local()
-        local.cache.cloudSyncBaselineAt = Date(timeIntervalSince1970: 20)
-        local.cache.cloudSyncBaselineRecordTag = "base-tag"
+        local.cache.cloudSyncAnchorAt = Date(timeIntervalSince1970: 20)
+        local.cache.cloudSyncAnchorRecordTag = "base-tag"
         local.cache.hasUnpushedCloudChanges = true
         try await local.useDiskPersistence()
         let cloud = Cloud(remote: try record(title: "remote", updatedAt: 40))
@@ -745,18 +745,18 @@ struct ScheduleSyncTests {
         await resolve(.keepLocal)
         #expect(local.resolutions.count == 1)
         #expect(await cloud.saved.count == 1)
-        #expect(local.sources == [.cloudBaseline, .cloud])
+        #expect(local.sources == [.cloudAnchor, .cloud])
         let restored = try #require(
             await local.persistence?.load(for: local.account.session).cacheIfReadable)
         #expect(restored.primaryScheduleTitle == "local")
-        #expect(restored.cloudSyncBaselineRecordTag == "saved-tag")
+        #expect(restored.cloudSyncAnchorRecordTag == "saved-tag")
         #expect(restored.hasUnpushedCloudChanges == false)
     }
 
     @Test(.timeLimit(.minutes(1)), arguments: [false, true])
     func invalidDuringConflictRetried(futureSchema: Bool) async throws {
         let local = Local()
-        local.cache.cloudSyncBaselineAt = Date(timeIntervalSince1970: 20)
+        local.cache.cloudSyncAnchorAt = Date(timeIntervalSince1970: 20)
         local.cache.hasUnpushedCloudChanges = true
         let valid = try record(title: "remote", updatedAt: 40)
         let cloud = Cloud(remote: valid)
@@ -784,9 +784,9 @@ struct ScheduleSyncTests {
     @Test(.timeLimit(.minutes(1))) func mergedChangesStayOnDiskRetrySuccessfully() async throws {
         let local = Local()
         let base = local.cache
-        local.cache.syncData.cloudSyncBaselineUserState = try ScheduleCloudStateMerge.baseline(
+        local.cache.syncData.cloudSyncAnchorUserState = try ScheduleCloudStateMerge.anchor(
             for: base)
-        local.cache.cloudSyncBaselineRecordTag = "base-tag"
+        local.cache.cloudSyncAnchorRecordTag = "base-tag"
         local.cache.hasUnpushedCloudChanges = true
         local.cache.ddlEvents = [
             .init(id: "local", group: "main", title: "local", text: "", dueAt: Date(), done: false)
@@ -816,9 +816,9 @@ struct ScheduleSyncTests {
         let retained = try #require(
             await local.persistence?.load(for: local.account.session).cacheIfReadable)
         #expect(retained.hasUnpushedCloudChanges)
-        #expect(retained.cloudSyncBaselineRecordTag == "remote-tag")
+        #expect(retained.cloudSyncAnchorRecordTag == "remote-tag")
         #expect(Set(retained.ddlEvents.map(\.id)) == ["local", "remote"])
-        #expect(local.sources == [.cloudBaseline])
+        #expect(local.sources == [.cloudAnchor])
         await cloud.setSavingFailure(false)
         await manager.pushLatestCache()
         #expect(local.cache.hasUnpushedCloudChanges == false)
@@ -830,9 +830,9 @@ struct ScheduleSyncTests {
     func concurrentDdlChangesMergeSyncEntrypoints(push: Bool) async throws {
         let local = Local()
         let base = local.cache
-        local.cache.syncData.cloudSyncBaselineUserState = try ScheduleCloudStateMerge.baseline(
+        local.cache.syncData.cloudSyncAnchorUserState = try ScheduleCloudStateMerge.anchor(
             for: base)
-        local.cache.cloudSyncBaselineRecordTag = "baseline-tag"
+        local.cache.cloudSyncAnchorRecordTag = "anchor-tag"
         local.cache.hasUnpushedCloudChanges = true
         local.cache.ddlEvents = [
             .init(
@@ -867,7 +867,7 @@ struct ScheduleSyncTests {
         #expect(Set(local.cache.ddlEvents.map(\.id)) == ["local", "remote"])
         #expect(local.resolutions.isEmpty)
         #expect(local.cache.hasUnpushedCloudChanges == false)
-        #expect(local.cache.syncData.cloudSyncBaselineUserState != nil)
+        #expect(local.cache.syncData.cloudSyncAnchorUserState != nil)
         #expect(await cloud.saved.count == 1)
     }
 

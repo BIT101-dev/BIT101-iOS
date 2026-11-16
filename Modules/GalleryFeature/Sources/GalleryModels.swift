@@ -536,7 +536,7 @@ public nonisolated struct GalleryMessage: Decodable, Identifiable, Hashable, Sen
 /// 列表、分页游标和加载状态按消息类型统一存放。
 nonisolated struct GalleryMessageListState {
     private struct OlderWindow {
-        let boundary: Int
+        let border: Int
         var cursor: Int?
         var canLoadMore: Bool
     }
@@ -557,7 +557,7 @@ nonisolated struct GalleryMessageListState {
         if let newest = pagedItems.items.first?.id, let cursor = messages.last?.id, cursor > newest
         {
             olderWindows.insert(
-                .init(boundary: newest, cursor: nextCursor, canLoadMore: canLoadMore), at: 0)
+                .init(border: newest, cursor: nextCursor, canLoadMore: canLoadMore), at: 0)
             nextCursor = cursor
             canLoadMore = true
         }
@@ -585,7 +585,7 @@ nonisolated struct GalleryMessageListState {
             return
         }
         var more = true
-        while let window = olderWindows.first, cursor <= window.boundary {
+        while let window = olderWindows.first, cursor <= window.border {
             olderWindows.removeFirst()
             cursor = min(cursor, window.cursor ?? cursor)
             more = window.canLoadMore

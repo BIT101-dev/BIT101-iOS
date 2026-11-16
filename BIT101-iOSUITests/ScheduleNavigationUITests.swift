@@ -215,7 +215,7 @@ nonisolated final class ScheduleNavigationUITests: UIAutomationTestCase {
         replaceText("带详情的待办", in: app.textFields["ddl.editor.title"])
         replaceText("待办详细说明", in: app.textFields["ddl.editor.details"])
         dismissKeyboard()
-        openAndDismissDatePicker("ddl.editor.date", coverage: .contract)
+        openAndDismissDatePicker("ddl.editor.date", coverage: .spec)
         tapHeader(app.buttons["ddl.editor.save"])
         assertUI(app.navigationBars["添加 DDL"].disappears(timeout: 5), "保存应关闭待办编辑器。")
         tap("标记为已完成")
@@ -586,7 +586,7 @@ extension UIAutomationTestCase {
     }
 
     enum DatePickerCoverage {
-        case contract
+        case spec
         case integration
     }
 
@@ -657,7 +657,7 @@ extension UIAutomationTestCase {
         origin: UIAutomationCoordinate,
         coverage: DatePickerCoverage
     ) {
-        let exercisedWheels = coverage == .contract ? wheels : Array(wheels.prefix(1))
+        let exercisedWheels = coverage == .spec ? wheels : Array(wheels.prefix(1))
         for (index, state) in exercisedWheels.enumerated() {
             let wheel = nativePicker.pickerWheels.element(boundBy: index)
             let original = state.value as? String ?? ""

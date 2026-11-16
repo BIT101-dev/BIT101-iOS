@@ -173,7 +173,7 @@ nonisolated final class AppPageInteractionTests: XCTestCase {
         var feedbackCount = 0
         let originalFeedback = AppHapticFeedback.selectionFeedback
         AppHapticFeedback.selectionFeedback = { feedbackCount += 1 }
-        let controller = UIHostingController(rootView: SelectionActionFixture(selection: selection))
+        let controller = UIHostingController(rootView: SelectionActionPreset(selection: selection))
         window.rootViewController = controller
         window.makeKeyAndVisible()
         defer {
@@ -220,7 +220,7 @@ nonisolated final class AppPageInteractionTests: XCTestCase {
             UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         let selection = PageSelection()
-        let controller = UIHostingController(rootView: HapticFixture(selection: selection))
+        let controller = UIHostingController(rootView: HapticPreset(selection: selection))
         window.rootViewController = controller
         window.makeKeyAndVisible()
         defer {
@@ -343,7 +343,7 @@ nonisolated final class AppPageInteractionTests: XCTestCase {
         let scene = try XCTUnwrap(
             UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let selection = PageSelection()
-        let controller = UIHostingController(rootView: PageFixture(selection: selection))
+        let controller = UIHostingController(rootView: PagePreset(selection: selection))
         let window = UIWindow(windowScene: scene)
         let animationsEnabled = UIView.areAnimationsEnabled
         UIView.setAnimationsEnabled(true)
@@ -405,9 +405,9 @@ nonisolated final class AppPageInteractionTests: XCTestCase {
         let store = PageScrollStore()
         let controller = UIHostingController(
             rootView: AppPairedPages(showsFirst: true, pairsInLandscape: false) {
-                PageScrollProbe(store: store, key: "first")
+                PageScrollPing(store: store, key: "first")
             } second: {
-                PageScrollProbe(store: store, key: "second")
+                PageScrollPing(store: store, key: "second")
             }.appWindowLayout())
         let window = UIWindow(windowScene: scene)
         window.rootViewController = controller
@@ -422,9 +422,9 @@ nonisolated final class AppPageInteractionTests: XCTestCase {
         first.contentOffset.y = 120
         for showsFirst in [false, true, false, true] {
             controller.rootView = AppPairedPages(showsFirst: showsFirst, pairsInLandscape: false) {
-                PageScrollProbe(store: store, key: "first")
+                PageScrollPing(store: store, key: "first")
             } second: {
-                PageScrollProbe(store: store, key: "second")
+                PageScrollPing(store: store, key: "second")
             }.appWindowLayout()
             controller.view.setNeedsLayout()
             controller.view.layoutIfNeeded()
@@ -441,7 +441,7 @@ nonisolated final class AppPageInteractionTests: XCTestCase {
         let scene = try XCTUnwrap(
             UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let selection = PageSelection()
-        let controller = UIHostingController(rootView: PickerFixture(selection: selection))
+        let controller = UIHostingController(rootView: PickerPreset(selection: selection))
         let window = UIWindow(windowScene: scene)
         window.rootViewController = controller
         window.makeKeyAndVisible()
@@ -515,7 +515,7 @@ private final class PageSelection {
     var feedbackPages: [Bool] = []
 }
 
-private struct HapticFixture: View {
+private struct HapticPreset: View {
     let selection: PageSelection
     var body: some View {
         VStack {
@@ -535,7 +535,7 @@ private struct HapticFixture: View {
     }
 }
 
-private struct SelectionActionFixture: View {
+private struct SelectionActionPreset: View {
     let selection: PageSelection
     var body: some View {
         AppPairedPages(showsFirst: selection.showsFirst, pairsInLandscape: false) {
@@ -556,7 +556,7 @@ private struct SelectionActionFixture: View {
     }
 }
 
-private struct PageFixture: View {
+private struct PagePreset: View {
     let selection: PageSelection
     var body: some View {
         AppPairedPages(showsFirst: selection.showsFirst, pairsInLandscape: false) {
@@ -575,7 +575,7 @@ private final class PageScrollStore {
     var removed = 0
 }
 
-private struct PageScrollProbe: UIViewRepresentable {
+private struct PageScrollPing: UIViewRepresentable {
     let store: PageScrollStore
     let key: String
     func makeUIView(context: Context) -> UIScrollView {
@@ -592,7 +592,7 @@ private struct PageScrollProbe: UIViewRepresentable {
     }
 }
 
-private struct PickerFixture: View {
+private struct PickerPreset: View {
     let selection: PageSelection
     var body: some View {
         AppSegmentedPicker(title: "日程模块", selection: .constant(0)) {

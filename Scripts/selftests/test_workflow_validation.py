@@ -5,14 +5,14 @@ from __future__ import annotations
 from unittest.mock import patch
 
 from validation_compilation import active_swift_source, declared_condition_findings, prepare_cache
-from validation_coverage import percentages, regressions
+from validation_coverage import percentages, drifts
 from validation_environment import input_identity_complete, native_destinations_complete
 from validation_inputs import (
     includes_input,
     python_execution_modules,
     script_dependency_closure,
 )
-from validation_policy import (
+from validation_guide import (
     manual_capabilities,
     owner_capability_routes,
     resolve_capability_target,
@@ -81,7 +81,7 @@ def _test_coverage_and_identities() -> None:
         "MapFeature": {"coveredLines": 70, "executableLines": 100},
     }
     assert percentages(cov) == {"AuthDomain": 90, "MapFeature": 70}
-    assert regressions(cov, {"AuthDomain": 85, "MapFeature": 80}) == ["MapFeature: 70% < 80%"]
+    assert drifts(cov, {"AuthDomain": 85, "MapFeature": 80}) == ["MapFeature: 70% < 80%"]
 
     assert input_identity_complete("12345678-1234-5678-9abc-123456789abc")
     assert input_identity_complete("git." + "a" * 40 + ".clean")

@@ -27,8 +27,8 @@ struct ClassroomAvailabilityCalculatorTests {
         #expect(item.prettyFreeTimes == "1, 3")
     }
 
-    @Test("Occupied sections use an exclusive ending boundary")
-    func usesExclusiveClassEndBoundary() {
+    @Test("Occupied sections use an exclusive ending border")
+    func usesExclusiveClassEndBorder() {
         let record = ClassroomRecord(id: "a", name: "101", busyTimeCodes: [1, 2])
         let item = ClassroomAvailabilityCalculator.availability(
             for: record,

@@ -67,14 +67,14 @@ LAYERS = {
     "Transport": {"Core", "Transport"},
     "Kit": {"Core", "Kit"},
     "UI": {"Core", "Kit", "UI"},
-    "Contracts": {"Core", "Contracts"},
-    "Domain": {"Core", "Contracts", "Domain"},
-    "Ports": {"Core", "Contracts", "Domain", "Ports"},
-    "Persistence": {"Core", "Contracts", "Domain", "Persistence"},
-    "SharedStore": {"Core", "Contracts"},
-    "Infrastructure": {"Core", "Transport", "Contracts", "Domain", "Ports", "Infrastructure"},
-    "Sync": {"Core", "Contracts", "Domain", "Persistence", "Ports"},
-    "Feature": {"Core", "Transport", "Kit", "UI", "Contracts", "Domain", "Ports"},
+    "Models": {"Core", "Models"},
+    "Domain": {"Core", "Models", "Domain"},
+    "Ports": {"Core", "Models", "Domain", "Ports"},
+    "Persistence": {"Core", "Models", "Domain", "Persistence"},
+    "SharedStore": {"Core", "Models"},
+    "Infrastructure": {"Core", "Transport", "Models", "Domain", "Ports", "Infrastructure"},
+    "Sync": {"Core", "Models", "Domain", "Persistence", "Ports"},
+    "Feature": {"Core", "Transport", "Kit", "UI", "Models", "Domain", "Ports"},
 }
 
 
@@ -94,13 +94,13 @@ FOUNDATIONAL_IMPORTS = {
 }
 
 
-PLATFORM_EXCEPTIONS = {"ScheduleActivityContracts": {"ActivityKit"}, "TransportCore": {"Network"}}
+PLATFORM_EXCEPTIONS = {"ScheduleActivityModels": {"ActivityKit"}, "TransportCore": {"Network"}}
 
 
 SHARED_MODULES = {"ClientCore", "StorageCore", "TransportCore", "DesignSystemKit", "MediaKit"}
 
 
-CROSS_BUSINESS_CONTRACTS = {("MapFeature", "ScheduleContracts")}
+CROSS_BUSINESS_SPECS = {("MapFeature", "ScheduleModels")}
 
 
 def business_family(module: str) -> str:
@@ -114,7 +114,7 @@ def platform_errors(module: str, imports: set[str]) -> list[str]:
     if layer(module) in {
         "Core",
         "Transport",
-        "Contracts",
+        "Models",
         "Domain",
         "Ports",
         "Persistence",
@@ -127,7 +127,7 @@ def platform_errors(module: str, imports: set[str]) -> list[str]:
             - FOUNDATIONAL_IMPORTS
             - PLATFORM_EXCEPTIONS.get(module, set())
         )
-        return [f"platform boundary: {module} imports {name}" for name in sorted(forbidden)]
+        return [f"platform border: {module} imports {name}" for name in sorted(forbidden)]
     return []
 
 
@@ -149,22 +149,22 @@ def graph_errors(manifest: dict[str, set[str]]) -> list[str]:
         if layer(module) is None:
             errors.append(f"{module} requires a declared architectural layer suffix")
         visit(module, ())
-        if layer(module) in {"Domain", "Contracts"}:
+        if layer(module) in {"Domain", "Models"}:
             reachable = forward_reachable(dependencies, manifest)
             for dependency in sorted(reachable & SHARED_MODULES):
-                errors.append(f"pure {layer(module).lower()} boundary: {module} -> {dependency}")
+                errors.append(f"pure {layer(module).lower()} border: {module} -> {dependency}")
         for dependency in dependencies:
             source_layer, dependency_layer = layer(module), layer(dependency)
             if dependency not in manifest:
                 errors.append(f"unknown dependency: {module} -> {dependency}")
             if source_layer and dependency_layer and dependency_layer not in LAYERS[source_layer]:
-                errors.append(f"{source_layer.lower()} boundary: {module} -> {dependency}")
+                errors.append(f"{source_layer.lower()} border: {module} -> {dependency}")
             if (
                 source_layer
                 and dependency_layer
                 and dependency not in SHARED_MODULES
                 and business_family(module) != business_family(dependency)
-                and (module, dependency) not in CROSS_BUSINESS_CONTRACTS
+                and (module, dependency) not in CROSS_BUSINESS_SPECS
             ):
-                errors.append(f"business domain boundary: {module} -> {dependency}")
+                errors.append(f"business domain border: {module} -> {dependency}")
     return errors

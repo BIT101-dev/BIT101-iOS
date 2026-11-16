@@ -25,7 +25,7 @@ nonisolated enum ExperimentalPreferenceSyncDecision: Equatable {
     case noChange
 }
 
-nonisolated enum ExperimentalPreferenceSyncPolicy {
+nonisolated enum ExperimentalPreferenceSyncGuide {
     static func decision(localUpdatedAt: Date?, remoteUpdatedAt: Date?)
         -> ExperimentalPreferenceSyncDecision
     {
@@ -40,7 +40,7 @@ nonisolated enum ExperimentalPreferenceSyncPolicy {
     }
 }
 
-nonisolated enum ExperimentalPreferenceCloudQuotaPolicy {
+nonisolated enum ExperimentalPreferenceCloudQuotaGuide {
     static let maximumValueSize = 1_048_576
     static let maximumValueCount = 1_024
     static let maximumKeyUTF16Count = 128
@@ -173,7 +173,7 @@ extension NSUbiquitousKeyValueStore: PreferenceCloudStoring {}
         self.settings = settings
         self.stores = stores
         isEnabled = loadEnabledPreference()
-        capturePreferenceBaseline()
+        capturePreferenceAnchor()
         settings.localSaves.sink { [weak self] in
             self?.localValueDidChange(in: .appSettings, for: $0)
         }.store(in: &saveSubscriptions)
@@ -328,7 +328,7 @@ extension NSUbiquitousKeyValueStore: PreferenceCloudStoring {}
         syncIssue = nil
         syncIssueDomain = nil
         isEnabled = loadEnabledPreference()
-        capturePreferenceBaseline()
+        capturePreferenceAnchor()
         guard isEnabled else { return }
         synchronizeCloudStore()
         scheduleReconciliation(for: ExperimentalPreferenceSyncDomain.allCases)
@@ -444,13 +444,13 @@ extension NSUbiquitousKeyValueStore: PreferenceCloudStoring {}
         }
     }
 
-    private func capturePreferenceBaseline() {
+    private func capturePreferenceAnchor() {
         if synchronizedDomains.contains(.appSettings), localSnapshotIsReadable(.appSettings) {
-            captureBaseline(
+            captureAnchor(
                 AppSettingsSyncPayload(snapshot: settings.snapshot), domain: .appSettings)
         }
         if synchronizedDomains.contains(.scoreFilters), localSnapshotIsReadable(.scoreFilters) {
-            captureBaseline(
+            captureAnchor(
                 stores.scoreFilterPreferences.load() ?? ScoreFilterPreferenceSnapshot(),
                 domain: .scoreFilters)
         }
@@ -470,16 +470,16 @@ extension NSUbiquitousKeyValueStore: PreferenceCloudStoring {}
         return !failed
     }
 
-    private func captureBaseline<Payload: Codable>(
+    private func captureAnchor<Payload: Codable>(
         _ payload: Payload, domain: ExperimentalPreferenceSyncDomain
     ) {
         do {
             let previous: ExperimentalPreferenceSyncEnvelope<Payload>? =
                 try localPreferenceEnvelope(for: domain)
             guard previous == nil else { return }
-            let baseline = try PreferenceFieldMerge.recording(
+            let anchor = try PreferenceFieldMerge.recording(
                 payload, previous: nil, at: localUpdatedAt(for: domain) ?? .distantPast)
-            try storePreferenceEnvelope(baseline, for: domain)
+            try storePreferenceEnvelope(anchor, for: domain)
         } catch { reportPreferenceError(error, domain: domain) }
     }
 
@@ -673,7 +673,7 @@ extension NSUbiquitousKeyValueStore: PreferenceCloudStoring {}
                     pendingScoreMutation = pending
                 }
             }
-            switch ExperimentalPreferenceSyncPolicy.decision(
+            switch ExperimentalPreferenceSyncGuide.decision(
                 localUpdatedAt: localVersion, remoteUpdatedAt: remote?.updatedAt)
             {
             case .applyRemote:
@@ -962,7 +962,7 @@ extension NSUbiquitousKeyValueStore: PreferenceCloudStoring {}
             guard entry.key != key else { return }
             total += Self.propertyListValueSize(entry.value)
         }
-        return ExperimentalPreferenceCloudQuotaPolicy.canStore(
+        return ExperimentalPreferenceCloudQuotaGuide.canStore(
             valueSize: newValue.count,
             existingValueBytes: existingBytes,
             existingKeyCount: values.count,

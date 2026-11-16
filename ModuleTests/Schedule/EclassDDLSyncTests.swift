@@ -86,7 +86,7 @@ struct EclassDDLSyncTests {
             try ScheduleDDLEditor.updating(id: "ddl", with: draft, in: edited).first?.images == nil)
         draft.images = [image, image]
         #expect(throws: (any Error).self) { try ScheduleDDLEditor.adding(draft, to: []) }
-        draft.images = (0...DDLImagePolicy.maximumImageCount).map { _ in
+        draft.images = (0...DDLImageGuide.maximumImageCount).map { _ in
             DDLImageAttachment(data: Data([1]))
         }
         #expect(throws: (any Error).self) { try ScheduleDDLEditor.adding(draft, to: []) }

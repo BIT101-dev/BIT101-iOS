@@ -5,9 +5,9 @@ import CommunityTransport
 import DesignSystemKit
 import Foundation
 import Network
-import ScheduleActivityContracts
-import ScheduleContracts
+import ScheduleActivityModels
 import ScheduleDomain
+import ScheduleModels
 import SchedulePorts
 import ScoreDomain
 import ScorePorts
@@ -32,7 +32,7 @@ import os
 struct ScorePresentationTests {
     @Test func serviceFailuresProvidePresentationDetails() {
         let challenge = BITLoginAuthenticationChallenge(
-            challengeID: "fixture", accessToken: "token",
+            challengeID: "preset", accessToken: "token",
             status: "sms_required", maskedPhone: nil, expiresIn: 120)
         for error in [
             ScoreServiceError.missingCredentials, .invalidResponse, .requestTimedOut,
@@ -67,13 +67,13 @@ struct ScorePresentationTests {
 struct AdaptivePageLifetimeTests {
     @Test(.timeLimit(.minutes(1)))
     func switchingSectionsPreservesDrafts() async throws {
-        let probe = Probe()
+        let ping = Ping()
         let scene = try #require(
             UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let previousWindow = scene.windows.first(where: \.isKeyWindow)
         let window = UIWindow(windowScene: scene)
         let controller = UIHostingController(
-            rootView: Host(probe: probe, showsFirst: true, isVisible: true))
+            rootView: Host(ping: ping, showsFirst: true, isVisible: true))
         window.rootViewController = controller
         window.makeKeyAndVisible()
         window.layoutIfNeeded()
@@ -84,52 +84,52 @@ struct AdaptivePageLifetimeTests {
         }
         func wait(_ phase: String, _ condition: () -> Bool) async throws {
             do { try await waitForTestEvent { condition() } } catch {
-                Issue.record("\(phase)：可见性 \(probe.visibility)，草稿页 \(probe.drafts.keys.sorted())")
+                Issue.record("\(phase)：可见性 \(ping.visibility)，草稿页 \(ping.drafts.keys.sorted())")
                 throw error
             }
         }
         func display(_ showsFirst: Bool, _ isVisible: Bool = true) {
-            controller.rootView = Host(probe: probe, showsFirst: showsFirst, isVisible: isVisible)
+            controller.rootView = Host(ping: ping, showsFirst: showsFirst, isVisible: isVisible)
             window.layoutIfNeeded()
         }
-        try await wait("首次挂载") { probe.visibility["score"] == true }
-        let score = try #require(probe.drafts["score"])
+        try await wait("首次挂载") { ping.visibility["score"] == true }
+        let score = try #require(ping.drafts["score"])
         score.wrappedValue = "成绩阅读草稿"
         display(false)
         try await wait("切换课程") {
-            probe.visibility["course"] == true && probe.visibility["score"] == false
+            ping.visibility["course"] == true && ping.visibility["score"] == false
         }
-        let course = try #require(probe.drafts["course"])
+        let course = try #require(ping.drafts["course"])
         course.wrappedValue = "课程阅读草稿"
         display(true)
         try await wait("返回成绩") {
-            probe.visibility["score"] == true && probe.visibility["course"] == false
+            ping.visibility["score"] == true && ping.visibility["course"] == false
         }
-        #expect(probe.drafts["score"]?.wrappedValue == "成绩阅读草稿")
-        #expect(probe.drafts["course"]?.wrappedValue == "课程阅读草稿")
+        #expect(ping.drafts["score"]?.wrappedValue == "成绩阅读草稿")
+        #expect(ping.drafts["course"]?.wrappedValue == "课程阅读草稿")
         display(true, false)
-        try await wait("隐藏父页") { probe.visibility.values.allSatisfy { !$0 } }
+        try await wait("隐藏父页") { ping.visibility.values.allSatisfy { !$0 } }
         display(true)
         try await wait("恢复父页") {
-            probe.visibility["score"] == true && probe.visibility["course"] == false
+            ping.visibility["score"] == true && ping.visibility["course"] == false
         }
-        #expect(probe.drafts["score"]?.wrappedValue == "成绩阅读草稿")
-        #expect(probe.drafts["course"]?.wrappedValue == "课程阅读草稿")
+        #expect(ping.drafts["score"]?.wrappedValue == "成绩阅读草稿")
+        #expect(ping.drafts["course"]?.wrappedValue == "课程阅读草稿")
     }
 
-    private final class Probe {
+    private final class Ping {
         var drafts: [String: Binding<String>] = [:]
         var visibility: [String: Bool] = [:]
     }
     private struct Host: View {
-        let probe: Probe
+        let ping: Ping
         let showsFirst: Bool
         let isVisible: Bool
         var body: some View {
             AppPairedPages(showsFirst: showsFirst, pairsInLandscape: false) {
-                Page(name: "score", probe: probe)
+                Page(name: "score", ping: ping)
             } second: {
-                Page(name: "course", probe: probe)
+                Page(name: "course", ping: ping)
             }
             .environment(
                 \.appWindowLayout,
@@ -140,13 +140,13 @@ struct AdaptivePageLifetimeTests {
     }
     private struct Page: View {
         let name: String
-        let probe: Probe
+        let ping: Ping
         @State private var draft = ""
         @Environment(\.appPageIsVisible) private var isVisible
         var body: some View {
             TextField("阅读草稿", text: $draft)
-                .onAppear { probe.drafts[name] = $draft }
-                .onChange(of: isVisible, initial: true) { _, value in probe.visibility[name] = value
+                .onAppear { ping.drafts[name] = $draft }
+                .onChange(of: isVisible, initial: true) { _, value in ping.visibility[name] = value
                 }
         }
     }

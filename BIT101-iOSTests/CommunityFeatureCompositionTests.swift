@@ -132,11 +132,11 @@ extension FeatureCompositionTests {
         var continuation: CheckedContinuation<Void, Never>?
         let term = "2026-2027-1"
         let course = CourseRecord(
-            id: "composition-course", term: term, name: "composition-course", teacher: "fixture",
-            classroom: "fixture",
+            id: "composition-course", term: term, name: "composition-course", teacher: "preset",
+            classroom: "preset",
             description: "", weeks: Array(1...20), weekday: 1, startSection: 1, endSection: 2,
-            campus: "fixture", number: "fixture", credit: 1,
-            hour: 16, type: "必修", category: "fixture", department: "fixture")
+            campus: "preset", number: "preset", credit: 1,
+            hour: 16, type: "必修", category: "preset", department: "preset")
         var cache = ScheduleCache()
         cache.courseData.currentTerm = term
         cache.courseData.schedulesByTerm[term] = TermScheduleSnapshot(

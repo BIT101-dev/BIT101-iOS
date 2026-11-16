@@ -1,7 +1,7 @@
 import Foundation
 import TransportCore
 
-nonisolated enum EmergencyUpdateURLPolicy {
+nonisolated enum EmergencyUpdateURLGuide {
     static let endpointHost = "update.aihelpme.dev"
 
     static func acceptsHTTPS(_ url: URL, host: String) -> Bool {
@@ -69,8 +69,8 @@ final class EmergencyUpdateChecker {
                 !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             else { return nil }
             guard let url = URL(string: raw),
-                EmergencyUpdateURLPolicy.acceptsHTTPS(
-                    url, host: EmergencyUpdateURLPolicy.endpointHost)
+                EmergencyUpdateURLGuide.acceptsHTTPS(
+                    url, host: EmergencyUpdateURLGuide.endpointHost)
             else { return nil }
             return url
         },

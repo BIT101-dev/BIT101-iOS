@@ -2,7 +2,7 @@
 set -euo pipefail
 
 all_group_names=(swift-parse shell-parse python-parse worker-parse dependency-audit \
-  module-boundary git-diff docs checkers)
+  module-border git-diff docs checkers)
 requested_groups=()
 self_tests_requested=0
 
@@ -54,7 +54,7 @@ source "$ROOT_DIR/Scripts/script-support.sh"
 
 need_artifact_lock=0
 if (( run_artifacts || ${group_names[(Ie)swift-parse]} || \
-  ${group_names[(Ie)module-boundary]} || ${group_names[(Ie)checkers]} )); then
+  ${group_names[(Ie)module-border]} || ${group_names[(Ie)checkers]} )); then
   need_artifact_lock=1
 fi
 if (( need_artifact_lock )) && [[ "${BIT101_EXTENDED_TESTS_LOCK_HELD:-0}" != 1 || \
@@ -117,7 +117,7 @@ if (( ${group_names[(Ie)checkers]} )); then
 fi
 
 SWIFT_FRONTEND=""
-if (( ${group_names[(Ie)swift-parse]} || ${group_names[(Ie)module-boundary]} || \
+if (( ${group_names[(Ie)swift-parse]} || ${group_names[(Ie)module-border]} || \
   ${group_names[(Ie)checkers]} )); then
   SWIFT_FRONTEND="$(xcrun --find swift-frontend 2>/dev/null || true)"
   if [[ -z "$SWIFT_FRONTEND" || ! -x "$SWIFT_FRONTEND" ]]; then
@@ -209,7 +209,7 @@ for name in "${group_names[@]}"; do
     shell-parse) python_groups+=(shell-parse) ;;
     python-parse) python_groups+=(python-parse) ;;
     docs) python_groups+=(docs versions) ;;
-    module-boundary) python_groups+=(module-boundary) ;;
+    module-border) python_groups+=(module-border) ;;
     checkers) python_groups+=(checkers) ;;
   esac
 done

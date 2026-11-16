@@ -607,7 +607,7 @@ from validation_evidence import (
     REPORT,
 )
 from validation_environment import ci_commit_findings
-from validation_coverage import regressions, policy_floors
+from validation_coverage import drifts, guide_floors
 from validation_performance import result_bundle_complete
 
 result = Path(sys.argv[1])
@@ -723,8 +723,8 @@ if sys.argv[9] == "full" and sys.argv[6] in {"all", "ui"}:
         for name, (covered, executable) in modules.items()
     }
     native_summary["coverage"] = coverage
-    policy = json.loads(REPORT.read_text()).get("coveragePolicy", {}) if REPORT.is_file() else {}
-    failures = regressions(coverage, policy_floors(sys.argv[6], policy))
+    guide = json.loads(REPORT.read_text()).get("coverageGuide", {}) if REPORT.is_file() else {}
+    failures = drifts(coverage, guide_floors(sys.argv[6], guide))
     with Path(sys.argv[2]).open("a") as metrics:
         metrics.write("覆盖率：" + json.dumps(coverage) + "\n")
     if not coverage_complete(sys.argv[6], native_summary) or failures:

@@ -1,6 +1,6 @@
 import CoreLocation
 import Foundation
-import ScheduleContracts
+import ScheduleModels
 
 /// 地图页支持的校区预设。
 ///

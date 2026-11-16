@@ -1,6 +1,6 @@
 #if os(iOS)
 import ScheduleDomain
-import ScheduleContracts
+import ScheduleModels
 import DesignSystemKit
 import SwiftUI
 

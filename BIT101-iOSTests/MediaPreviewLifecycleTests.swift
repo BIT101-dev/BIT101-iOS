@@ -137,7 +137,7 @@ extension MediaDependencyTests {
     }
 
     @Test(.timeLimit(.minutes(1)), arguments: [false, true], ["gif", "png"])
-    func productionImageProbeChecksAnimation(damaged: Bool, format: String) async throws {
+    func productionImagePingChecksAnimation(damaged: Bool, format: String) async throws {
         let data = NSMutableData()
         let files = PreferenceMemoryFiles()
         let destination = try #require(
@@ -153,7 +153,7 @@ extension MediaDependencyTests {
         let complete = format == "gif" ? data as Data : try png(width: 2)
         let bytes = damaged ? Data(complete.dropLast(format == "gif" ? 1 : 12)) : complete
         let media = environment(files: files, previewFiles: files, transport: Images(bytes: bytes))
-        let url = AppURL.required("https://example.invalid/probe.gif")
+        let url = AppURL.required("https://example.invalid/ping.gif")
         if damaged {
             #expect(BoundedStillImageDecoder.image(from: bytes) == nil)
             await #expect(throws: (any Error).self) { try await media.avatars.loadImage(for: url) }

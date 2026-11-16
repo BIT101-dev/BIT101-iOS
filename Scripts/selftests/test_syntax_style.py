@@ -88,6 +88,10 @@ def _test_code_style_rules() -> None:
     assert emoji_findings("a.md", "plain text") == []
     assert emoji_findings("a.md", "icon \U0001f680")
     assert banned_word_findings("AGENTS.md", "test") == []
+    assert banned_word_findings("Demo.swift", "struct UIApplicationDelegate {}\n") == []
+    assert banned_word_findings("Demo.swift", 'let path = "/' + "ga" + 'te/cas-success"\n') == []
+    assert banned_word_findings("Demo.swift", "struct Network" + "Sm" + "oke {}\n")
+    assert banned_word_findings("Demo" + "Con" + "tract.swift", "let x = 1\n")
 
     nested_py = (
         "def sample(items):\n"

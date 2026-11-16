@@ -27,7 +27,7 @@
 - 真机入口自动选择已配对设备，已连接设备优先，同等连接状态下 USB 优先，最后按 UDID 稳定排序。设置 `BIT101_XCODE_DEVICE_ID=设备UDID` 后使用指定设备执行，聚合流程复用该设备的两种标识。设备需完成配对、信任、开发者模式和解锁；`Scripts/build-install-device.sh info` 显示连接状态。
 - 离线行为和 UI 宿主采用隔离凭据、偏好、文件与受控传输。系统副作用通过注入端口验收，实际系统能力由真机专项补充。
 - 真机排查保留测试宿主、结果包和采样现场。相关测试通过后统一执行 `Scripts/build-install-device.sh`，安装并启动常规 Release App。
-- `BIT101-iOSTests/Fixtures/` 等固定测试数据属于长期资产。清理或改写前核实来源、用途和恢复方式，并取得对应授权。
+- `BIT101-iOSTests/Presets/` 等固定测试数据属于长期资产。清理或改写前核实来源、用途和恢复方式，并取得对应授权。
 
 ## 构建、装机与截图
 
@@ -61,7 +61,7 @@ Scripts/run-extended-tests.sh LoginStorageTests NetworkClientTests
 Scripts/run-extended-tests.sh catalyst
 ```
 
-`modules` 对应 `Package.swift` 中 Transport、Community、Schedule、Contracts、Score、Map、Sync 七个测试 target，统一采用 Debug 并行编译与执行；名称筛选按测试类或完整方法选择。App 行为与模拟器入口同样支持多个类与方法（附加 `--reuse` 可直接复用已编译宿主），Swift Testing 方法名保留 `()`。快捷领域分组的归属集中在 [测试库存](../Scripts/workflow/validation_test_areas.py)。
+`modules` 对应 `Package.swift` 中 Transport、Community、Schedule、Models、Score、Map、Sync 七个测试 target，统一采用 Debug 并行编译与执行；名称筛选按测试类或完整方法选择。App 行为与模拟器入口同样支持多个类与方法（附加 `--reuse` 可直接复用已编译宿主），Swift Testing 方法名保留 `()`。快捷领域分组的归属集中在 [测试库存](../Scripts/workflow/validation_test_areas.py)。
 
 完整运行对照源码库存核对逐例执行、参数实例、通过、失败和跳过状态。定向运行保存请求清单及实际执行集合，并标注定向范围。测试结果与覆盖率分别按 macOS、iOS 和 Catalyst 的实际可执行源码统计。
 
@@ -128,7 +128,7 @@ Scripts/run-extended-tests.sh simulator verify
 ```sh
 Scripts/run-static-audit.sh
 Scripts/run-static-audit.sh --self-test
-python3 Scripts/checks/audit_runner.py module-boundary
+python3 Scripts/checks/audit_runner.py module-border
 python3 Scripts/checks/audit_runner.py python-parse
 python3 Scripts/checks/audit_runner.py docs
 ```
@@ -155,9 +155,9 @@ python3 Scripts/checks/audit_runner.py docs
 | 原始测试结果 | `.build/extended-automation/test-results.xcresult` |
 | 验证报告 | `.build/extended-automation/validation-evidence.json` |
 | 设备截图 | `.build/screenshot.png` |
-| 网络 Smoke | `.build/release-network-smoke/report/release-network-smoke.json` |
-| 社区验收配置 | `.build/release-network-smoke/community-configuration.json` |
-| iCloud Smoke | `.build/icloud-cross-device-smoke/report.json` |
+| 网络 Drill | `.build/release-network-drill/report/release-network-drill.json` |
+| 社区验收配置 | `.build/release-network-drill/community-configuration.json` |
+| iCloud Drill | `.build/icloud-cross-device-drill/report.json` |
 
 ```sh
 Scripts/run-extended-tests.sh report
@@ -176,56 +176,56 @@ Scripts/run-extended-tests.sh cache
 
 同类日志、截图和报告覆盖固定路径。本地与 CI 的失败摘要共用行数和字符额度，长文本保留首尾；完整诊断从日志和 CI 产物读取。执行 `Scripts/run-extended-tests.sh cache info` 查看当前空间分项，执行 `Scripts/run-extended-tests.sh cache` 完成引用分析与维护。资源复用规则见[公共缓存与工作流资源](ARCHITECTURE.md#公共缓存与工作流资源)。
 
-## 网络与 iCloud Smoke
+## 网络与 iCloud Drill
 
 ### 网络读取与学校认证
 
 自动网络采样遇到学校 CAS 短信验证时返回认证阻塞。图形验证码由正式业务页面交互处理，短信专项遇到图形挑战时保留认证阻塞结果。`--sms` 使用统一的短信续接回调，并在控制台输出等待验证码的用途，方便人工接续。
 
 ```sh
-Scripts/release-network-smoke.sh prepare
-Scripts/release-network-smoke.sh bit101
-Scripts/release-network-smoke.sh school
-Scripts/release-network-smoke.sh ddl
-Scripts/release-network-smoke.sh all sms
-BIT101_SIMULATOR_DEVICE_TYPE='iPhone Duo' Scripts/release-network-smoke.sh school
+Scripts/release-network-drill.sh prepare
+Scripts/release-network-drill.sh bit101
+Scripts/release-network-drill.sh school
+Scripts/release-network-drill.sh ddl
+Scripts/release-network-drill.sh all sms
+BIT101_SIMULATOR_DEVICE_TYPE='iPhone Duo' Scripts/release-network-drill.sh school
 ```
 
-读取范围为 `all`、`bit101`、`school`、`transcript`、`schedule`、`ddl`。宿主使用授权账号的正式会话与业务服务，并按采样项强制远端读取。学校范围执行对应认证；短信模式在设备面板完成服务端提出的 challenge，随后验证原业务继续。指定学期的 `BIT101_NETWORK_SMOKE_TERM` 形成定向结果。
+读取范围为 `all`、`bit101`、`school`、`transcript`、`schedule`、`ddl`。宿主使用授权账号的正式会话与业务服务，并按采样项强制远端读取。学校范围执行对应认证；短信模式在设备面板完成服务端提出的 challenge，随后验证原业务继续。指定学期的 `BIT101_NETWORK_DRILL_TERM` 形成定向结果。
 
 指定 `BIT101_SIMULATOR_DEVICE_TYPE` 时，网络入口复用对应类型的开发设备、登录与存储，通过同一业务采样项采集真实服务响应；结果覆盖同一固定网络报告，并包含脱敏响应和实际运行环境。开发设备结果用于定向诊断；发布验收采用真机证据。
 
-`prepare` 从当前会话及列表采集专用账号、维护对象和已关注目标，保存到 `.build/release-network-smoke/community-configuration.json`。后续 `all`、`bit101`、`community-writes` 自动读取这份配置，宿主在执行社区操作前核对当前账号。环境变量可显式指定账号、维护对象和关注目标。配置与采样报告分别维护，连续采样沿用已准备对象。
+`prepare` 从当前会话及列表采集专用账号、维护对象和已关注目标，保存到 `.build/release-network-drill/community-configuration.json`。后续 `all`、`bit101`、`community-writes` 自动读取这份配置，宿主在执行社区操作前核对当前账号。环境变量可显式指定账号、维护对象和关注目标。配置与采样报告分别维护，连续采样沿用已准备对象。
 
-也可通过 `BIT101_COMMUNITY_SMOKE_ACCOUNT` 和 `BIT101_NETWORK_SMOKE_FIXTURES` 显式指定账号及包含 `posterID`、`courseID`、`courseNumber`、`paperID` 的维护对象。对象需提供对应文本、图片、评论、搜索与分页样本。消息读取会影响服务端未读数，使用具备历史分页样本的专用账号。
+也可通过 `BIT101_COMMUNITY_DRILL_ACCOUNT` 和 `BIT101_NETWORK_DRILL_PRESETS` 显式指定账号及包含 `posterID`、`courseID`、`courseNumber`、`paperID` 的维护对象。对象需提供对应文本、图片、评论、搜索与分页样本。消息读取会影响服务端未读数，使用具备历史分页样本的专用账号。
 
-报告分别记录服务健康、必需采样项、认证、请求规范和样本覆盖。空业务结果保持其真实含义；完整验收继续核对所属采样项需要的样本，覆盖缺口以状态码 2 呈现。独立采样项继续汇总结果。端点、方法、参数、实体与分页规范根据 [网络请求规范](../Scripts/checks/network_request_contracts.py)及实际响应验收。
+报告分别记录服务健康、必需采样项、认证、请求规范和样本覆盖。空业务结果保持其真实含义；完整验收继续核对所属采样项需要的样本，覆盖缺口以状态码 2 呈现。独立采样项继续汇总结果。端点、方法、参数、实体与分页规范根据 [网络请求规范](../Scripts/checks/network_request_specs.py)及实际响应验收。
 
-实网验收豁免 `community.report-types`、`message.follow`、`message.system`、`message.like`、`message.comment`：对应样本依赖外部服务端配置、管理员权限及其他账号互动。报告通过 `exemptedProbes` 单独记录原因；必需采样清单按其余项目验收。消息列表真实跨页由订阅消息验收，公开帖子评论分页独立验收。
+实网验收豁免 `community.report-types`、`message.follow`、`message.system`、`message.like`、`message.comment`：对应样本依赖外部服务端配置、管理员权限及其他账号互动。报告通过 `exemptedPings` 单独记录原因；必需采样清单按其余项目验收。消息列表真实跨页由订阅消息验收，公开帖子评论分页独立验收。
 
-外部后端由对应维护者处理，iOS 保存脱敏请求与响应证据，并验收协议适配、错误呈现和恢复行为。失败采样项可通过 `Scripts/run-extended-tests.sh network-smoke NetworkSmokeRegressionTests` 执行受控复验。
+外部后端由对应维护者处理，iOS 保存脱敏请求与响应证据，并验收协议适配、错误呈现和恢复行为。失败采样项可通过 `Scripts/run-extended-tests.sh network-drill NetworkDrillDriftTests` 执行受控复验。
 
 ### 社区线上写入与恢复
 
 ```sh
-BIT101_COMMUNITY_SMOKE_ACCOUNT=验收账号ID \
+BIT101_COMMUNITY_DRILL_ACCOUNT=验收账号ID \
 BIT101_COMMUNITY_FOLLOW_TARGET=已关注目标UID \
-Scripts/release-network-smoke.sh community-writes
-Scripts/release-network-smoke.sh community-cleanup
+Scripts/release-network-drill.sh community-writes
+Scripts/release-network-drill.sh community-cleanup
 ```
 
 写入专项按授权账号创建帖子、文章、评论和回复，验证图片、编辑、点赞与关注恢复，再逐对象删除并读回确认。每次线上副作用先保存固定恢复记录；账号、对象归属、完整验收标记与请求代际共同约束清理范围。
 
-异常、中断或响应丢失时保留恢复记录，通过 `community-cleanup` 继续确认和清理。各对象独立保存进度，账号变化后按身份范围处理。长期待确认的服务端尝试由维护者提供对应请求已结束的凭据，再通过 `BIT101_COMMUNITY_RECOVERY_CONFIRMATION` 提交恢复确认。恢复字段及验收逻辑见 [社区写入恢复](../BIT101-iOS/Shared/Client/CommunityWriteSmokeJournal.swift)。
+异常、中断或响应丢失时保留恢复记录，通过 `community-cleanup` 继续确认和清理。各对象独立保存进度，账号变化后按身份范围处理。长期待确认的服务端尝试由维护者提供对应请求已结束的凭据，再通过 `BIT101_COMMUNITY_RECOVERY_CONFIRMATION` 提交恢复确认。恢复字段及验收逻辑见 [社区写入恢复](../BIT101-iOS/Shared/Client/CommunityWriteDrillJournal.swift)。
 
 ### iCloud 双端
 
 完整往返核对手机与 Mac 的真实云端读写及删除传播。中断后的恢复由 Mac 确认云端记录删除，手机清理本机验收文件、钥匙串和 KVS 状态；每次恢复在各端执行一次，并保留失败结果供后续恢复。
 
 ```sh
-Scripts/run_icloud_cross_device_smoke.sh
-Scripts/run_icloud_cross_device_smoke.sh report
-Scripts/run_icloud_cross_device_smoke.sh cleanup
+Scripts/run_icloud_cross_device_drill.sh
+Scripts/run_icloud_cross_device_drill.sh report
+Scripts/run_icloud_cross_device_drill.sh cleanup
 ```
 
 iPhone 与 Catalyst 使用同一 Apple ID，并可访问 KVS、CloudKit Production 和 iCloud 钥匙串。两个专用宿主使用独立验收账号、偏好与磁盘目录，通过生产协调器完成手机到 Mac 再到手机的成绩、日程、设置、筛选与已读状态往返。
@@ -249,9 +249,9 @@ gh run rerun 运行编号 --failed
 
 版本标签和 `release_check` 按所属验证组复用成功结果和公共缓存；`full_check` 在当次执行全部组。
 
-每种设备的一轮 UI 验收硬上限为 3600 秒，计时包含排队、准备、编译、测试、恢复和汇总。真机、模拟器及聚合流程中的 UI 入口共用独立计时监督；到期立即回收所属进程并以 124 失败退出，环境中的较长额度按固定上限截断。其余测试与 smoke 合计目标为 30 分钟以内。验证证据和模拟器生产记录的 `durationSeconds` 保存所属入口的实际耗时，CI 诊断产物保留这些采样以便比较。取消任务上传有大小限制的文本诊断，常规成功与失败按产物清单上传完整诊断。
+每种设备的一轮 UI 验收硬上限为 3600 秒，计时包含排队、准备、编译、测试、恢复和汇总。真机、模拟器及聚合流程中的 UI 入口共用独立计时监督；到期立即回收所属进程并以 124 失败退出，环境中的较长额度按固定上限截断。其余测试与 drill 合计目标为 30 分钟以内。验证证据和模拟器生产记录的 `durationSeconds` 保存所属入口的实际耗时，CI 诊断产物保留这些采样以便比较。取消任务上传有大小限制的文本诊断，常规成功与失败按产物清单上传完整诊断。
 
-[验证策略](../Scripts/workflow/validation_policy.py)维护 macOS、iOS、App 及 UI 的版本化行覆盖门槛，目标提交门槛参与合并验收。行覆盖、实际状态断言和控件交互分别提供各自证据。关键失败、账号变化、取消和恢复路径按 [状态规范库存](../Scripts/workflow/validation_test_areas.py)维护；新增行为同步补充对应复验。各平台覆盖率按实际编译源码统计。
+[验证策略](../Scripts/workflow/validation_guide.py)维护 macOS、iOS、App 及 UI 的版本化行覆盖门槛，目标提交门槛参与合并验收。行覆盖、实际状态断言和控件交互分别提供各自证据。关键失败、账号变化、取消和恢复路径按 [状态规范库存](../Scripts/workflow/validation_test_areas.py)维护；新增行为同步补充对应复验。各平台覆盖率按实际编译源码统计。
 
 ## 发布与人工专项
 
@@ -273,7 +273,7 @@ python3 Scripts/validation_evidence.py manual 检查项 \
 - 发布上传同时向 App Store Connect 交付当前归档中的 App 与各扩展 dSYM，按 [Apple 的符号上传说明](https://developer.apple.com/documentation/xcode/building-your-app-to-include-debugging-information)操作；在对应版本的处理结果中确认符号接收，将平台回执登记为该专项的证据。
 - 固定归档路径在下一次归档时覆盖，后续商店崩溃报告使用该版本已上传的符号解析。
 
-性能采样使用 [性能负载](../BIT101-iOSTests/PerformanceWorkloads.json)和原始 XCTest 指标，比较同设备、系统、工具链及生产配置下的耗时与内存。完整行为和 UI 运行后，通过 `Scripts/run-extended-tests.sh performance baseline 批准人` 保存批准标准，后续候选使用 `performance current`。
+性能采样使用 [性能负载](../BIT101-iOSTests/PerformanceWorkloads.json)和原始 XCTest 指标，比较同设备、系统、工具链及生产配置下的耗时与内存。完整行为和 UI 运行后，通过 `Scripts/run-extended-tests.sh performance anchor 批准人` 保存批准标准，后续候选使用 `performance current`。
 
 提交全部改动后，`python3 Scripts/validation_evidence.py bind` 绑定完整本地证据，`python3 Scripts/validation_evidence.py check` 核对当前输入、环境、结果和提交。发布回执通过 `python3 Scripts/ci_evidence.py publish v公开版本号` 生成固定 `release-receipt.json` 附件，按发布授权上传。公开回执保存必要的版本、提交、执行状态及采样身份，完整设备、邮件和影像证据从本地报告审阅。
 

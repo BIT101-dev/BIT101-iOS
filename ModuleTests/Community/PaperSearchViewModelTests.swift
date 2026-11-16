@@ -27,14 +27,14 @@ struct PaperSearchViewModelTests {
     @Test(.timeLimit(.minutes(1)), arguments: [false, true]) @MainActor
     func refreshRevalidatesAuthors(search: Bool) async throws {
         let paper = PaperSummary(
-            id: 1, title: "fixture", intro: "", likeNum: 0, commentNum: 0, updateTime: "version-a")
+            id: 1, title: "preset", intro: "", likeNum: 0, commentNum: 0, updateTime: "version-a")
         let service = ServiceStub(result: .success([paper]))
         let model: PaperCollectionViewModel =
             search ? PaperSearchViewModel(service: service) : PaperListViewModel(service: service)
-        model.searchText = "fixture"
+        model.searchText = "preset"
         service.metadata = { _ in
             PaperDetail(
-                id: 1, title: "fixture", intro: "", content: "", createTime: "",
+                id: 1, title: "preset", intro: "", content: "", createTime: "",
                 updateTime: "version-a",
                 updateUser: listUser(1), anonymous: false, likeNum: 0, commentNum: 0,
                 publicEdit: true, like: false, own: true)
@@ -44,7 +44,7 @@ struct PaperSearchViewModelTests {
         let author = try #require(model.previewMetadata(for: paper.id))
         service.metadata = { _ in
             PaperDetail(
-                id: 1, title: "fixture", intro: "", content: "", createTime: "",
+                id: 1, title: "preset", intro: "", content: "", createTime: "",
                 updateTime: "version-a",
                 updateUser: listUser(2), anonymous: false, likeNum: 0, commentNum: 0,
                 publicEdit: true, like: false, own: true)
@@ -58,7 +58,7 @@ struct PaperSearchViewModelTests {
         #expect(model.previewMetadata(for: paper.id) == updatedAuthor)
         service.result = .success([
             .init(
-                id: 1, title: "fixture", intro: "", likeNum: 0, commentNum: 0,
+                id: 1, title: "preset", intro: "", likeNum: 0, commentNum: 0,
                 updateTime: "version-b")
         ])
         await model.refresh()
@@ -69,29 +69,29 @@ struct PaperSearchViewModelTests {
     @Test(.timeLimit(.minutes(1)), arguments: [false, true]) @MainActor
     func refreshingKeepsDisplayedAuthorsArrives(search: Bool) async throws {
         let paper = PaperSummary(
-            id: 1, title: "fixture", intro: "", likeNum: 0, commentNum: 0, updateTime: "")
+            id: 1, title: "preset", intro: "", likeNum: 0, commentNum: 0, updateTime: "")
         let service = ServiceStub(result: .success([paper]))
         let model: PaperCollectionViewModel =
             search ? PaperSearchViewModel(service: service) : PaperListViewModel(service: service)
-        model.searchText = "fixture"
+        model.searchText = "preset"
         service.metadata = { _ in
             return PaperDetail(
-                id: 1, title: "fixture", intro: "", content: "", createTime: "", updateTime: "",
+                id: 1, title: "preset", intro: "", content: "", createTime: "", updateTime: "",
                 updateUser: listUser(1), anonymous: false, likeNum: 0, commentNum: 0,
                 publicEdit: true, like: false, own: true)
         }
         await model.refresh()
         await model.loadPreviewMetadata(for: paper)
         let author = try #require(model.previewMetadata(for: paper.id))
-        let gate = ListRequestGate<[PaperSummary]>()
-        service.fetch = { try await gate.request() }
+        let latch = ListRequestLatch<[PaperSummary]>()
+        service.fetch = { try await latch.request() }
         let refreshing = Task { await model.refresh() }
-        try await gate.waitUntilRequested()
+        try await latch.waitUntilRequested()
         #expect(model.previewMetadata(for: paper.id) == author)
         #expect(model.state.items == [paper])
         await model.loadPreviewMetadata(for: paper)
         #expect(service.metadataRequests == 1)
-        gate.finish([paper])
+        latch.finish([paper])
         await refreshing.value
         await model.loadPreviewMetadata(for: paper)
         #expect(model.previewMetadata(for: paper.id) == author)
@@ -136,10 +136,10 @@ struct PaperSearchViewModelTests {
             id: 1, title: "作者加载", intro: "", likeNum: 0, commentNum: 0, updateTime: "version")
         let service = ServiceStub(result: .success([paper]))
         let model = PaperListViewModel(service: service)
-        let gate = ListRequestGate<PaperDetail>()
-        service.metadata = { _ in try await gate.request() }
+        let latch = ListRequestLatch<PaperDetail>()
+        service.metadata = { _ in try await latch.request() }
         await model.refresh()
-        try await gate.waitUntilRequested()
+        try await latch.waitUntilRequested()
         #expect(service.metadataRequests == 1 && model.previewMetadata(for: paper.id) == nil)
         let first = Task { await model.loadPreviewMetadata(for: paper) }
         first.cancel()
@@ -153,7 +153,7 @@ struct PaperSearchViewModelTests {
             id: 1, title: "作者加载", intro: "", content: "", createTime: "", updateTime: "version",
             updateUser: listUser(1), anonymous: false, likeNum: 0, commentNum: 0,
             publicEdit: true, like: false, own: true)
-        gate.finish(detail)
+        latch.finish(detail)
         await first.value
         await second.value
         #expect(model.previewMetadata(for: paper.id) == detail.previewMetadata)
@@ -234,19 +234,19 @@ struct PaperSearchViewModelTests {
     @Test(.timeLimit(.minutes(1)), arguments: [false, true], [false, true]) @MainActor
     func metadataRefreshRejectsEarlierRequests(search: Bool, staleFailure: Bool) async throws {
         let paper = PaperSummary(
-            id: 1, title: "fixture", intro: "", likeNum: 0, commentNum: 0, updateTime: "")
+            id: 1, title: "preset", intro: "", likeNum: 0, commentNum: 0, updateTime: "")
         let service = ServiceStub(result: .success([paper]))
         let original = PaperDetail(
-            id: 1, title: "fixture", intro: "", content: "", createTime: "", updateTime: "",
+            id: 1, title: "preset", intro: "", content: "", createTime: "", updateTime: "",
             updateUser: listUser(1), anonymous: false, likeNum: 0, commentNum: 0, publicEdit: true,
             like: false, own: true)
         let edited = PaperDetail(
-            id: 1, title: "fixture", intro: "", content: "", createTime: "", updateTime: "",
+            id: 1, title: "preset", intro: "", content: "", createTime: "", updateTime: "",
             updateUser: listUser(2), anonymous: true, likeNum: 0, commentNum: 0, publicEdit: true,
             like: false, own: true)
         let list = PaperListViewModel(service: service)
         let results = PaperSearchViewModel(service: service)
-        results.searchText = "fixture"
+        results.searchText = "preset"
         let refresh: @MainActor () async -> Void
         let load: @MainActor () async -> Void
         let preview: @MainActor () -> PaperPreviewMetadata?
@@ -263,20 +263,20 @@ struct PaperSearchViewModelTests {
         await refresh()
         await load()
         #expect(preview()?.authorName == original.updateUser.nickname)
-        let gate = ListRequestGate<PaperDetail>()
+        let latch = ListRequestLatch<PaperDetail>()
         service.metadata = { _ in
-            let detail = try await gate.request()
+            let detail = try await latch.request()
             if staleFailure { throw URLError(.timedOut) }
             return detail
         }
         await refresh()
         let earlier = Task { await load() }
-        try await gate.waitUntilRequested()
+        try await latch.waitUntilRequested()
         #expect(preview() == nil)
         service.metadata = { _ in edited }
         await refresh()
         await load()
-        gate.finish(original)
+        latch.finish(original)
         await earlier.value
         #expect(preview()?.isAnonymous == true)
         #expect(preview()?.avatarURL == nil)
@@ -292,11 +292,11 @@ struct PaperSearchViewModelTests {
     @Test(.timeLimit(.minutes(1)), arguments: [false, true]) @MainActor
     func leavingPageReleasesPreviewRequestsPaper(search: Bool) async throws {
         let paper = PaperSummary(
-            id: 1, title: "fixture", intro: "", likeNum: 0, commentNum: 0, updateTime: "")
+            id: 1, title: "preset", intro: "", likeNum: 0, commentNum: 0, updateTime: "")
         let service = ServiceStub(result: .success([paper]))
         let list = PaperListViewModel(service: service)
         let results = PaperSearchViewModel(service: service)
-        results.searchText = "fixture"
+        results.searchText = "preset"
         func load() async {
             if search {
                 await results.loadPreviewMetadata(for: paper)
@@ -307,28 +307,28 @@ struct PaperSearchViewModelTests {
         func preview() -> PaperPreviewMetadata? {
             search ? results.previewMetadata(for: paper.id) : list.previewMetadata(for: paper.id)
         }
-        let earlierGate = ListRequestGate<PaperDetail>()
+        let earlierLatch = ListRequestLatch<PaperDetail>()
         let old = PaperDetail(
-            id: 1, title: "fixture", intro: "", content: "", createTime: "", updateTime: "",
+            id: 1, title: "preset", intro: "", content: "", createTime: "", updateTime: "",
             updateUser: listUser(1), anonymous: false, likeNum: 0, commentNum: 0, publicEdit: true,
             like: false, own: true)
         let fresh = PaperDetail(
-            id: 1, title: "fixture", intro: "", content: "", createTime: "", updateTime: "",
+            id: 1, title: "preset", intro: "", content: "", createTime: "", updateTime: "",
             updateUser: listUser(2), anonymous: false, likeNum: 0, commentNum: 0, publicEdit: true,
             like: false, own: true)
         var requests = 0
         service.metadata = { _ in
             requests += 1
-            return requests == 1 ? try await earlierGate.request() : fresh
+            return requests == 1 ? try await earlierLatch.request() : fresh
         }
         if search { await results.performSearch() } else { await list.refresh() }
         let earlier = Task { await load() }
-        try await earlierGate.waitUntilRequested()
+        try await earlierLatch.waitUntilRequested()
         earlier.cancel()
         if search { results.cancelSearchOperations() } else { list.cancelRefreshOperations() }
         await load()
         #expect(requests == 2 && preview()?.authorName == fresh.updateUser.nickname)
-        earlierGate.finish(old)
+        earlierLatch.finish(old)
         await earlier.value
         await load()
         #expect(requests == 2 && preview()?.authorName == fresh.updateUser.nickname)
@@ -338,11 +338,11 @@ struct PaperSearchViewModelTests {
     @Test(.timeLimit(.minutes(1)), arguments: [false, true]) @MainActor
     func failedPreviewLeavesLoadResult(search: Bool) async {
         let paper = PaperSummary(
-            id: 1, title: "fixture", intro: "", likeNum: 0, commentNum: 0, updateTime: "")
+            id: 1, title: "preset", intro: "", likeNum: 0, commentNum: 0, updateTime: "")
         let service = ServiceStub(result: .success([paper]))
         let list = PaperListViewModel(service: service)
         let results = PaperSearchViewModel(service: service)
-        results.searchText = "fixture"
+        results.searchText = "preset"
         func refresh() async {
             if search { await results.performSearch() } else { await list.refresh() }
         }
@@ -368,7 +368,7 @@ struct PaperSearchViewModelTests {
         #expect(failures().isEmpty)
         service.metadata = { _ in
             PaperDetail(
-                id: 1, title: "fixture", intro: "", content: "", createTime: "", updateTime: "",
+                id: 1, title: "preset", intro: "", content: "", createTime: "", updateTime: "",
                 updateUser: listUser(1), anonymous: false, likeNum: 0, commentNum: 0,
                 publicEdit: true, like: false, own: true)
         }
@@ -384,25 +384,25 @@ struct PaperSearchViewModelTests {
     @Test(.timeLimit(.minutes(1))) @MainActor
     func returningEndsStartsFreshRequest() async throws {
         let paper = PaperSummary(
-            id: 1, title: "fixture", intro: "", likeNum: 0, commentNum: 0, updateTime: "")
+            id: 1, title: "preset", intro: "", likeNum: 0, commentNum: 0, updateTime: "")
         let service = ServiceStub(result: .success([paper]))
-        let gate = ListRequestGate<[PaperSummary]>()
-        service.fetch = { try await gate.request() }
+        let latch = ListRequestLatch<[PaperSummary]>()
+        service.fetch = { try await latch.request() }
         let model = PaperListViewModel(service: service)
         let earlier = Task { await model.bootstrapIfNeeded() }
-        try await gate.waitUntilRequested()
+        try await latch.waitUntilRequested()
         model.cancelRefreshOperations()
         service.fetch = nil
         await model.bootstrapIfNeeded()
         #expect(service.requests.count == 2 && model.state.items == [paper])
-        gate.finish([])
+        latch.finish([])
         await earlier.value
         #expect(model.state.status == .loaded && model.state.items == [paper])
     }
 
     @Test(.timeLimit(.minutes(1))) @MainActor func paperListRetriesCancelledBootstrap() async {
         let paper = PaperSummary(
-            id: 1, title: "fixture", intro: "", likeNum: 0, commentNum: 0, updateTime: "")
+            id: 1, title: "preset", intro: "", likeNum: 0, commentNum: 0, updateTime: "")
         let service = ServiceStub(result: .failure(CancellationError()))
         let model = PaperListViewModel(service: service)
         await model.bootstrapIfNeeded()

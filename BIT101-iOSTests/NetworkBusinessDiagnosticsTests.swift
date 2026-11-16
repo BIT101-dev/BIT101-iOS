@@ -175,7 +175,7 @@ struct NetworkBusinessDiagnosticsTests {
         let storage = LoginStorage(
             defaults: defaults, credentials: Credentials(), clearSchoolCookies: { _ in })
         try storage.saveLoginState(
-            studentID: "captcha-owner", password: "fixture", fakeCookie: "fixture")
+            studentID: "captcha-owner", password: "preset", fakeCookie: "preset")
         let body =
             rejected
             ? #"{"challenge_id":"captcha","status":"failed","error":"验证码错误或已失效 (1320007)"}"#
@@ -215,7 +215,7 @@ struct NetworkBusinessDiagnosticsTests {
         let client = HTTPClient(transport: transport, observer: nil)
         let api = BIT101APIClient(httpClient: client, noRedirectHTTPClient: client)
         do {
-            _ = try await api.webVPNVerifyInit(studentID: "fixture-owner")
+            _ = try await api.webVPNVerifyInit(studentID: "preset-owner")
             Issue.record("Expected initialization failure")
         } catch {
             #expect(SchoolServiceFailure.from(error) == .authenticationChannel)
@@ -299,7 +299,7 @@ struct NetworkBusinessDiagnosticsTests {
         let owner = SchoolSessionIdentity(accountIdentifier: "school-recovery", generation: 0)
         let diagnostics = NetworkDiagnosticStore(currentIdentity: { owner })
         let failed = target.baseURL.appending(path: "failed").appending(queryItems: [
-            URLQueryItem(name: "ticket", value: "fixture")
+            URLQueryItem(name: "ticket", value: "preset")
         ])
         let response = try #require(
             HTTPURLResponse(
@@ -340,7 +340,7 @@ struct NetworkBusinessDiagnosticsTests {
             storage: storage, diagnostics: diagnostics)
         let client = BIT101APIClient(httpClient: http, noRedirectHTTPClient: http)
         await #expect(throws: LoginServiceError.self) {
-            try await client.webVPNVerifyInit(studentID: "fixture")
+            try await client.webVPNVerifyInit(studentID: "preset")
         }
         let records = await diagnostics.recent()
         #expect(records.count == 1 && records.first?.error?.contains("captcha") == true)
@@ -355,7 +355,7 @@ struct NetworkBusinessDiagnosticsTests {
         let storage = LoginStorage(
             defaults: defaults, credentials: Credentials(), clearSchoolCookies: { _ in })
         try storage.saveLoginState(
-            studentID: "diagnostic-owner", password: "fixture", fakeCookie: "fixture")
+            studentID: "diagnostic-owner", password: "preset", fakeCookie: "preset")
         let owner = storage.schoolSessionIdentity
         let diagnostics = NetworkDiagnosticStore(currentIdentity: { storage.schoolSessionIdentity })
         let body = malformed ? #"{"msg":"查询成功","data":7}"# : #"{"msg":"学校成绩查询维护","data":[]}"#
@@ -366,7 +366,7 @@ struct NetworkBusinessDiagnosticsTests {
             credentials: storage, httpClient: http, sensitiveHTTPClient: http,
             endpointBaseURL: try #require(URL(string: "https://example.invalid")))
         let challenge = BITLoginAuthenticationChallenge(
-            challengeID: "fixture", accessToken: "token", status: "authenticated",
+            challengeID: "preset", accessToken: "token", status: "authenticated",
             maskedPhone: nil, expiresIn: 120, ownerIdentity: owner)
         do {
             _ = try await service.fetchScores(detail: false, authenticatedBy: challenge)

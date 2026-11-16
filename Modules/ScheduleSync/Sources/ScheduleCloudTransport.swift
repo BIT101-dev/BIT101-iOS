@@ -28,7 +28,7 @@ public nonisolated struct ScheduleCloudRecord: Sendable {
     public static let maximumPayloadBytes = 1_000_000 - 1_024
     public static let maximumDecodedPayloadBytes = ScheduleCache.maximumEncodedBytes
     public static let maximumImageAssetBytes =
-        (DDLImagePolicy.maximumTotalBytes + 2) / 3 * 4 + maximumPayloadBytes
+        (DDLImageGuide.maximumTotalBytes + 2) / 3 * 4 + maximumPayloadBytes
     public let recordName: String
     public let recordType: String
     public var studentID: String?
@@ -86,14 +86,14 @@ public nonisolated struct ScheduleCloudImagePayload: Sendable {
         for index in state.manualDDLEvents.indices {
             let event = state.manualDDLEvents[index]
             guard let values = event.images, !values.isEmpty else { continue }
-            guard DDLImagePolicy.isValid(values) else {
+            guard DDLImageGuide.isValid(values) else {
                 throw ScheduleCloudTransportError.capacityExceeded
             }
             total += values.reduce(0) { $0 + $1.data.count }
             images[event.id] = values
             state.manualDDLEvents[index].images = nil
         }
-        guard total <= DDLImagePolicy.maximumTotalBytes else {
+        guard total <= DDLImageGuide.maximumTotalBytes else {
             throw ScheduleCloudTransportError.capacityExceeded
         }
         envelope = ScheduleCloudSyncEnvelope(
@@ -111,9 +111,9 @@ public nonisolated struct ScheduleCloudImagePayload: Sendable {
             let metadataJSON, var envelope = decode(metadataJSON)
         else { throw CocoaError(.coderReadCorrupt) }
         let images = try JSONDecoder().decode([String: [DDLImageAttachment]].self, from: imagesData)
-        guard images.values.allSatisfy({ DDLImagePolicy.isValid($0) }),
+        guard images.values.allSatisfy({ DDLImageGuide.isValid($0) }),
             images.values.reduce(0, { $0 + $1.reduce(0) { $0 + $1.data.count } })
-                <= DDLImagePolicy.maximumTotalBytes
+                <= DDLImageGuide.maximumTotalBytes
         else {
             throw ScheduleCloudTransportError.capacityExceeded
         }
@@ -164,7 +164,7 @@ public nonisolated protocol ScheduleCloudTransport: Sendable {
     func save(_ record: ScheduleCloudRecord) async throws -> ScheduleCloudRecord
 }
 
-/// The local owner performs account-generation and disk-version checks at the write boundary.
+/// The local owner performs account-generation and disk-version checks at the write border.
 public nonisolated struct ScheduleCloudLocalStore: Sendable {
     public let currentAccount: @MainActor @Sendable () -> ScheduleCloudAccount?
     public let load: @Sendable (AppStorageSession) async -> ScheduleCacheLoadResult
@@ -188,11 +188,11 @@ public nonisolated struct ScheduleCloudLocalStore: Sendable {
 
 public nonisolated struct ScheduleCloudConflictContext: Sendable {
     public let signature: String
-    public let hasCommonBaseline: Bool
+    public let hasCommonAnchor: Bool
 
-    public init(signature: String, hasCommonBaseline: Bool) {
+    public init(signature: String, hasCommonAnchor: Bool) {
         self.signature = signature
-        self.hasCommonBaseline = hasCommonBaseline
+        self.hasCommonAnchor = hasCommonAnchor
     }
 }
 

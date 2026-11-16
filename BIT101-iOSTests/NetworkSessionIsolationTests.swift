@@ -138,7 +138,7 @@ private nonisolated final class CommunityIsolationServer: Sendable {
     }
 }
 
-/// 测试将加密来源映射到本机 HTTP fixture，沿生产 URLSession 执行缓存与 Cookie 策略。
+/// 测试将加密来源映射到本机 HTTP preset，沿生产 URLSession 执行缓存与 Cookie 策略。
 private final class CommunityLoopbackTransport: HTTPTransport {
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         var local = request
@@ -158,14 +158,14 @@ private final class CommunityLoopbackTransport: HTTPTransport {
 }
 
 #if DEBUG
-private final class SubscriptionSmokeTransport: HTTPTransport {
+private final class SubscriptionDrillTransport: HTTPTransport {
     var level = 0
     var failComment = false
     var writes: [Int] = []
     var deleted = false
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         let url = try #require(request.url)
-        #expect(request.value(forHTTPHeaderField: "fake-cookie") == "fixture")
+        #expect(request.value(forHTTPHeaderField: "fake-cookie") == "preset")
         var status = 200
         var body = "{}"
         if url.path == "/subscriptions" {
@@ -184,7 +184,7 @@ private final class SubscriptionSmokeTransport: HTTPTransport {
                 {"id":42,"anonymous":false,"claim":{"id":0,"text":""},"comment_num":0,"cre\#
                 ate_time":"","edit_time":"","images":[{"mid":"image","url":"","low_url":""\#
                 }],"like":false,"like_num":0,"own":true,"plugins":"[]","public":false,"tag\#
-                s":[],"text":"fixture","title":"功能验收","update_time":"","user":{"id":1,"cre\#
+                s":[],"text":"preset","title":"功能验收","update_time":"","user":{"id":1,"cre\#
                 ate_time":"","nickname":"作者","avatar":{"mid":"","url":"","low_url":""},"mo\#
                 tto":"","identity":{"id":0,"color":"","text":"","create_time":"","update_t\#
                 ime":""}},"subscription":LEVEL}
@@ -203,14 +203,14 @@ private final class SubscriptionSmokeTransport: HTTPTransport {
 extension NetworkClientTests {
     @Test(.timeLimit(.minutes(1)), arguments: [false, true])
     @MainActor
-    func ownedPosterSubscriptionSmokeRestores(failed: Bool) async throws {
-        let transport = SubscriptionSmokeTransport()
+    func ownedPosterSubscriptionDrillRestores(failed: Bool) async throws {
+        let transport = SubscriptionDrillTransport()
         transport.failComment = failed
         let session = CommunitySession(
             httpClient: HTTPClient(transport: transport, observer: nil),
             baseURL: AppURL.required("https://example.invalid"),
             credentials: {
-                .init(identity: .init(accountIdentifier: "fixture"), cookie: "fixture")
+                .init(identity: .init(accountIdentifier: "preset"), cookie: "preset")
             }, refresh: { _ in })
         let service = GalleryService(
             session: session,
@@ -219,13 +219,13 @@ extension NetworkClientTests {
                     hideBots: false, hiddenUserIDs: [], hideAnonymous: false, useWebView: false,
                     hideMakeupOutliers: false)
             })
-        let operations = CommunityWriteSmoke.Operations.production(gallery: service)
+        let operations = CommunityWriteDrill.Operations.production(gallery: service)
         if failed {
             await #expect(throws: (any Error).self) {
-                try await operations.edit(.poster, 42, "fixture")
+                try await operations.edit(.poster, 42, "preset")
             }
         } else {
-            try await operations.edit(.poster, 42, "fixture")
+            try await operations.edit(.poster, 42, "preset")
         }
         try await operations.delete(.poster, 42)
         #expect(transport.writes == [1, 2, 3, 0] && transport.level == 0 && transport.deleted)
@@ -240,10 +240,10 @@ extension NetworkClientTests {
         let server = try CommunityIsolationServer()
         defer { server.stop() }
         let url = try await server.url().appending(path: "score")
-        for productionPolicy in [false, true] {
+        for productionGuide in [false, true] {
             let state = AppSchoolSession.isolatedState()
             let transport = NetworkSessionPool.scoreAuthTransport(
-                state: state, productionPolicy: productionPolicy)
+                state: state, productionGuide: productionGuide)
             let client = HTTPClient(transport: transport, observer: nil)
             for account in ["A", "B", "A"] {
                 let cookies = try #require(URLSessionConfiguration.ephemeral.httpCookieStorage)
@@ -400,13 +400,13 @@ extension NetworkClientTests {
         defer { server.stop() }
         let configuration = URLSessionConfiguration.ephemeral
         let defaultTransport = NetworkSessionPool.make(
-            configuration: configuration, productionPolicy: true)
+            configuration: configuration, productionGuide: true)
         #expect(configuration.timeoutIntervalForResource == 90)
         withExtendedLifetime(defaultTransport) {}
         configuration.timeoutIntervalForRequest = 2
         configuration.timeoutIntervalForResource = 0.4
         let transport = NetworkSessionPool.make(
-            configuration: configuration, productionPolicy: true)
+            configuration: configuration, productionGuide: true)
         let url = try await server.url().appending(path: "drip")
         do {
             _ = try await transport.data(for: URLRequest(url: url))
@@ -423,7 +423,7 @@ extension NetworkClientTests {
         let cache = URLCache(memoryCapacity: 1_048_576, diskCapacity: 1_048_576)
         configuration.urlCache = cache
         let transport = NetworkSessionPool.make(
-            configuration: configuration, productionPolicy: true)
+            configuration: configuration, productionGuide: true)
         let responseCache = try #require(configuration.urlCache)
         let url = try #require(URL(string: "https://example.org/cache"))
         let request = URLRequest(url: url)
@@ -558,14 +558,14 @@ extension NetworkClientTests {
             baseURL: base, errorDomain: "Isolation", credentials: { storage.communityCredentials })
         for account in ["A", "B", "A"] {
             try storage.saveLoginState(
-                studentID: account, password: "fixture", fakeCookie: "cookie-\(account)")
+                studentID: account, password: "preset", fakeCookie: "cookie-\(account)")
             #expect(try await client.requestData(path: "account") == Data(account.utf8))
         }
         #expect(server.requests.count == 3)
         let delayed = Task { try await client.requestData(path: "slow") }
         defer { delayed.cancel() }
         try await server.waitForDelayedRequest()
-        try storage.saveLoginState(studentID: "B", password: "fixture", fakeCookie: "cookie-B")
+        try storage.saveLoginState(studentID: "B", password: "preset", fakeCookie: "cookie-B")
         #expect(try await client.requestData(path: "account") == Data("B".utf8))
         server.finishDelayedRequest()
         await #expect(throws: CancellationError.self) { try await delayed.value }
@@ -575,7 +575,7 @@ extension NetworkClientTests {
 }
 
 #if DEBUG
-enum NetworkSmokeWireFixtures {
+enum NetworkDrillWirePresets {
     static let recovery = #"""
         {
           "accepted": [
@@ -602,10 +602,10 @@ enum NetworkSmokeWireFixtures {
         """#
 }
 
-extension NetworkSmokeCoverageTests {
-    @Test(.timeLimit(.minutes(1))) func recoveryEvidenceMatchesWireFixture() async throws {
+extension NetworkDrillCoverageTests {
+    @Test(.timeLimit(.minutes(1))) func recoveryEvidenceMatchesWirePreset() async throws {
         let groups = try #require(
-            JSONSerialization.jsonObject(with: Data(NetworkSmokeWireFixtures.recovery.utf8))
+            JSONSerialization.jsonObject(with: Data(NetworkDrillWirePresets.recovery.utf8))
                 as? [String: [[String: Any]]])
         for row in groups.values.flatMap({ $0 }) {
             let endpoint = try #require(row["endpoint"] as? String)
@@ -620,7 +620,7 @@ extension NetworkSmokeCoverageTests {
                 HTTPURLResponse(
                     url: url, statusCode: status, httpVersion: nil, headerFields: nil))
             let body = try #require(row["responseBody"] as? String)
-            let evidence = await NetworkSmokeHTTPRequestEvidence.capture(
+            let evidence = await NetworkDrillHTTPRequestEvidence.capture(
                 request: request, response: response, body: Data(body.utf8))
             #expect(
                 evidence.endpoint == endpoint && evidence.query == query
@@ -642,7 +642,7 @@ extension NetworkSmokeCoverageTests {
             : stage == "negative-only"
                 ? ["exclusioncontrol"]
                 : stage == "unexpected" ? ["课程 1", "other"] : ["课程 1", "exclusioncontrol"]
-        let collector = NetworkSmokeRequestCollector()
+        let collector = NetworkDrillRequestCollector()
         let operation = {
             for word in words {
                 var components = try #require(
@@ -674,7 +674,7 @@ extension NetworkSmokeCoverageTests {
         if stage == "correct" {
             try await collector.perform(operation, required: true, expectedParameters: expected)
         } else {
-            await #expect(throws: NetworkSmokeRequestError.self) {
+            await #expect(throws: NetworkDrillRequestError.self) {
                 try await collector.perform(
                     operation, required: true, expectedParameters: expected)
             }
@@ -688,7 +688,7 @@ extension NetworkSmokeCoverageTests {
 
 extension NetworkClientTests {
     @Test(.timeLimit(.minutes(1))) @MainActor
-    func diagnosticTextSurvivesUtf8Boundaries() async throws {
+    func diagnosticTextSurvivesUtf8Borders() async throws {
         let owner = AppAccountSession.storage.schoolSessionIdentity
         let store = NetworkDiagnosticStore(currentIdentity: { owner })
         let request = URLRequest(

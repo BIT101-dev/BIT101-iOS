@@ -1,5 +1,5 @@
 import Foundation
-import ScheduleContracts
+import ScheduleModels
 
 /// 课程编辑草稿校验、周次编解码和课程记录变换。
 ///
@@ -53,7 +53,7 @@ public nonisolated enum ScheduleCourseEditor {
 
     public static func updatingRules(
         existing rules: [ScheduleCourseRule],
-        baselineCourses: [CourseRecord],
+        anchorCourses: [CourseRecord],
         previousCourses: [CourseRecord],
         currentCourses: [CourseRecord]
     ) -> [ScheduleCourseRule] {
@@ -61,7 +61,7 @@ public nonisolated enum ScheduleCourseEditor {
         let previousIDs = Set(previousCourses.map(\.id))
         let previousSourceIdentities = Set(previousCourses.map(courseSourceIdentity))
         let previousBySource = Dictionary(grouping: previousCourses, by: courseSourceIdentity)
-        let baselineBySource = Dictionary(grouping: baselineCourses, by: courseSourceIdentity)
+        let anchorBySource = Dictionary(grouping: anchorCourses, by: courseSourceIdentity)
         let currentIndicesBySource = Dictionary(
             grouping: currentCourses.indices, by: { courseSourceIdentity(currentCourses[$0]) })
         let currentIndicesByID = Dictionary(
@@ -93,7 +93,7 @@ public nonisolated enum ScheduleCourseEditor {
             let ruleIdentity = existingRule?.sourceIdentity ?? sourceIdentity
             let sourceCourses =
                 existingRule?.sourceCourses
-                ?? baselineBySource[sourceIdentity] ?? []
+                ?? anchorBySource[sourceIdentity] ?? []
             let ruleID = existingRule?.id ?? UUID().uuidString
 
             updatedRules.removeAll { $0.sourceIdentity == ruleIdentity }
@@ -137,11 +137,11 @@ public nonisolated enum ScheduleCourseEditor {
         currentCourses: [CourseRecord]
     ) {
         let term = cache.currentTerm
-        let baselineCourses = cache.courseData.schoolCourses(for: term)
+        let anchorCourses = cache.courseData.schoolCourses(for: term)
         cache.courseData.setRules(
             updatingRules(
                 existing: cache.manualCourseRulesByTerm[term] ?? [],
-                baselineCourses: baselineCourses,
+                anchorCourses: anchorCourses,
                 previousCourses: previousCourses,
                 currentCourses: currentCourses
             ), for: term)

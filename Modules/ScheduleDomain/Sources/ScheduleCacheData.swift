@@ -1,5 +1,5 @@
 import Foundation
-import ScheduleContracts
+import ScheduleModels
 
 public nonisolated struct ScheduleCourseData: Codable, Equatable, Sendable {
     public var primaryScheduleTitle: String = "课表"
@@ -142,11 +142,30 @@ public nonisolated struct SchedulePresentationPreferences: Codable, Equatable, S
 
 public nonisolated struct ScheduleSyncData: Codable, Equatable, Sendable {
     public var iCloudSyncEnabled: Bool = true
-    public var cloudSyncBaselineAt: Date = .distantPast
-    public var cloudSyncBaselineRecordTag: String = ""
-    public var cloudSyncBaselineUserState: Data?
+    public var cloudSyncAnchorAt: Date = .distantPast
+    public var cloudSyncAnchorRecordTag: String = ""
+    public var cloudSyncAnchorUserState: Data?
     public var hasUnpushedCloudChanges: Bool = false
     public init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case iCloudSyncEnabled, cloudSyncAnchorAt, cloudSyncAnchorRecordTag
+        case cloudSyncAnchorUserState, hasUnpushedCloudChanges
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        iCloudSyncEnabled =
+            try container.decodeIfPresent(Bool.self, forKey: .iCloudSyncEnabled) ?? true
+        cloudSyncAnchorAt =
+            try container.decodeIfPresent(Date.self, forKey: .cloudSyncAnchorAt) ?? .distantPast
+        cloudSyncAnchorRecordTag =
+            try container.decodeIfPresent(String.self, forKey: .cloudSyncAnchorRecordTag) ?? ""
+        cloudSyncAnchorUserState = try container.decodeIfPresent(
+            Data.self, forKey: .cloudSyncAnchorUserState)
+        hasUnpushedCloudChanges =
+            try container.decodeIfPresent(Bool.self, forKey: .hasUnpushedCloudChanges) ?? false
+    }
 }
 
 /// 历史磁盘格式的集中解码与迁移。
@@ -201,8 +220,8 @@ nonisolated struct LegacyScheduleCache: Decodable, Sendable {
     var sharedSchedules: [SharedScheduleRecord] = []
     var iCloudSyncEnabled = true
     var updatedAt: Date = .distantPast
-    var cloudSyncBaselineAt: Date = .distantPast
-    var cloudSyncBaselineRecordTag = ""
+    var cloudSyncAnchorAt: Date = .distantPast
+    var cloudSyncAnchorRecordTag = ""
     var hasUnpushedCloudChanges = false
 
     /// 首周日期的解码结果，便于课表直接计算当前周数。
@@ -248,8 +267,8 @@ nonisolated struct LegacyScheduleCache: Decodable, Sendable {
         case sharedSchedules
         case iCloudSyncEnabled
         case updatedAt
-        case cloudSyncBaselineAt
-        case cloudSyncBaselineRecordTag
+        case cloudSyncAnchorAt
+        case cloudSyncAnchorRecordTag
         case hasUnpushedCloudChanges
     }
 
@@ -370,10 +389,10 @@ nonisolated struct LegacyScheduleCache: Decodable, Sendable {
         iCloudSyncEnabled =
             try container.decodeIfPresent(Bool.self, forKey: .iCloudSyncEnabled) ?? true
         updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt) ?? .distantPast
-        cloudSyncBaselineAt =
-            try container.decodeIfPresent(Date.self, forKey: .cloudSyncBaselineAt) ?? .distantPast
-        cloudSyncBaselineRecordTag =
-            try container.decodeIfPresent(String.self, forKey: .cloudSyncBaselineRecordTag) ?? ""
+        cloudSyncAnchorAt =
+            try container.decodeIfPresent(Date.self, forKey: .cloudSyncAnchorAt) ?? .distantPast
+        cloudSyncAnchorRecordTag =
+            try container.decodeIfPresent(String.self, forKey: .cloudSyncAnchorRecordTag) ?? ""
         hasUnpushedCloudChanges =
             try container.decodeIfPresent(Bool.self, forKey: .hasUnpushedCloudChanges) ?? false
         // coursesUpdatedAt 缺失时，使用现有缓存更新时间作为课程数据的时间参考。
@@ -390,17 +409,17 @@ nonisolated struct LegacyScheduleCache: Decodable, Sendable {
             }
         }
 
-        let baselineTerms = Set(termSchedulesByTerm.keys)
+        let anchorTerms = Set(termSchedulesByTerm.keys)
             .union(cachedCoursesByTerm.keys)
             .union(schoolCoursesByTerm.keys)
             .union(currentTerm.isEmpty ? [] : [currentTerm])
-        for term in baselineTerms where schoolCoursesByTerm[term] == nil {
+        for term in anchorTerms where schoolCoursesByTerm[term] == nil {
             schoolCoursesByTerm[term] =
                 termSchedulesByTerm[term]?.courses
                 ?? cachedCoursesByTerm[term]
                 ?? (term == currentTerm ? courses : [])
         }
-        for term in baselineTerms {
+        for term in anchorTerms {
             if let schoolCourses = schoolCoursesByTerm[term] {
                 cachedCoursesByTerm[term] = schoolCourses
                 if let snapshot = termSchedulesByTerm[term], snapshot.courses != schoolCourses {
@@ -417,13 +436,13 @@ nonisolated struct LegacyScheduleCache: Decodable, Sendable {
 
         normalizeCachedCourses(decodedParserVersion: decodedCourseScheduleParserVersion)
 
-        if let baseline = schoolCoursesByTerm[currentTerm] {
+        if let anchor = schoolCoursesByTerm[currentTerm] {
             let reconciliation = ScheduleCourseEditor.reconcile(
                 rules: manualCourseRulesByTerm[currentTerm] ?? [],
-                with: baseline
+                with: anchor
             )
             courses = reconciliation.courses
-            cachedCoursesByTerm[currentTerm] = baseline
+            cachedCoursesByTerm[currentTerm] = anchor
         }
         firstDayString = manualFirstDayStringsByTerm[currentTerm] ?? firstDayString
     }
@@ -521,8 +540,8 @@ extension LegacyScheduleCache {
         cache.presentation.showCourseLiveActivityReminder = showCourseLiveActivityReminder
         cache.presentation.courseLiveActivityLeadMinutes = courseLiveActivityLeadMinutes
         cache.syncData.iCloudSyncEnabled = iCloudSyncEnabled
-        cache.syncData.cloudSyncBaselineAt = cloudSyncBaselineAt
-        cache.syncData.cloudSyncBaselineRecordTag = cloudSyncBaselineRecordTag
+        cache.syncData.cloudSyncAnchorAt = cloudSyncAnchorAt
+        cache.syncData.cloudSyncAnchorRecordTag = cloudSyncAnchorRecordTag
         cache.syncData.hasUnpushedCloudChanges = hasUnpushedCloudChanges
         cache.updatedAt = updatedAt
         cache.courseData.schedulesByTerm = termSchedulesByTerm

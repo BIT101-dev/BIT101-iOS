@@ -1,5 +1,5 @@
 import DesignSystemKit
-import ScheduleContracts
+import ScheduleModels
 import SwiftUI
 
 /// watch 主页面。

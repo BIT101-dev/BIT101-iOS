@@ -42,7 +42,7 @@ public nonisolated enum CommunityAuthentication: Sendable {
     case none
 }
 
-public nonisolated enum CommunityRetryPolicy: Sendable {
+public nonisolated enum CommunityRetryGuide: Sendable {
     case never
     case afterCredentialRefresh
 }
@@ -167,14 +167,14 @@ public struct CommunityAPIClient<Failure: CommunityAPIServiceError> {
         body: Data? = nil,
         contentType: String? = nil,
         authentication: CommunityAuthentication = .required,
-        retryPolicy: CommunityRetryPolicy = .afterCredentialRefresh,
+        retryGuide: CommunityRetryGuide = .afterCredentialRefresh,
         mutation: CommunityMutationKind? = nil,
         validate: (@Sendable (Response) throws -> Void)? = nil
     ) async throws -> Response {
         let result: CommunityAPIResponse<Response> = try await response(
             path: path, pathComponent: pathComponent,
             queryItems: queryItems, method: method, body: body, contentType: contentType,
-            authentication: authentication, retryPolicy: retryPolicy, mutation: mutation,
+            authentication: authentication, retryGuide: retryGuide, mutation: mutation,
             validate: validate)
         return result.value
     }
@@ -187,7 +187,7 @@ public struct CommunityAPIClient<Failure: CommunityAPIServiceError> {
         body: Data? = nil,
         contentType: String? = nil,
         authentication: CommunityAuthentication = .required,
-        retryPolicy: CommunityRetryPolicy = .afterCredentialRefresh,
+        retryGuide: CommunityRetryGuide = .afterCredentialRefresh,
         mutation: CommunityMutationKind? = nil,
         validate: (@Sendable (Response) throws -> Void)? = nil
     ) async throws -> CommunityAPIResponse<Response> {
@@ -196,7 +196,7 @@ public struct CommunityAPIClient<Failure: CommunityAPIServiceError> {
             let wire = try await send(
                 path: path, pathComponent: pathComponent,
                 queryItems: queryItems, method: method, body: body, contentType: contentType,
-                authentication: authentication, retryPolicy: retryPolicy)
+                authentication: authentication, retryGuide: retryGuide)
             let response = wire.response
             let value: Response
             do {
@@ -245,7 +245,7 @@ public struct CommunityAPIClient<Failure: CommunityAPIServiceError> {
         body: Data? = nil,
         contentType: String? = nil,
         authentication: CommunityAuthentication = .required,
-        retryPolicy: CommunityRetryPolicy = .afterCredentialRefresh
+        retryGuide: CommunityRetryGuide = .afterCredentialRefresh
     ) async throws -> Data {
         try await send(
             path: path,
@@ -254,7 +254,7 @@ public struct CommunityAPIClient<Failure: CommunityAPIServiceError> {
             body: body,
             contentType: contentType,
             authentication: authentication,
-            retryPolicy: retryPolicy
+            retryGuide: retryGuide
         ).response.data
     }
 
@@ -264,7 +264,7 @@ public struct CommunityAPIClient<Failure: CommunityAPIServiceError> {
         body: Data? = nil,
         contentType: String? = nil,
         authentication: CommunityAuthentication = .required,
-        retryPolicy: CommunityRetryPolicy = .afterCredentialRefresh,
+        retryGuide: CommunityRetryGuide = .afterCredentialRefresh,
         mutation: CommunityMutationKind? = nil
     ) async throws {
         _ = try await withMutationOutcome(mutation) {
@@ -274,7 +274,7 @@ public struct CommunityAPIClient<Failure: CommunityAPIServiceError> {
                 body: body,
                 contentType: contentType,
                 authentication: authentication,
-                retryPolicy: retryPolicy
+                retryGuide: retryGuide
             )
         }
     }
@@ -305,7 +305,7 @@ public struct CommunityAPIClient<Failure: CommunityAPIServiceError> {
         body: Data?,
         contentType: String?,
         authentication: CommunityAuthentication,
-        retryPolicy: CommunityRetryPolicy
+        retryGuide: CommunityRetryGuide
     ) async throws -> (response: HTTPResponse, isAuthenticated: Bool) {
         var components = URLComponents(
             url: baseURL.appending(path: path),
@@ -338,9 +338,9 @@ public struct CommunityAPIClient<Failure: CommunityAPIServiceError> {
         try Task.checkCancellation()
         var observed = credentials()
         let identity = authentication == .none ? nil : observed.identity
-        var effectiveRetryPolicy = retryPolicy
+        var effectiveRetryGuide = retryGuide
         if authentication == .required, observed.cookie.isEmpty, observed.allowsSilentRestoration,
-            retryPolicy == .afterCredentialRefresh, !CommunityCredentialRefreshContext.isRestoring
+            retryGuide == .afterCredentialRefresh, !CommunityCredentialRefreshContext.isRestoring
         {
             do {
                 try await CommunityCredentialRefreshContext.$isRestoring.withValue(true) {
@@ -349,7 +349,7 @@ public struct CommunityAPIClient<Failure: CommunityAPIServiceError> {
             } catch is CommunitySessionRestorationError { throw Failure.communityNotLoggedIn }
             try validateIdentity(identity)
             observed = credentials()
-            effectiveRetryPolicy = .never
+            effectiveRetryGuide = .never
         }
         switch authentication {
         case .required:
@@ -371,10 +371,10 @@ public struct CommunityAPIClient<Failure: CommunityAPIServiceError> {
         do {
             let result = try await sendRecoveringCredentials(
                 request, observed: observed, identity: identity,
-                authentication: authentication, retryPolicy: effectiveRetryPolicy)
+                authentication: authentication, retryGuide: effectiveRetryGuide)
             if authentication == .optional, observed.cookie.isEmpty,
                 observed.allowsSilentRestoration,
-                retryPolicy == .afterCredentialRefresh,
+                retryGuide == .afterCredentialRefresh,
                 !CommunityCredentialRefreshContext.isRestoring,
                 credentials() == observed, let backgroundRefresh
             {
@@ -409,12 +409,12 @@ public struct CommunityAPIClient<Failure: CommunityAPIServiceError> {
     private func sendRecoveringCredentials(
         _ request: URLRequest, observed: CommunityCredentials,
         identity: CommunitySessionIdentity?, authentication: CommunityAuthentication,
-        retryPolicy: CommunityRetryPolicy
+        retryGuide: CommunityRetryGuide
     ) async throws -> (response: HTTPResponse, isAuthenticated: Bool) {
         do { return try await sendResponse(request, identity: identity) } catch let
             HTTPClientError.unacceptableStatus(code, _)
             where code == 401 && authentication != .none
-            && !observed.cookie.isEmpty && retryPolicy == .afterCredentialRefresh
+            && !observed.cookie.isEmpty && retryGuide == .afterCredentialRefresh
         {
             let allowsPublicRead = authentication == .optional && request.httpMethod == "GET"
             var attemptedPublicRead = false
@@ -506,11 +506,11 @@ public enum MultipartFormData {
     public static func jpegFile(data: Data, filename: String, fieldName: String = "file") -> (
         body: Data, contentType: String
     ) {
-        let boundary = "Boundary-\(UUID().uuidString)"
+        let border = "Border-\(UUID().uuidString)"
         let safeFieldName = escapedHeaderParameter(fieldName)
         let safeFilename = escapedHeaderParameter(filename)
         var body = Data()
-        body.append(Data("--\(boundary)\r\n".utf8))
+        body.append(Data("--\(border)\r\n".utf8))
         body.append(
             Data(
                 """
@@ -520,8 +520,8 @@ public enum MultipartFormData {
                 .utf8))
         body.append(Data("Content-Type: image/jpeg\r\n\r\n".utf8))
         body.append(data)
-        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
-        return (body, "multipart/form-data; boundary=\(boundary)")
+        body.append(Data("\r\n--\(border)--\r\n".utf8))
+        return (body, "multipart/form-data; boundary=\(border)")
     }
 
     private static func escapedHeaderParameter(_ value: String) -> String {

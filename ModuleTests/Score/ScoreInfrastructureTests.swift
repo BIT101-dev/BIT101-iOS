@@ -13,7 +13,7 @@ import os
 @testable import ScoreInfrastructure
 
 @MainActor
-struct ScoreInfrastructureBoundaryTests {
+struct ScoreInfrastructureBorderTests {
     @Test(.timeLimit(.minutes(1)))
     func transcriptDeadlineRetainsDeliveredPages() async throws {
         var reads: [Int] = []
@@ -62,7 +62,7 @@ struct ScoreInfrastructureBoundaryTests {
             pages.append(number)
             if number == 2 {
                 throw NSError(
-                    domain: "fixture", code: 1,
+                    domain: "preset", code: 1,
                     userInfo: [NSUnderlyingErrorKey: URLError(.cancelled)])
             }
             return Data([1])
@@ -173,10 +173,10 @@ struct ScoreInfrastructureBoundaryTests {
         defaults.removePersistentDomain(forName: domain)
         defer { defaults.removePersistentDomain(forName: domain) }
         let entered = OSAllocatedUnfairLock(initialState: false)
-        let gate = DispatchSemaphore(value: 0)
+        let latch = DispatchSemaphore(value: 0)
         let files = ModuleScoreFiles(beforeCreatingDirectory: {
             entered.withLock { $0 = true }
-            _ = gate.wait(timeout: .now() + 10)
+            _ = latch.wait(timeout: .now() + 10)
         })
         let session = AppStorageSession(accountIdentifier: domain)
         let cache = ScoreCacheStore(
@@ -189,7 +189,7 @@ struct ScoreInfrastructureBoundaryTests {
         defer {
             saved.cancel()
             changed.cancel()
-            gate.signal()
+            latch.signal()
         }
         let rows = [ScoreRow(index: 0, headers: ["课程名称"], values: ["已提交成绩"])]
         let task = Task {
@@ -198,7 +198,7 @@ struct ScoreInfrastructureBoundaryTests {
         defer { task.cancel() }
         try await waitForTestEvent { entered.withLock { $0 } }
         task.cancel()
-        gate.signal()
+        latch.signal()
         #expect(await task.value == nil)
         #expect(try await cache.loadSnapshot()?.rows == rows)
         #expect(saves == [session] && changes == [session])
@@ -211,10 +211,10 @@ struct ScoreInfrastructureBoundaryTests {
         defaults.removePersistentDomain(forName: domain)
         defer { defaults.removePersistentDomain(forName: domain) }
         let entered = OSAllocatedUnfairLock(initialState: false)
-        let gate = DispatchSemaphore(value: 0)
+        let latch = DispatchSemaphore(value: 0)
         let files = ModuleScoreFiles(beforeCreatingDirectory: {
             entered.withLock { $0 = true }
-            _ = gate.wait(timeout: .now() + 10)
+            _ = latch.wait(timeout: .now() + 10)
         })
         let session = AppStorageSession(accountIdentifier: domain)
         let cache = ScoreCacheStore(
@@ -224,7 +224,7 @@ struct ScoreInfrastructureBoundaryTests {
         let observation = cache.localSaves.sink { _ in saves += 1 }
         defer {
             observation.cancel()
-            gate.signal()
+            latch.signal()
         }
         let first = Task { await cache.save(rows: []) }
         defer { first.cancel() }
@@ -238,7 +238,7 @@ struct ScoreInfrastructureBoundaryTests {
         defer { second.cancel() }
         try await waitForTestEvent { queued }
         second.cancel()
-        gate.signal()
+        latch.signal()
         let firstResult = await first.value
         let secondResult = await second.value
         #expect(firstResult != nil && secondResult == nil)
@@ -341,7 +341,7 @@ struct ScoreInfrastructureBoundaryTests {
     }
     @Test func serviceFailuresProvidePresentationDetails() {
         let challenge = BITLoginAuthenticationChallenge(
-            challengeID: "fixture", accessToken: "token",
+            challengeID: "preset", accessToken: "token",
             status: "sms_required", maskedPhone: nil, expiresIn: 120)
         for error in [
             ScoreServiceError.missingCredentials, .invalidResponse, .requestTimedOut,
@@ -364,19 +364,19 @@ struct ScoreInfrastructureBoundaryTests {
     }
 
     @Test(.timeLimit(.minutes(1)))
-    func clearingFilesRetainsCleanupBoundary() async throws {
+    func clearingFilesRetainsCleanupBorder() async throws {
         let defaults = try #require(
             UserDefaults(suiteName: "BIT101ModulesTests.score.cleanup-write"))
         defer { defaults.removePersistentDomain(forName: "BIT101ModulesTests.score.cleanup-write") }
         let started = OSAllocatedUnfairLock(initialState: false)
-        let gate = DispatchSemaphore(value: 0)
-        defer { gate.signal() }
+        let latch = DispatchSemaphore(value: 0)
+        defer { latch.signal() }
         let files = ModuleScoreFiles(beforeCreatingDirectory: {
             if started.withLock({ value in
                 defer { value = true }
                 return !value
             }) {
-                #expect(gate.wait(timeout: .now() + 5) == .success)
+                #expect(latch.wait(timeout: .now() + 5) == .success)
             }
         })
         let root = URL(fileURLWithPath: "/cleanup-write")
@@ -400,7 +400,7 @@ struct ScoreInfrastructureBoundaryTests {
         await #expect(throws: ScoreCacheReadError.self) {
             try await cache.applySynced(.init(rows: [], updatedAt: Date(), detailedUpdatedAt: nil))
         }
-        gate.signal()
+        latch.signal()
         #expect(await cleanup.value)
         _ = await task.value
         #expect(files.storedData.isEmpty)
@@ -411,7 +411,7 @@ struct ScoreInfrastructureBoundaryTests {
     final class MutableCredentials: SchoolCredentialsProviding {
         var schoolSessionIdentity = SchoolSessionIdentity(accountIdentifier: "A", generation: 0)
         var currentStudentID: String { schoolSessionIdentity.accountIdentifier }
-        var currentPassword: String { "fixture-password" }
+        var currentPassword: String { "preset-password" }
     }
 
     final class SuspendedStages: HTTPTransport {
@@ -449,7 +449,7 @@ struct ScoreInfrastructureBoundaryTests {
                 guard requests.count <= 3 else { throw URLError(.badServerResponse) }
                 let bytes = Data(
                     #"""
-                    {"detail":{"challenge_id":"fixture","access_token":"token","status":"authe\#
+                    {"detail":{"challenge_id":"preset","access_token":"token","status":"authe\#
                     nticated","expires_in":120}}
                     """#
                     .utf8)
@@ -466,14 +466,14 @@ struct ScoreInfrastructureBoundaryTests {
             case "auth", "sms":
                 text =
                     #"""
-                    {"challenge_id":"fixture","access_token":"token","status":"authenticated",\#
+                    {"challenge_id":"preset","access_token":"token","status":"authenticated",\#
                     "expires_in":120}
                     """#
-            case "cookie": text = #"{"cookie_str":"SESSION=fixture"}"#
+            case "cookie": text = #"{"cookie_str":"SESSION=preset"}"#
             case "score":
                 text = #"{"msg":"查询成功","data":[["课程名称","课程编号","成绩","学分"],["功能验收","C1","80","2"]]}"#
             case "html": text = #"<img src="/cjd/Temp/1.png"><img src="/cjd/Temp/2.png">"#
-            default: text = "fixture-image"
+            default: text = "preset-image"
             }
             return (
                 Data(text.utf8),
@@ -498,7 +498,7 @@ struct ScoreInfrastructureBoundaryTests {
                 credentials: credentials, httpClient: client, sensitiveHTTPClient: client,
                 endpointBaseURL: AppURL.required("https://example.invalid"))
             let challenge = BITLoginAuthenticationChallenge(
-                challengeID: "fixture", accessToken: "token",
+                challengeID: "preset", accessToken: "token",
                 status: "authenticated", maskedPhone: nil, expiresIn: 120,
                 ownerIdentity: credentials.schoolSessionIdentity)
             let task = Task<Void, Error> {
@@ -533,7 +533,7 @@ struct ScoreInfrastructureBoundaryTests {
             credentials: credentials, httpClient: client, sensitiveHTTPClient: client,
             endpointBaseURL: AppURL.required("https://example.invalid"))
         let challenge = BITLoginAuthenticationChallenge(
-            challengeID: "fixture", accessToken: "token", status: "authenticated",
+            challengeID: "preset", accessToken: "token", status: "authenticated",
             maskedPhone: nil, expiresIn: 120, ownerIdentity: credentials.schoolSessionIdentity)
         do {
             if mode == "score" {
@@ -562,8 +562,8 @@ struct ScoreInfrastructureBoundaryTests {
         var schoolSessionIdentity: SchoolSessionIdentity {
             .init(accountIdentifier: currentStudentID, generation: 0)
         }
-        let currentStudentID = "fixture-account"
-        let currentPassword = "fixture-password"
+        let currentStudentID = "preset-account"
+        let currentPassword = "preset-password"
     }
 
     final class Transport: HTTPTransport {
@@ -614,7 +614,7 @@ struct ScoreInfrastructureBoundaryTests {
             }
             let data: Data
             if url.path.hasSuffix("/cookies") {
-                data = Data(#"{"cookie_str":"SESSION=fixture"}"#.utf8)
+                data = Data(#"{"cookie_str":"SESSION=preset"}"#.utf8)
             } else if url.path.hasSuffix("/Index") {
                 data = Data(
                     (1...pageCount).map { "<img src=\"/cjd/Temp/\($0).png\">" }.joined().utf8)
@@ -624,7 +624,7 @@ struct ScoreInfrastructureBoundaryTests {
             } else {
                 data = Data(
                     #"""
-                    {"challenge_id":"fixture","access_token":"token","status":"authenticated",\#
+                    {"challenge_id":"preset","access_token":"token","status":"authenticated",\#
                     "expires_in":120}
                     """#
                     .utf8)
@@ -648,11 +648,11 @@ struct ScoreInfrastructureBoundaryTests {
             credentials: Credentials(), httpClient: client, sensitiveHTTPClient: client,
             endpointBaseURL: AppURL.required("https://example.invalid"))
         let challenge = BITLoginAuthenticationChallenge(
-            challengeID: "fixture", accessToken: "token", status: "waiting_sms",
+            challengeID: "preset", accessToken: "token", status: "waiting_sms",
             maskedPhone: nil, expiresIn: 120, ownerIdentity: Credentials().schoolSessionIdentity)
         let authenticated = try await service.submitTranscriptCode("123456", for: challenge)
         #expect(
-            authenticated.status == "authenticated" && transport.paths == ["/api/auth/fixture/sms"])
+            authenticated.status == "authenticated" && transport.paths == ["/api/auth/preset/sms"])
         var delivered: [Int] = []
         let partial = try await service.fetchTrustedPages(
             authenticatedBy: authenticated,
@@ -717,7 +717,7 @@ struct ScoreInfrastructureBoundaryTests {
                 stage == "report" ? url.path.hasSuffix("/Index") : url.path.hasPrefix("/cjd/Temp/")
             else { return url }
             guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-                Issue.record("Transcript fixture URL components unavailable")
+                Issue.record("Transcript preset URL components unavailable")
                 return url
             }
             switch destination {
@@ -728,7 +728,7 @@ struct ScoreInfrastructureBoundaryTests {
             default: components.port = 443
             }
             guard let redirected = components.url else {
-                Issue.record("Transcript redirect fixture URL unavailable")
+                Issue.record("Transcript redirect preset URL unavailable")
                 return url
             }
             return redirected
@@ -795,8 +795,8 @@ struct ScoreInfrastructureBoundaryTests {
         #expect(request.url?.absoluteString == "https://example.invalid/api/auth/start")
         let payload =
             try JSONSerialization.jsonObject(with: #require(request.httpBody)) as? [String: Any]
-        #expect(payload?["username"] as? String == "fixture-account")
-        #expect(payload?["password"] as? String == "fixture-password")
+        #expect(payload?["username"] as? String == "preset-account")
+        #expect(payload?["password"] as? String == "preset-password")
         #expect(authentication.requests.count == 1)
         #expect(downloads.requests.isEmpty)
     }
@@ -804,7 +804,7 @@ struct ScoreInfrastructureBoundaryTests {
 }
 
 @MainActor
-struct ScorePublicContractTests {
+struct ScorePublicSpecTests {
 
     final class Cache: ScoreCaching {
         func recover(rows: [ScoreRow], for session: AppStorageSession) async -> Date? { nil }

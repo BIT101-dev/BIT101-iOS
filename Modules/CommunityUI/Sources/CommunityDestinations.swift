@@ -3,7 +3,7 @@ import CommunityCore
 import Observation
 import SwiftUI
 
-/// Each navigation capability follows its consumer's page boundary.
+/// Each navigation capability follows its consumer's page border.
 @MainActor
 @Observable
 public final class CommunityProfileDestination {

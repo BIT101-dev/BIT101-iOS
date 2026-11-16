@@ -403,12 +403,12 @@ private struct AppWindowLayoutModifier: ViewModifier {
 
 private struct AppWindowSizeReader: UIViewRepresentable {
     let onChange: (AppWindowLayout) -> Void
-    func makeUIView(context: Context) -> ProbeView { ProbeView(onChange: onChange) }
-    func updateUIView(_ view: ProbeView, context: Context) {
+    func makeUIView(context: Context) -> PingView { PingView(onChange: onChange) }
+    func updateUIView(_ view: PingView, context: Context) {
         view.onChange = onChange
         view.measure()
     }
-    final class ProbeView: UIView {
+    final class PingView: UIView {
         var onChange: (AppWindowLayout) -> Void
         private var lastMeasurement: AppWindowLayout?
         init(onChange: @escaping (AppWindowLayout) -> Void) {

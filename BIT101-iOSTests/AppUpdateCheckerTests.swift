@@ -116,14 +116,14 @@ struct AppUpdateCheckerTests {
         var dismissals = 0
         func prompt(_ account: CommunitySessionIdentity, id: String = "thanks") -> AppPrompt {
             AppPrompt(
-                id: id, title: "fixture", message: "fixture",
-                actions: [AppPromptAction(id: "confirm", title: "fixture") { actions += 1 }],
+                id: id, title: "preset", message: "preset",
+                actions: [AppPromptAction(id: "confirm", title: "preset") { actions += 1 }],
                 account: account, onDismiss: { dismissals += 1 })
         }
         let a = prompt(first)
         prompts.enqueue(a)
         prompts.enqueue(prompt(first, id: "queued"))
-        prompts.enqueue(AppPrompt(id: "global", title: "fixture", message: "fixture", actions: []))
+        prompts.enqueue(AppPrompt(id: "global", title: "preset", message: "preset", actions: []))
         prompts.accountDidChange(to: second)
         #expect(prompts.activePrompt?.id == "global")
         prompts.perform(try #require(a.actions.first), promptID: a.id)
@@ -146,9 +146,9 @@ struct AppUpdateCheckerTests {
         prompts.markHostReady()
         let account = CommunitySessionIdentity(accountIdentifier: "first", generation: 1)
         let active = AppPrompt(
-            id: "active", title: "fixture", message: "fixture", actions: [], account: account)
+            id: "active", title: "preset", message: "preset", actions: [], account: account)
         let queued = AppPrompt(
-            id: "queued", title: "fixture", message: "fixture", actions: [], account: account)
+            id: "queued", title: "preset", message: "preset", actions: [], account: account)
         prompts.enqueue(active)
         var activeStarted = false
         var queuedStarted = false
@@ -172,7 +172,7 @@ struct AppUpdateCheckerTests {
     }
 
     @Test func thanksAcknowledgmentKeepsCapturedAccount() throws {
-        let domain = "bit101-prompt-account-contract"
+        let domain = "bit101-prompt-account-spec"
         let defaults = try #require(UserDefaults(suiteName: domain))
         defaults.removePersistentDomain(forName: domain)
         defer { defaults.removePersistentDomain(forName: domain) }
@@ -401,27 +401,27 @@ struct AppUpdateCheckerTests {
         #expect(performed == ["first", "second"])
     }
 
-    @Test("A network prompt gate releases its request after dismissal", .timeLimit(.minutes(1)))
-    func promptGateWaitsForDismissal() async throws {
+    @Test("A network prompt latch releases its request after dismissal", .timeLimit(.minutes(1)))
+    func promptLatchWaitsForDismissal() async throws {
         let coordinator = AppPromptCoordinator(advanceDelay: .zero)
         coordinator.markHostReady()
         let prompt = AppPrompt(
-            id: "network-gate",
+            id: "network-latch",
             title: "检测到可能在使用魔法",
             message: "关闭食用效果更佳～",
             actions: [AppPromptAction(id: "dismiss", title: "知道了") {}]
         )
 
-        let gate = Task { @MainActor in
+        let latch = Task { @MainActor in
             await coordinator.enqueueAndWait(prompt)
         }
-        try await waitForTestEvent { coordinator.activePrompt?.id == "network-gate" }
-        #expect(coordinator.activePrompt?.id == "network-gate")
-        #expect(!gate.isCancelled)
+        try await waitForTestEvent { coordinator.activePrompt?.id == "network-latch" }
+        #expect(coordinator.activePrompt?.id == "network-latch")
+        #expect(!latch.isCancelled)
 
         let action = try #require(coordinator.activePrompt?.actions.first)
         coordinator.perform(action, promptID: coordinator.activePrompt?.id)
-        await gate.value
+        await latch.value
         #expect(coordinator.activePrompt == nil)
     }
 
@@ -540,8 +540,8 @@ struct AppUpdateCheckerTests {
         #expect(requestCount == 1)
     }
 
-    @Test("Manual lookup bypasses the automatic 24-hour query gate", .timeLimit(.minutes(1)))
-    func manualLookupBypassesAutomaticQueryGate() async throws {
+    @Test("Manual lookup bypasses the automatic 24-hour query latch", .timeLimit(.minutes(1)))
+    func manualLookupBypassesAutomaticQueryLatch() async throws {
         let context = try TestContext()
         defer { context.cleanUp() }
         var requestCount = 0

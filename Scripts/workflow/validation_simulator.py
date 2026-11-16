@@ -201,13 +201,13 @@ def write_result_metadata(
         metrics.write(METADATA_PREFIX + json.dumps(value) + "\n")
 
 
-def validated_scope(group: str, record: dict, commit: str, run: str, policy: dict, matches) -> dict:
+def validated_scope(group: str, record: dict, commit: str, run: str, guide: dict, matches) -> dict:
     from validation_evidence import (
         selected_test_summary_complete,
         simulator_test_inventory,
         coverage_complete,
     )
-    from validation_coverage import COVERAGE_GROUPS, regressions, policy_floors
+    from validation_coverage import COVERAGE_GROUPS, drifts, guide_floors
 
     if not isinstance(record, dict) or record.get("identity") != dict(
         group=group, commit=commit, run=run
@@ -223,7 +223,7 @@ def validated_scope(group: str, record: dict, commit: str, run: str, policy: dic
         raise ValueError("模拟器完整验收需要执行全部测试及参数实例。")
     if group in COVERAGE_GROUPS and (
         not coverage_complete(group, summary)
-        or regressions(summary["coverage"], policy_floors(group, policy))
+        or drifts(summary["coverage"], guide_floors(group, guide))
     ):
         raise ValueError("模拟器完整验收需要满足版本化覆盖率。")
     return environment
@@ -243,7 +243,7 @@ def result_rows(report: dict, plan: dict, commit: str, run: str, matches) -> dic
                 report.get("simulatorResults", {}).get(scope),
                 commit,
                 run,
-                report.get("coveragePolicy", {}),
+                report.get("coverageGuide", {}),
                 matches,
             )
             for scope in scopes
@@ -269,7 +269,7 @@ def merge_ci_results(ci) -> None:
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ci.ROOT, text=True).strip()
     if errors := ci_commit_findings(commit):
         raise ValueError("\n".join(errors))
-    policy = json.loads(ci.REPORT.read_text()).get("coveragePolicy", {})
+    guide = json.loads(ci.REPORT.read_text()).get("coverageGuide", {})
     run = os.environ["GITHUB_RUN_ID"]
     plan = ci.read_validation_plan()["jobs"]
     subprocess.run(
@@ -366,7 +366,7 @@ def merge_ci_results(ci) -> None:
         if any(environment != environments[0] for environment in environments):
             raise ValueError("模拟器分片需要同一执行环境。")
         validated_scope(
-            group, record, source_commit, source_run, policy, ci.result_environment_matches
+            group, record, source_commit, source_run, guide, ci.result_environment_matches
         )
         records[group] = record
         metrics.append(

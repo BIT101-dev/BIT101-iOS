@@ -1,7 +1,7 @@
 import Foundation
 import MapFeature
-import ScheduleContracts
 import ScheduleDomain
+import ScheduleModels
 
 @MainActor
 final class UpcomingCourseMapProjection {

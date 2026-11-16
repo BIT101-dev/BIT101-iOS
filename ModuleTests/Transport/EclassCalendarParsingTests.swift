@@ -409,7 +409,7 @@ extension EclassDDLTests {
                 ? (200, html, "https://sso.bit.edu.cn/cas/login") : (401, "", nil)
         }
         do {
-            _ = try await service(transport).probeEclassEvents()
+            _ = try await service(transport).pingEclassEvents()
             Issue.record("Expected a native SMS challenge")
         } catch {
             guard case ScheduleServiceError.schoolSecondFactorRequired = error else {

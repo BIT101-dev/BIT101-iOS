@@ -284,7 +284,7 @@ public nonisolated struct CourseHistoryGrade: Codable, Identifiable, Equatable, 
     }
 }
 
-enum CourseHistoryMakeupPolicy {
+enum CourseHistoryMakeupGuide {
     private static let requiredCoursePrefix = "10"
     private static let electiveCoursePrefix = "99"
     private static let maximumExcludedStudentCount = 5
@@ -380,16 +380,16 @@ enum CourseHistoryMakeupPolicy {
         let counts = samples.compactMap(\.grade.studentNum).filter { $0 > 0 }.sorted()
         guard counts.count >= 2 else { return [] }
 
-        let upperBaselineIndex = min(
+        let upperAnchorIndex = min(
             counts.count - 1,
             Int(ceil(Double(counts.count) * 0.75)) - 1
         )
-        let upperBaseline = Double(counts[upperBaselineIndex])
+        let upperAnchor = Double(counts[upperAnchorIndex])
         return Set(
             samples.compactMap { sample in
                 guard
                     let count = sample.grade.studentNum,
-                    Double(count) * globalOutlierMultiplier <= upperBaseline
+                    Double(count) * globalOutlierMultiplier <= upperAnchor
                 else {
                     return nil
                 }

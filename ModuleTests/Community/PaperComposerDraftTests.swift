@@ -12,7 +12,7 @@ struct PaperComposerDraftTests {
         let account = Account()
         let owned = store(files, session: { account.session })
         let content = String(
-            repeating: "x", count: ComposerDraftImagePolicy.maximumMetadataBytes / 4)
+            repeating: "x", count: ComposerDraftImageGuide.maximumMetadataBytes / 4)
         for id in 1...3 { #expect(await owned.savePaper(snapshot(id, content: content))) }
         #expect(await owned.savePaper(snapshot(4, content: content)) == false)
         let entries = try #require((await owned.loadPaperDrafts()).snapshot)
@@ -256,7 +256,7 @@ struct PaperComposerDraftTests {
     }
     private func snapshot(_ id: Int? = nil, content: String) -> PaperComposerDraftSnapshot {
         .init(
-            paperID: id, baselineUpdatedAt: id == nil ? nil : "saved-version", title: "草稿",
+            paperID: id, anchorUpdatedAt: id == nil ? nil : "saved-version", title: "草稿",
             intro: "简介", content: content, anonymous: true)
     }
 

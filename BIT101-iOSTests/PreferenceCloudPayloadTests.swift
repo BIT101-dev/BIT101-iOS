@@ -9,7 +9,7 @@ import os
 @MainActor
 struct PreferenceCloudPayloadTests {
     @Test(arguments: ["missing", "stale", "usable"])
-    func openingExistingCloudRestoresActiveKeyReuse(boundary: String) throws {
+    func openingExistingCloudRestoresActiveKeyReuse(border: String) throws {
         let domain = "BIT101UnitTests.preference-payload-key"
         let defaults = try #require(UserDefaults(suiteName: domain))
         defaults.removePersistentDomain(forName: domain)
@@ -22,12 +22,12 @@ struct PreferenceCloudPayloadTests {
         let encrypted = try encryption.prepareSeal(account: account)(plaintext)
         let identifier = try #require(defaults.string(forKey: activeKey))
         defaults.removeObject(forKey: activeKey)
-        if boundary == "stale" {
+        if border == "stale" {
             defaults.set("00000000-0000-0000-0000-000000000001", forKey: activeKey)
             #expect(throws: ScoreSyncEncryptionError.self) {
                 try encryption.prepareSeal(account: account)
             }
-        } else if boundary == "usable" {
+        } else if border == "usable" {
             _ = try encryption.prepareSeal(account: account)(Data("local".utf8))
         }
         let previousKey = defaults.string(forKey: activeKey)
@@ -35,17 +35,16 @@ struct PreferenceCloudPayloadTests {
         #expect(defaults.string(forKey: activeKey) == previousKey)
         try encryption.acceptReceivedKey(from: encrypted, account: account)
         #expect(
-            defaults.string(forKey: activeKey) == (boundary == "usable" ? previousKey : identifier))
+            defaults.string(forKey: activeKey) == (border == "usable" ? previousKey : identifier))
         let sealedAgain = try encryption.prepareSeal(account: account)(plaintext)
-        #expect(keys.values.count == (boundary == "usable" ? 2 : 1))
+        #expect(keys.values.count == (border == "usable" ? 2 : 1))
         #expect(try encryption.prepareOpen(sealedAgain, account: account)() == plaintext)
     }
 
     @Test(
         .timeLimit(.minutes(1)), arguments: ["prepared", "authentication", "payload"],
         [false, true])
-    func unfinishedOrInvalidPreserveActiveKeyKey(boundary: String, stalePointer: Bool) async throws
-    {
+    func unfinishedOrInvalidPreserveActiveKeyKey(border: String, stalePointer: Bool) async throws {
         let domain = "BIT101UnitTests.preference-payload-key"
         let defaults = try #require(UserDefaults(suiteName: domain))
         defaults.removePersistentDomain(forName: domain)
@@ -57,9 +56,9 @@ struct PreferenceCloudPayloadTests {
         defaults.removeObject(forKey: activeKey)
         if stalePointer { defaults.set("00000000-0000-0000-0000-000000000001", forKey: activeKey) }
         let previousKey = defaults.string(forKey: activeKey)
-        if boundary == "authentication" { data[data.endIndex - 1] ^= 1 }
+        if border == "authentication" { data[data.endIndex - 1] ^= 1 }
         let open = try encryption.prepareOpen(data, account: "payload-test")
-        if boundary != "prepared" {
+        if border != "prepared" {
             await #expect(throws: (any Error).self) {
                 try await PreferenceCloudPayloadCodec.decode(ScoreCacheSyncPayload.self, open: open)
             }

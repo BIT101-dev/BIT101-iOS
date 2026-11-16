@@ -84,7 +84,7 @@ extension ScheduleInfrastructureTests {
         }
     }
 
-    @Test(.timeLimit(.minutes(1))) func schoolTermsDecodeBoundary() async throws {
+    @Test(.timeLimit(.minutes(1))) func schoolTermsDecodeBorder() async throws {
         let transport = SequenceTransport([
             (
                 200,
@@ -176,7 +176,7 @@ extension ScheduleInfrastructureTests {
     @Test(.timeLimit(.minutes(1))) func repeatedTeachingCenterEndsWithFailure() async throws {
         let bytes = Data(
             #"""
-            {"detail":{"challenge_id":"fixture","access_token":"token","status":"authenticated\#
+            {"detail":{"challenge_id":"preset","access_token":"token","status":"authenticated\#
             ","expires_in":120}}
             """#
             .utf8)
@@ -360,7 +360,7 @@ extension ClientCoreTests {
             result: .success((Data(#"{"message":"maintenance"}"#.utf8), response)))
         do {
             _ = try await HTTPClient(transport: transport, observer: nil).send(URLRequest(url: url))
-            Issue.record("The status policy should reject 503")
+            Issue.record("The status guide should reject 503")
         } catch let HTTPClientError.unacceptableStatus(code, message) {
             #expect(code == 503)
             #expect(message == "maintenance")

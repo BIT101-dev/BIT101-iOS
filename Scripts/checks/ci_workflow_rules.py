@@ -9,7 +9,7 @@ import subprocess
 
 from validation_compilation import declared_condition_findings
 from validation_inputs import read_manifest
-from validation_policy import workflow_timeout_seconds
+from validation_guide import workflow_timeout_seconds
 
 REQUIRED_CI_JOBS = frozenset(
     {
@@ -83,7 +83,7 @@ def ci_wiring_findings(workflow_path: Path, *, ui_only: bool = False) -> list[st
                     errors.append(
                         f"{label}:{job_name}: CI 测试保持无界面运行，勿打开 Simulator.app"
                     )
-                if job_name == "static-audit" and "release-network-smoke" in run_cmd:
+                if job_name == "static-audit" and "release-network-drill" in run_cmd:
                     errors.append(f"{label}:{job_name}: 静态检查任务不混入网络采样")
             uses = step.get("uses")
             with_cfg = step.get("with")
@@ -150,7 +150,7 @@ def audit_wiring_findings(
         ):
             if marker not in audit_source:
                 errors.append(f"Scripts/run-static-audit.sh: {message}")
-        if "release-network-smoke" in audit_source:
+        if "release-network-drill" in audit_source:
             errors.append(
                 "Scripts/run-static-audit.sh: 静态检查负责本地规则，网络验证通过独立入口执行"
             )
@@ -163,8 +163,8 @@ def audit_wiring_findings(
 
     for name in (
         "run-extended-tests.sh",
-        "run_icloud_cross_device_smoke.sh",
-        "release-network-smoke.sh",
+        "run_icloud_cross_device_drill.sh",
+        "release-network-drill.sh",
     ):
         script_path = root / "Scripts" / name
         if script_path.is_file() and (

@@ -220,7 +220,7 @@ def show_report(path: Path, label: str) -> None:
         show_report_lines(report, path, label)
 
 
-def smoke_progress(path: Path, offset: int, *, complete: bool = False) -> tuple[list[str], int]:
+def drill_progress(path: Path, offset: int, *, complete: bool = False) -> tuple[list[str], int]:
     markers = []
     with path.open("rb") as log:
         log.seek(offset)
@@ -230,7 +230,7 @@ def smoke_progress(path: Path, offset: int, *, complete: bool = False) -> tuple[
             offset = log.tell()
             match = re.search(
                 (
-                    "NETWORK_SMOKE_(?:START|SMS_REQUIRED|PASS|FAIL|AUTH_BLOCKED|SUMMARY|REPORT_WRI"
+                    "NETWORK_DRILL_(?:START|SMS_REQUIRED|PASS|FAIL|AUTH_BLOCKED|SUMMARY|REPORT_WRI"
                     "TE_FAIL|REQUEST_FAIL)\\b.*"
                 ),
                 line.decode("utf-8", errors="replace"),
@@ -454,12 +454,12 @@ if __name__ == "__main__":
         show_report(Path(sys.argv[2]), sys.argv[3])
     elif sys.argv[1:2] == ["show-log"]:
         show_log(Path(sys.argv[2]), sys.argv[3] == "true")
-    elif sys.argv[1:2] == ["smoke-progress"]:
-        markers, offset = smoke_progress(
+    elif sys.argv[1:2] == ["drill-progress"]:
+        markers, offset = drill_progress(
             Path(sys.argv[2]), int(sys.argv[3]), complete=sys.argv[4:5] == ["true"]
         )
         for marker in markers:
             print(marker)
-        print(f"NETWORK_SMOKE_OFFSET {offset}")
+        print(f"NETWORK_DRILL_OFFSET {offset}")
     else:
         raise SystemExit(run_command(sys.argv[1:]))

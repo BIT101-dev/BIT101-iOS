@@ -466,7 +466,7 @@ enum AppLocalDataComposition {
             actions: AppLocalDataActions(
                 hasPendingRecovery: {
                     #if DEBUG
-                    ReleaseNetworkSmokeReportStore.hasPendingCommunityWrites()
+                    ReleaseNetworkDrillReportStore.hasPendingCommunityWrites()
                     #else
                     false
                     #endif
@@ -478,7 +478,7 @@ enum AppLocalDataComposition {
                 clearSharedSnapshot: { await ScheduleWidgetExporter.clearSharedSnapshot() },
                 clearReports: {
                     #if DEBUG
-                    ReleaseNetworkSmokeReportStore.clearLocalArtifacts()
+                    ReleaseNetworkDrillReportStore.clearLocalArtifacts()
                     #else
                     true
                     #endif

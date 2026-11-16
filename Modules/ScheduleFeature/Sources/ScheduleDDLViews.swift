@@ -434,10 +434,10 @@ private struct DDLEditSheet: View {
             },
             prepare: {
                 try await ImageDataCompressor.prepare(
-                    $0, maximumBytes: DDLImagePolicy.maximumImageBytes)
+                    $0, maximumBytes: DDLImageGuide.maximumImageBytes)
             },
             isCurrent: {
-                !Task.isCancelled && draft.images.count < DDLImagePolicy.maximumImageCount
+                !Task.isCancelled && draft.images.count < DDLImageGuide.maximumImageCount
             },
             onPrepared: { draft.images.append(DDLImageAttachment(data: $0)) },
             onFailure: { importError = "图片处理失败：\($0.localizedDescription)" })
@@ -454,10 +454,10 @@ private struct DDLEditSheet: View {
                     onPreview: { imageViewer = $0 }
                 )
             }
-            if draft.images.count < DDLImagePolicy.maximumImageCount {
+            if draft.images.count < DDLImageGuide.maximumImageCount {
                 PhotosPicker(
                     selection: $selectedPhotos,
-                    maxSelectionCount: DDLImagePolicy.maximumImageCount
+                    maxSelectionCount: DDLImageGuide.maximumImageCount
                         - draft.images.count, matching: .images
                 ) {
                     Text("添加图片")

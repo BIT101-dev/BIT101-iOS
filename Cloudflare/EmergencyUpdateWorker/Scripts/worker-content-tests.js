@@ -15,14 +15,14 @@ function checkEmailText({ reportEmailSubject, reportEmailBody, forceRedact }) {
       },
     ],
   };
-  assert.doesNotThrow(() => reportEmailSubject("fixture", malformedLegacy));
-  assert.doesNotThrow(() => reportEmailBody("fixture", "fixture", malformedLegacy));
+  assert.doesNotThrow(() => reportEmailSubject("preset", malformedLegacy));
+  assert.doesNotThrow(() => reportEmailBody("preset", "preset", malformedLegacy));
   const initialURL = "https://sso.bit.edu.cn/cas/login?ticket=INITIAL_SECRET";
   const finalURL = "https://jxzxehall.bit.edu.cn/fault?token=FINAL_SECRET";
   for (const finalMethod of ["GET", undefined]) {
     const message = reportEmailBody(
-      "fixture",
-      "fixture",
+      "preset",
+      "preset",
       forceRedact({
         diagnostics: [{ method: "POST", url: initialURL, finalURL, finalMethod, statusCode: 503 }],
       }),
@@ -32,7 +32,7 @@ function checkEmailText({ reportEmailSubject, reportEmailBody, forceRedact }) {
     assert(!message.includes("INITIAL_SECRET") && !message.includes("FINAL_SECRET"));
   }
   assert(
-    !reportEmailBody("fixture", "fixture", {
+    !reportEmailBody("preset", "preset", {
       diagnostics: [
         {
           method: "GET",
@@ -44,7 +44,7 @@ function checkEmailText({ reportEmailSubject, reportEmailBody, forceRedact }) {
       ],
     }).includes("→"),
   );
-  const enriched = reportEmailBody("fixture", "fixture", {
+  const enriched = reportEmailBody("preset", "preset", {
     errorChain: ["OuterDomain:401", "InnerDomain:-1001"],
     diagnostics: [
       {
@@ -76,7 +76,7 @@ function checkURLRedaction({ PROTECTED_NAMES, forceRedact, decodedPercent }) {
     "https://example.invalid/?%2570assword=TEST_ONLY_SECRET",
     "https://example.invalid/?service=https%3A%2F%2Fschool.invalid%2F%3Fticket%3DTEST_ONLY_SECRET",
     "https://example.invalid/?service=HTTPS%3A%2F%2Fschool.invalid%2F%3Fticket%3DTEST_ONLY_SECRET",
-    "https://fixture-user:TEST_ONLY_SECRET@example.invalid/",
+    "https://preset-user:TEST_ONLY_SECRET@example.invalid/",
     "https://example.invalid/#%74oken=TEST_ONLY_SECRET",
     "https://example.invalid/#%2574oken=TEST_ONLY_SECRET",
     "https://example.invalid/#%74oken=TEST_ONLY_SECRET&note=%bad",
@@ -178,10 +178,10 @@ async function checkEmergencyNotices() {
   const notice = {
     schema_version: 1,
     enabled: true,
-    notice_id: "fixture",
+    notice_id: "preset",
     maximum_affected_build: 100,
-    title: "fixture",
-    message: "fixture",
+    title: "preset",
+    message: "preset",
   };
   for (const [value, status] of [
     [null, 503],
@@ -206,9 +206,9 @@ async function checkEmergencyNotices() {
     assert.equal(response.status, status);
   }
   for (const args of [
-    ["1", " ", "fixture"],
-    ["1", "fixture", " "],
-    ["9007199254740992", "fixture", "fixture"],
+    ["1", " ", "preset"],
+    ["1", "preset", " "],
+    ["9007199254740992", "preset", "preset"],
   ]) {
     assert.equal(
       require("node:child_process").spawnSync("zsh", [

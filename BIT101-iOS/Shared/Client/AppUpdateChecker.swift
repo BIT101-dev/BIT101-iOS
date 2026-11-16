@@ -144,8 +144,8 @@ final class AppUpdateChecker {
         self.loadData = loadData
 
         #if DEBUG
-        // 真机更新提醒 smoke 使用；显式传入启动环境变量时清除提醒冷却；Release 构建使用常规检查流程。
-        if ProcessInfo.processInfo.environment["BIT101_UPDATE_PROMPT_SMOKE_RESET"] == "1" {
+        // 真机更新提醒 drill 使用；显式传入启动环境变量时清除提醒冷却；Release 构建使用常规检查流程。
+        if ProcessInfo.processInfo.environment["BIT101_UPDATE_PROMPT_DRILL_RESET"] == "1" {
             [
                 Self.lastAttemptKey,
                 Self.cachedReleaseKey,

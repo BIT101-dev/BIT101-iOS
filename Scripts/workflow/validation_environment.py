@@ -12,7 +12,7 @@ import subprocess
 import sys
 import uuid
 
-from validation_policy import NETWORK_GROUPS
+from validation_guide import NETWORK_GROUPS
 
 ROOT = Path(__file__).resolve().parents[2]
 OPAQUE_MAP_FILE = ROOT / ".build/compiler-cache/opaque-identities.json"

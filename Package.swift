@@ -31,8 +31,8 @@ let package = Package(
         .library(name: "StorageCore", targets: ["StorageCore"]),
         .library(name: "TransportCore", targets: ["TransportCore"]),
         .library(name: "CommunityTransport", targets: ["CommunityTransport"]),
-        .library(name: "ScheduleActivityContracts", targets: ["ScheduleActivityContracts"]),
-        .library(name: "ScheduleContracts", targets: ["ScheduleContracts"]),
+        .library(name: "ScheduleActivityModels", targets: ["ScheduleActivityModels"]),
+        .library(name: "ScheduleModels", targets: ["ScheduleModels"]),
         .library(name: "ScheduleSharedStore", targets: ["ScheduleSharedStore"]),
     ],
     targets: [
@@ -51,7 +51,7 @@ let package = Package(
             name: "ScheduleFeature",
             dependencies: [
                 "SchedulePorts", "ClientCore", "DesignSystemKit", "MediaKit", "ScheduleDomain",
-                "ScheduleContracts", "StorageCore", "TransportCore",
+                "ScheduleModels", "StorageCore", "TransportCore",
             ], path: "Modules/ScheduleFeature/Sources",
             swiftSettings: mainActorIsolation),
         .target(
@@ -107,7 +107,7 @@ let package = Package(
             swiftSettings: mainActorIsolation),
         .target(
             name: "MapFeature",
-            dependencies: ["DesignSystemKit", "ScheduleContracts", "TransportCore"],
+            dependencies: ["DesignSystemKit", "ScheduleModels", "TransportCore"],
             path: "Modules/MapFeature/Sources", swiftSettings: mainActorIsolation),
         .target(
             name: "ScheduleSync",
@@ -119,13 +119,13 @@ let package = Package(
             path: "Modules/SchedulePersistence/Sources",
             swiftSettings: mainActorIsolation),
         .target(
-            name: "ScheduleDomain", dependencies: ["ScheduleContracts"],
+            name: "ScheduleDomain", dependencies: ["ScheduleModels"],
             path: "Modules/ScheduleDomain/Sources",
             swiftSettings: mainActorIsolation),
         .target(
             name: "ScheduleInfrastructure",
             dependencies: [
-                "SchedulePorts", "ClientCore", "ScheduleDomain", "ScheduleContracts",
+                "SchedulePorts", "ClientCore", "ScheduleDomain", "ScheduleModels",
                 "TransportCore",
             ], path: "Modules/ScheduleInfrastructure/Sources",
             swiftSettings: mainActorIsolation),
@@ -154,13 +154,13 @@ let package = Package(
             path: "Modules/CommunityTransport/Sources",
             swiftSettings: mainActorIsolation),
         .target(
-            name: "ScheduleActivityContracts", path: "Modules/ScheduleActivityContracts/Sources",
+            name: "ScheduleActivityModels", path: "Modules/ScheduleActivityModels/Sources",
             swiftSettings: mainActorIsolation),
         .target(
-            name: "ScheduleContracts", path: "Modules/ScheduleContracts/Sources",
+            name: "ScheduleModels", path: "Modules/ScheduleModels/Sources",
             swiftSettings: mainActorIsolation),
         .target(
-            name: "ScheduleSharedStore", dependencies: ["ScheduleContracts", "StorageCore"],
+            name: "ScheduleSharedStore", dependencies: ["ScheduleModels", "StorageCore"],
             path: "Modules/ScheduleSharedStore/Sources",
             swiftSettings: mainActorIsolation),
         .target(
@@ -183,16 +183,16 @@ let package = Package(
         .testTarget(
             name: "ScheduleModuleTests",
             dependencies: [
-                "BIT101TestSupport", "ClientCore", "ScheduleContracts", "ScheduleDomain",
+                "BIT101TestSupport", "ClientCore", "ScheduleModels", "ScheduleDomain",
                 "ScheduleFeature", "SchedulePersistence", "SchedulePorts", "StorageCore",
                 "TransportCore",
             ], path: "ModuleTests/Schedule", swiftSettings: mainActorIsolation),
         .testTarget(
-            name: "ContractsModuleTests",
+            name: "ModelsModuleTests",
             dependencies: [
-                "BIT101TestSupport", "ScheduleContracts", "ScheduleDomain", "ScheduleSharedStore",
+                "BIT101TestSupport", "ScheduleModels", "ScheduleDomain", "ScheduleSharedStore",
                 "StorageCore",
-            ], path: "ModuleTests/Contracts", swiftSettings: mainActorIsolation),
+            ], path: "ModuleTests/Models", swiftSettings: mainActorIsolation),
         .testTarget(
             name: "ScoreModuleTests",
             dependencies: [

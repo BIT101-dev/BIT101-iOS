@@ -234,13 +234,13 @@ struct PaperCommentPagingTests {
     }
 
     @Test(.timeLimit(.minutes(1)), arguments: [false, true])
-    func commentRecoveryRetriesFailedReadPolicy(pagination: Bool) async {
+    func commentRecoveryRetriesFailedReadGuide(pagination: Bool) async {
         let transport = Transport()
         let session = CommunitySession(
             httpClient: HTTPClient(transport: transport, observer: nil),
             baseURL: AppURL.required("https://example.invalid"),
             credentials: {
-                .init(identity: .init(accountIdentifier: "paper-recovery"), cookie: "fixture")
+                .init(identity: .init(accountIdentifier: "paper-recovery"), cookie: "preset")
             }, refresh: { _ in })
         let model = PaperDetailViewModel(
             initialPaper: .init(
@@ -271,7 +271,7 @@ struct PaperCommentPagingTests {
             httpClient: HTTPClient(transport: transport, observer: nil),
             baseURL: AppURL.required("https://example.invalid"),
             credentials: {
-                .init(identity: .init(accountIdentifier: "paper-cancel"), cookie: "fixture")
+                .init(identity: .init(accountIdentifier: "paper-cancel"), cookie: "preset")
             }, refresh: { _ in })
         let model = PaperDetailViewModel(
             initialPaper: .init(
@@ -312,7 +312,7 @@ struct PaperCommentPagingTests {
             httpClient: HTTPClient(transport: transport, observer: nil),
             baseURL: AppURL.required("https://example.invalid"),
             credentials: {
-                .init(identity: .init(accountIdentifier: "paper-paging"), cookie: "fixture-cookie")
+                .init(identity: .init(accountIdentifier: "paper-paging"), cookie: "preset-cookie")
             }, refresh: { _ in })
         let model = PaperDetailViewModel(
             initialPaper: PaperSummary(
@@ -341,7 +341,7 @@ struct PaperCommentPagingTests {
             httpClient: HTTPClient(transport: transport, observer: nil),
             baseURL: AppURL.required("https://example.invalid"),
             credentials: {
-                .init(identity: .init(accountIdentifier: "paper-paging"), cookie: "fixture-cookie")
+                .init(identity: .init(accountIdentifier: "paper-paging"), cookie: "preset-cookie")
             }, refresh: { _ in })
         let model = PaperDetailViewModel(
             initialPaper: PaperSummary(
@@ -487,7 +487,7 @@ extension GalleryRecommendationPrefetchTests {
                 && service.versions.count == 1)
         model.confirmEditVersion()
         service.conflict = nil
-        #expect(model.draftSnapshot.baselineUpdatedAt == latest.updateTime)
+        #expect(model.draftSnapshot.anchorUpdatedAt == latest.updateTime)
         #expect(await model.submit(service: service, drafts: drafts))
         #expect(service.versions == [original.updateTime, latest.updateTime])
     }
@@ -721,7 +721,7 @@ struct PaperContentRecoveryTests {
             publicEdit: false, like: false, own: true)
         let model = paperComposer(editingPaper: paper, initialContent: "正文")
         let draft = PaperComposerDraftSnapshot(
-            paperID: 1, baselineUpdatedAt: "saved-version", title: "草稿标题",
+            paperID: 1, anchorUpdatedAt: "saved-version", title: "草稿标题",
             intro: "草稿简介", content: "草稿正文", anonymous: true)
         model.restoreDraft(draft)
         #expect(model.draftSnapshot == draft && model.hasUnsavedChanges)

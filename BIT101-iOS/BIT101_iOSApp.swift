@@ -27,7 +27,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(
         _ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?
     ) -> UIInterfaceOrientationMask {
-        AppInterfaceOrientationPolicy.supportedOrientations(
+        AppInterfaceOrientationGuide.supportedOrientations(
             for: window?.windowScene?.traitCollection
                 ?? UITraitCollection(userInterfaceIdiom: UIDevice.current.userInterfaceIdiom))
     }
@@ -37,7 +37,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         #if DEBUG
-        if AppFileDirectories.isRunningNetworkSmoke || AppFileDirectories.isRunningICloudSmoke {
+        if AppFileDirectories.isRunningNetworkDrill || AppFileDirectories.isRunningICloudDrill {
             application.isIdleTimerDisabled = true
             return true
         }
@@ -182,24 +182,24 @@ struct BIT101_iOSApp: App {
     @Environment(\.scenePhase) private var scenePhase
     #if DEBUG
     private enum LaunchMode {
-        case icloudSmoke
-        case networkSmoke
+        case icloudDrill
+        case networkDrill
         case isolatedUnitTest
         case uiTest(UITestSceneState)
         case production(ProductionSceneState)
     }
     @State private var launchMode: LaunchMode
-    @State private var networkSmokeSMS = ReleaseNetworkSmokeSMSPrompt()
+    @State private var networkDrillSMS = ReleaseNetworkDrillSMSPrompt()
     #else
     @State private var scene: ProductionSceneState
     #endif
 
     init() {
         #if DEBUG
-        if AppFileDirectories.isRunningICloudSmoke {
-            _launchMode = State(initialValue: .icloudSmoke)
-        } else if AppFileDirectories.isRunningNetworkSmoke {
-            _launchMode = State(initialValue: .networkSmoke)
+        if AppFileDirectories.isRunningICloudDrill {
+            _launchMode = State(initialValue: .icloudDrill)
+        } else if AppFileDirectories.isRunningNetworkDrill {
+            _launchMode = State(initialValue: .networkDrill)
         } else if AppFileDirectories.isRunningIsolatedUnitTest {
             _launchMode = State(initialValue: .isolatedUnitTest)
         } else if AppFileDirectories.isRunningUITest {
@@ -267,7 +267,7 @@ struct BIT101_iOSApp: App {
                 currentTerm: service.fetchCurrentTermOnly,
                 syncCourses: { _ = try await service.syncCourses(term: $0) },
                 ddl: {
-                    let result = try await service.probeEclassEvents()
+                    let result = try await service.pingEclassEvents()
                     return DDLSyncPayload(
                         url: "", events: result.events, syncedGroups: ["eclass"],
                         warnings: result.failure.map { [$0.localizedDescription] } ?? [])
@@ -411,7 +411,7 @@ struct BIT101_iOSApp: App {
     private func handleSceneBecameActive() {
         #if DEBUG
         switch launchMode {
-        case .icloudSmoke, .networkSmoke, .isolatedUnitTest:
+        case .icloudDrill, .networkDrill, .isolatedUnitTest:
             break
         case .uiTest(let uiTestScene):
             guard AppUITestBootstrap.usesProductionComposition else { return }
@@ -428,10 +428,10 @@ struct BIT101_iOSApp: App {
     @ViewBuilder
     private var debugSceneRoot: some View {
         switch launchMode {
-        case .icloudSmoke:
-            Color.clear.accessibilityIdentifier("icloud-cross-device-smoke-host")
-        case .networkSmoke:
-            networkSmokeSceneRoot
+        case .icloudDrill:
+            Color.clear.accessibilityIdentifier("icloud-cross-device-drill-host")
+        case .networkDrill:
+            networkDrillSceneRoot
         case .isolatedUnitTest:
             Color.clear.accessibilityIdentifier("behavior-test-host")
         case .uiTest(let uiTestScene):
@@ -441,54 +441,54 @@ struct BIT101_iOSApp: App {
         }
     }
 
-    private var networkSmokeSceneRoot: some View {
+    private var networkDrillSceneRoot: some View {
         // 采样宿主通过当前登录会话执行网络采样，并承接短信验证码输入。
         Color.clear
-            .accessibilityIdentifier("release-network-smoke-host")
+            .accessibilityIdentifier("release-network-drill-host")
             .task {
                 do {
-                    let smokeRequest = try ReleaseNetworkSmokeLaunchRequest.readPendingFile()
-                    await runNetworkSmoke(smokeRequest)
+                    let drillRequest = try ReleaseNetworkDrillLaunchRequest.readPendingFile()
+                    await runNetworkDrill(drillRequest)
                 } catch {
                     let failure = error as NSError
                     FileHandle.standardOutput.write(
                         Data(
                             """
-                            NETWORK_SMOKE_REQUEST_FAIL domain=\(failure.domain) code=\
+                            NETWORK_DRILL_REQUEST_FAIL domain=\(failure.domain) code=\
                             \(failure.code)\n
                             """
                             .utf8))
                 }
             }
             .onOpenURL { url in
-                guard let smokeRequest = ReleaseNetworkSmokeLaunchRequest(url: url) else {
+                guard let drillRequest = ReleaseNetworkDrillLaunchRequest(url: url) else {
                     return
                 }
-                Task { await runNetworkSmoke(smokeRequest) }
+                Task { await runNetworkDrill(drillRequest) }
             }
-            .sheet(item: $networkSmokeSMS.request) { request in
+            .sheet(item: $networkDrillSMS.request) { request in
                 AppVerificationSheet(
                     maskedPhone: request.maskedPhone, isSubmitting: false,
                     errorMessage: nil, submitTitle: "验证并继续",
-                    onCancel: networkSmokeSMS.cancel,
-                    onSubmit: { networkSmokeSMS.submit($0) }
+                    onCancel: networkDrillSMS.cancel,
+                    onSubmit: { networkDrillSMS.submit($0) }
                 )
                 .interactiveDismissDisabled()
             }
     }
 
-    private func runNetworkSmoke(_ smokeRequest: ReleaseNetworkSmokeLaunchRequest) async {
-        _ = await ReleaseNetworkSmokeRunner().run(
-            scope: smokeRequest.scope,
-            runID: smokeRequest.runID,
-            capture: smokeRequest.capture,
-            term: smokeRequest.term,
-            communityFollowTarget: smokeRequest.communityFollowTarget,
-            communityExpectedAccount: smokeRequest.communityExpectedAccount,
-            communityRecoveryConfirmation: smokeRequest.communityRecoveryConfirmation,
-            fixtures: smokeRequest.fixtures,
-            schoolSMSCodeHandler: smokeRequest.interactiveSMS == true
-                ? networkSmokeSMS.requestCode : nil
+    private func runNetworkDrill(_ drillRequest: ReleaseNetworkDrillLaunchRequest) async {
+        _ = await ReleaseNetworkDrillRunner().run(
+            scope: drillRequest.scope,
+            runID: drillRequest.runID,
+            capture: drillRequest.capture,
+            term: drillRequest.term,
+            communityFollowTarget: drillRequest.communityFollowTarget,
+            communityExpectedAccount: drillRequest.communityExpectedAccount,
+            communityRecoveryConfirmation: drillRequest.communityRecoveryConfirmation,
+            presets: drillRequest.presets,
+            schoolSMSCodeHandler: drillRequest.interactiveSMS == true
+                ? networkDrillSMS.requestCode : nil
         )
     }
 

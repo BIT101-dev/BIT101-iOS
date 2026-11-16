@@ -12,7 +12,7 @@ import os
 @testable import ScoreFeature
 @testable import ScoreInfrastructure
 
-extension ScorePublicContractTests {
+extension ScorePublicSpecTests {
     @Test(arguments: [false, true])
     func filterPrefEditsRetainFutureFields(legacy: Bool) throws {
         let domain = "BIT101ModulesTests.score-filter-format"
@@ -93,11 +93,11 @@ extension ScorePublicContractTests {
         }
     }
 
-    @Test("Memory backend shares the production file service contract")
-    func fileServiceContract() throws {
+    @Test("Memory backend shares the production file service spec")
+    func fileServiceSpec() throws {
         let files = ModuleScoreFiles()
-        try verifyFileServiceContract(
-            files, root: URL(fileURLWithPath: "/file-service-contract"),
+        try verifyFileServiceSpec(
+            files, root: URL(fileURLWithPath: "/file-service-spec"),
             setRemovalFailure: { files.setFailures(removal: $0) })
     }
 
@@ -120,7 +120,7 @@ extension ScorePublicContractTests {
             : [
                 ScoreRow(
                     index: 0, headers: ["课程名称", "成绩", "开课学期", "课程性质"],
-                    values: ["fixture", "90", "fixture", "必修"])
+                    values: ["preset", "90", "preset", "必修"])
             ]
         var changes = 0
         let observation = preferences.changes.sink { _ in changes += 1 }
@@ -195,7 +195,7 @@ extension ScorePublicContractTests {
         #expect(ScoreSortOrder.ascending.id == "ascending")
     }
 
-    @Test func domainPoliciesRunTheirPublicContracts() {
+    @Test func domainGuidesRunTheirPublicSpecs() {
         func row(_ index: Int, _ score: String, status: String = "是") -> ScoreRow {
             ScoreRow(
                 index: index, headers: ["课程编号", "课程名称", "成绩", "学分", "开课学期", "该课程所有教学班成绩录入完毕"],
@@ -221,7 +221,7 @@ extension ScorePublicContractTests {
     }
 }
 
-extension ScoreInfrastructureBoundaryTests {
+extension ScoreInfrastructureBorderTests {
     @Test(
         .timeLimit(.minutes(1)),
         arguments: [

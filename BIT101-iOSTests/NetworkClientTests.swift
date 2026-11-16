@@ -71,7 +71,7 @@ struct NetworkClientTests {
                 cookieStorage: try #require(URLSessionConfiguration.ephemeral.httpCookieStorage)),
             transport: transport)
         do {
-            let _: [String: String] = try await service.sendJSONRequest(path: "decoding-contract")
+            let _: [String: String] = try await service.sendJSONRequest(path: "decoding-spec")
             Issue.record("响应类型差异应携带字段诊断")
         } catch {
             let failure = error as NSError
@@ -122,25 +122,25 @@ struct NetworkClientTests {
             }),
             teachingCenterState: state, transport: transport)
         let rows = try await service.fetchClassrooms(
-            buildingID: "fixture", term: "2026-2027-1", date: queryDate)
+            buildingID: "preset", term: "2026-2027-1", date: queryDate)
         #expect(rows.isEmpty)
         #expect(dates == ["2001-01-01", "2001-01-01"])
         #expect(restorations == 1)
         #expect(
             try await service.prefetchClassrooms(
-                buildingID: "fixture", term: "2026-2027-1", date: queryDate)?.isEmpty == true)
+                buildingID: "preset", term: "2026-2027-1", date: queryDate)?.isEmpty == true)
         #expect(dates.count == 3 && restorations == 1)
         dates.removeAll()
         state.invalidate()
         #expect(
             try await service.prefetchClassrooms(
-                buildingID: "fixture", term: "2026-2027-1", date: queryDate) == nil)
+                buildingID: "preset", term: "2026-2027-1", date: queryDate) == nil)
         #expect(dates.isEmpty)
         state.markDirectPreferred(for: credentials.currentStudentID)
         state.markPrepared(for: credentials.currentStudentID)
         do {
             _ = try await service.prefetchClassrooms(
-                buildingID: "fixture", term: "2026-2027-1", date: queryDate)
+                buildingID: "preset", term: "2026-2027-1", date: queryDate)
             Issue.record("过期会话预取应交回失败结果")
         } catch ScheduleServiceError.teachingCenterSessionExpired {
             #expect(dates == ["2001-01-01"] && restorations == 1)
@@ -177,7 +177,7 @@ struct NetworkClientTests {
         .timeLimit(.minutes(1)))
     @MainActor
     func eclassDecodingRunsInBackground() async throws {
-        let result: EclassDecodingProbe = try await EclassDecodingContext.$token.withValue(
+        let result: EclassDecodingPing = try await EclassDecodingContext.$token.withValue(
             "snapshot"
         ) {
             try await ScheduleService.decodeEclassResponse(Data("{}".utf8))
@@ -220,12 +220,12 @@ struct NetworkClientTests {
     }
 
     @Test(
-        "Smoke requests bind actual responses to the operation and redact URL credentials",
+        "Drill requests bind actual responses to the operation and redact URL credentials",
         .timeLimit(.minutes(1)))
     @MainActor
-    func smokeEvidenceRequiresTransport() async throws {
+    func drillEvidenceRequiresTransport() async throws {
         let url = try makeTestURL(
-            "https://student:password@example.invalid/probe?token=secret#private")
+            "https://student:password@example.invalid/ping?token=secret#private")
         let state = TeachingCenterSessionState(
             cookieStorage: try #require(URLSessionConfiguration.ephemeral.httpCookieStorage))
         var sends = 0
@@ -241,8 +241,8 @@ struct NetworkClientTests {
             }
         }
         let client = HTTPClient(transport: transport, observer: nil)
-        let collector = NetworkSmokeRequestCollector()
-        await #expect(throws: NetworkSmokeRequestError.self) {
+        let collector = NetworkDrillRequestCollector()
+        await #expect(throws: NetworkDrillRequestError.self) {
             try await collector.perform({ 1 }, required: true)
         }
         #expect(collector.requests.isEmpty)
@@ -254,7 +254,7 @@ struct NetworkClientTests {
                 return 1
             }, required: true)
         let evidence = try #require(collector.requests.first)
-        #expect(evidence.endpoint == "https://example.invalid/probe")
+        #expect(evidence.endpoint == "https://example.invalid/ping")
         #expect(evidence.method == "GET" && evidence.statusCode == 401)
         #expect(HTTPRequestEvidenceContext.didReceive == nil)
         await #expect(throws: HTTPClientError.self) { try await client.send(URLRequest(url: url)) }
@@ -264,13 +264,13 @@ struct NetworkClientTests {
 
     final class ScoreCredentials: SchoolCredentialsProviding {
         var schoolSessionIdentity = SchoolSessionIdentity(
-            accountIdentifier: "score-contract", generation: 0)
+            accountIdentifier: "score-spec", generation: 0)
         var currentStudentID: String { schoolSessionIdentity.accountIdentifier }
-        var currentPassword: String { "fixture-password" }
+        var currentPassword: String { "preset-password" }
     }
 
     @Test(
-        "Score authentication preserves its owner through the host transport contract",
+        "Score authentication preserves its owner through the host transport spec",
         .timeLimit(.minutes(1)))
     @MainActor
     func scoreChallengeAndUseAccountGeneration() async throws {
@@ -285,7 +285,7 @@ struct NetworkClientTests {
                 if url.path.hasSuffix("/start") {
                     data = Data(
                         #"""
-                        {"challenge_id":"fixture","access_token":"token","status":"authenticat\#
+                        {"challenge_id":"preset","access_token":"token","status":"authenticat\#
                         ed","expires_in":120}
                         """#
                         .utf8)
@@ -295,7 +295,7 @@ struct NetworkClientTests {
                     let body = try #require(request.httpBody)
                     let payload = try #require(
                         JSONSerialization.jsonObject(with: body) as? [String: Any])
-                    #expect(payload["challenge_id"] as? String == "fixture")
+                    #expect(payload["challenge_id"] as? String == "preset")
                     #expect(payload["detail"] as? Bool == false)
                     data = Data(
                         #"{"msg":"查询成功","data":[["课程名称","课程编号","成绩","学分"],["功能验收","C1","80","2"]]}"#
@@ -316,7 +316,7 @@ struct NetworkClientTests {
         let rows = try await service.fetchScores(detail: false, authenticatedBy: challenge)
         #expect(rows.first?.score == "80")
         credentials.schoolSessionIdentity = .init(
-            accountIdentifier: "score-contract", generation: 1)
+            accountIdentifier: "score-spec", generation: 1)
         await #expect(throws: CancellationError.self) {
             try await service.fetchScores(detail: true, authenticatedBy: challenge)
         }
@@ -324,10 +324,10 @@ struct NetworkClientTests {
     }
 
     @Test(
-        "Network smoke overrides cache reads and preserves request authentication",
+        "Network drill overrides cache reads and preserves request authentication",
         .timeLimit(.minutes(1)))
     @MainActor
-    func smokeTransportReadsRemoteData() async throws {
+    func drillTransportReadsRemoteData() async throws {
         let url = try makeTestURL("https://example.invalid/cached")
         var captured: URLRequest?
         let transport = UncachedHTTPTransport(
@@ -343,13 +343,13 @@ struct NetworkClientTests {
         var request = URLRequest(url: url, cachePolicy: .returnCacheDataDontLoad)
         request.httpMethod = "POST"
         request.httpBody = Data("payload".utf8)
-        request.setValue("session=fixture", forHTTPHeaderField: "Cookie")
+        request.setValue("session=preset", forHTTPHeaderField: "Cookie")
         let (data, _) = try await transport.data(for: request)
         #expect(data == Data("remote".utf8))
         #expect(captured?.cachePolicy == .reloadIgnoringLocalCacheData)
         #expect(
             captured?.httpMethod == request.httpMethod && captured?.httpBody == request.httpBody)
-        #expect(captured?.value(forHTTPHeaderField: "Cookie") == "session=fixture")
+        #expect(captured?.value(forHTTPHeaderField: "Cookie") == "session=preset")
         #expect(request.cachePolicy == .returnCacheDataDontLoad)
     }
 
@@ -357,7 +357,7 @@ struct NetworkClientTests {
         let displayName: String
     }
 
-    nonisolated struct SchoolProbePayload: Decodable, Equatable, Sendable {
+    nonisolated struct SchoolPingPayload: Decodable, Equatable, Sendable {
         let accepted: Bool
     }
 
@@ -511,7 +511,7 @@ struct NetworkClientTests {
     }
 
     @Test("HTTP client honors the supplied status range", .timeLimit(.minutes(1)))
-    func statusRangeBoundary() async throws {
+    func statusRangeBorder() async throws {
         let transport = MockHTTPTransport { request in
             let requestURL = try #require(request.url)
             let response = try #require(
@@ -788,7 +788,7 @@ struct NetworkClientTests {
         #expect(state.refreshCount == 1)
     }
 
-    @Test("Multipart payload keeps the backend file contract")
+    @Test("Multipart payload keeps the backend file spec")
     func multipartPayload() {
         let multipart = MultipartFormData.jpegFile(
             data: Data([0x01, 0x02]),
@@ -802,7 +802,7 @@ struct NetworkClientTests {
         #expect(text.hasSuffix("--\r\n"))
     }
 
-    @Test("School URLs are resolved and upgraded through one policy")
+    @Test("School URLs are resolved and upgraded through one guide")
     func secureSchoolURLResolution() throws {
         let insecure = try #require(URL(string: "http://example.com/path?q=1"))
         #expect(
@@ -844,7 +844,7 @@ final class EclassTimeoutTransport: HTTPTransport {
     }
 }
 
-nonisolated struct EclassDecodingProbe: Decodable, Sendable {
+nonisolated struct EclassDecodingPing: Decodable, Sendable {
     let token: String
     let leftMainThread: Bool
     init(from decoder: any Decoder) throws {

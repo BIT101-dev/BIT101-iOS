@@ -18,7 +18,7 @@ npx wrangler kv namespace create bit101-emergency-config \
 python3 ../../Scripts/validation_evidence.py deploy-worker EmergencyUpdateWorker
 ```
 
-`npm run deploy` 共用上述源码绑定入口，部署前提交 Worker 输入，部署版本携带源码提交身份供网络 Smoke 核对。
+`npm run deploy` 共用上述源码绑定入口，部署前提交 Worker 输入，部署版本携带源码提交身份供网络 Drill 核对。
 
 发布提醒：
 
@@ -34,7 +34,7 @@ python3 ../../Scripts/validation_evidence.py deploy-worker EmergencyUpdateWorker
 ./Scripts/publish-emergency-update.sh --disable
 ```
 
-配置缺失、格式错误和 KV 读取失败返回 HTTP 503，网络 Smoke 验证该服务状态；App 按既有错误处理继续启动。配置长期有效。`enabled` 为真且装机 Build 小于等于 `maximum_affected_build` 时，App 显示提醒；用户可忽略至当天结束。
+配置缺失、格式错误和 KV 读取失败返回 HTTP 503，网络 Drill 验证该服务状态；App 按既有错误处理继续启动。配置长期有效。`enabled` 为真且装机 Build 小于等于 `maximum_affected_build` 时，App 显示提醒；用户可忽略至当天结束。
 
 发布入口校验标题及正文的有效内容，并将 Build 限定在 JSON 精确整数范围内。服务端对启用状态的提醒执行同一载荷校验，异常配置返回 503。
 

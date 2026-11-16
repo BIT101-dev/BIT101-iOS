@@ -62,7 +62,7 @@ struct MediaDependencyTests {
     }
 
     @Test(.timeLimit(.minutes(1)), arguments: ["success", "gallery", "cache"])
-    func productionImageProbeReusesResourceDecoders(stage: String) async throws {
+    func productionImagePingReusesResourceDecoders(stage: String) async throws {
         let files = PreferenceMemoryFiles()
         let bytes = try png(width: 2)
         let gallery = Images(bytes: stage == "gallery" ? Data("damaged".utf8) : bytes)
@@ -72,7 +72,7 @@ struct MediaDependencyTests {
             imageHTTPClient: HTTPClient(transport: gallery, observer: nil),
             avatarHTTPClient: HTTPClient(transport: avatar, observer: nil))
         files.setFailures(writing: stage == "cache")
-        let url = AppURL.required("https://example.invalid/probe.png")
+        let url = AppURL.required("https://example.invalid/ping.png")
         if stage == "success" {
             #expect(try await media.verifyRemoteImage(at: url) == bytes.count * 2)
             #expect(gallery.requests == 1 && avatar.requests == 0)

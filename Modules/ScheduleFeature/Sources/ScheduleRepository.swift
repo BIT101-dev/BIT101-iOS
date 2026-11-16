@@ -314,10 +314,10 @@ import TransportCore
         else { return false }
         reloadAfterPersistence = false
         guard
-            remote.cloudSyncBaselineAt != snapshot.cloudSyncBaselineAt
-                || remote.cloudSyncBaselineRecordTag != snapshot.cloudSyncBaselineRecordTag
-                || remote.syncData.cloudSyncBaselineUserState
-                    != snapshot.syncData.cloudSyncBaselineUserState
+            remote.cloudSyncAnchorAt != snapshot.cloudSyncAnchorAt
+                || remote.cloudSyncAnchorRecordTag != snapshot.cloudSyncAnchorRecordTag
+                || remote.syncData.cloudSyncAnchorUserState
+                    != snapshot.syncData.cloudSyncAnchorUserState
         else { return nil }
         guard await reconcile(with: remote) else { return false }
         let rebased = cache
@@ -392,17 +392,17 @@ import TransportCore
         resolution: ScheduleCacheConflictResolution?
     ) async throws -> ScheduleCache? {
         try Task.checkCancellation()
-        let baseline = try ScheduleCloudStateMerge.baseline(for: loaded)
+        let anchor = try ScheduleCloudStateMerge.anchor(for: loaded)
         guard
             let state = try ScheduleCloudStateMerge.merge(
                 local: .init(cache: local),
-                remote: .init(cache: remote), baseline: baseline, resolution: resolution)
+                remote: .init(cache: remote), anchor: anchor, resolution: resolution)
         else { return nil }
         var merged = local
         state.apply(to: &merged)
-        merged.cloudSyncBaselineAt = remote.cloudSyncBaselineAt
-        merged.cloudSyncBaselineRecordTag = remote.cloudSyncBaselineRecordTag
-        merged.syncData.cloudSyncBaselineUserState = remote.syncData.cloudSyncBaselineUserState
+        merged.cloudSyncAnchorAt = remote.cloudSyncAnchorAt
+        merged.cloudSyncAnchorRecordTag = remote.cloudSyncAnchorRecordTag
+        merged.syncData.cloudSyncAnchorUserState = remote.syncData.cloudSyncAnchorUserState
         let userStateChanged = try !ScheduleCloudSyncState.matches(merged, remote)
         merged.hasUnpushedCloudChanges =
             remote.hasUnpushedCloudChanges || (merged.iCloudSyncEnabled && userStateChanged)
@@ -534,14 +534,14 @@ nonisolated struct ScheduleClassroomState: Equatable {
 /// 云同步开关可由用户操作更新，云端参照状态由持久化适配维护。
 nonisolated struct ScheduleSyncState: Equatable {
     var iCloudSyncEnabled: Bool
-    let cloudSyncBaselineAt: Date
-    let cloudSyncBaselineRecordTag: String
+    let cloudSyncAnchorAt: Date
+    let cloudSyncAnchorRecordTag: String
     let hasUnpushedCloudChanges: Bool
 
     init(cache: ScheduleCache) {
         iCloudSyncEnabled = cache.iCloudSyncEnabled
-        cloudSyncBaselineAt = cache.cloudSyncBaselineAt
-        cloudSyncBaselineRecordTag = cache.cloudSyncBaselineRecordTag
+        cloudSyncAnchorAt = cache.cloudSyncAnchorAt
+        cloudSyncAnchorRecordTag = cache.cloudSyncAnchorRecordTag
         hasUnpushedCloudChanges = cache.hasUnpushedCloudChanges
     }
 }

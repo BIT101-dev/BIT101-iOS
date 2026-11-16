@@ -26,7 +26,7 @@ struct NativeSchoolAuthenticationTests {
             serviceLogin: { _, _ in
                 passwordSubmissions += 1
                 return AppURL.required(
-                    "https://webvpn.bit.edu.cn/login?cas_login=true&ticket=fixture")
+                    "https://webvpn.bit.edu.cn/login?cas_login=true&ticket=preset")
             })
         try await authenticator.verifyIdentity()
         #expect(passwordSubmissions == 1 && restorer.calls == 0 && transport.requests.count == 1)
@@ -105,7 +105,7 @@ struct NativeSchoolAuthenticationTests {
     @Test func foundationTransportErrorsPermitRecovery() {
         let failure = NSError(
             domain: NSURLErrorDomain, code: NSURLErrorCannotFindHost,
-            userInfo: [NSLocalizedDescriptionKey: "fixture DNS failure"])
+            userInfo: [NSLocalizedDescriptionKey: "preset DNS failure"])
         #expect(NativeSchoolAuthenticator.permitsFallback(failure))
         #expect(NativeSchoolAuthenticator.permitsFallback(HTTPRequestNotSent(underlying: failure)))
         #expect(
@@ -119,7 +119,7 @@ struct NativeSchoolAuthenticationTests {
         let cookies = try #require(URLSessionConfiguration.ephemeral.httpCookieStorage)
         let transport = Transport { request in
             if request.url?.host == "sso.bit.edu.cn" {
-                return (302, ["Location": "http://jwms.bit.edu.cn/?ticket=fixture"], "")
+                return (302, ["Location": "http://jwms.bit.edu.cn/?ticket=preset"], "")
             }
             return (200, [:], "school landing")
         }
@@ -136,7 +136,7 @@ struct NativeSchoolAuthenticationTests {
             transport.requests.allSatisfy {
                 $0.url?.scheme == "https" && $0.url?.host?.hasSuffix(".bit.edu.cn") == true
             })
-        #expect(transport.requests.last?.url?.query == "ticket=fixture")
+        #expect(transport.requests.last?.url?.query == "ticket=preset")
     }
 
     @Test(.timeLimit(.minutes(1))) func teachingCenterLandingUsesApplication() async throws {
@@ -173,7 +173,7 @@ struct NativeSchoolAuthenticationTests {
             cookies.setCookie(
                 try #require(
                     HTTPCookie(properties: [
-                        .domain: domain, .path: path, .name: name, .value: "fixture",
+                        .domain: domain, .path: path, .name: name, .value: "preset",
                         .secure: "TRUE",
                     ])))
         }
@@ -183,13 +183,13 @@ struct NativeSchoolAuthenticationTests {
             client: HTTPClient(transport: transport, observer: nil), cookies: { cookies },
             secondFactor: { _ in })
         let session = try await authenticator.authenticate(.transcript)
-        #expect(session.cookieHeader == "report=fixture")
+        #expect(session.cookieHeader == "report=preset")
     }
 
     @Test(
         .timeLimit(.minutes(1)),
         arguments: [
-            "https://outside.invalid/?ticket=fixture", "https://jxzxehallapp.bit.edu.cn:444/",
+            "https://outside.invalid/?ticket=preset", "https://jxzxehallapp.bit.edu.cn:444/",
             "https://user:password@sso.bit.edu.cn/",
         ])
     func redirectsRespectSchoolOrigin(location: String) async throws {
@@ -213,7 +213,7 @@ struct NativeSchoolAuthenticationTests {
         let cookies = try #require(URLSessionConfiguration.ephemeral.httpCookieStorage)
         let transport = Transport { _ in
             credentials.generation += 1
-            return (302, ["Location": "https://jwms.bit.edu.cn/?ticket=fixture"], "")
+            return (302, ["Location": "https://jwms.bit.edu.cn/?ticket=preset"], "")
         }
         let authenticator = NativeSchoolAuthenticator(
             credentials: credentials, restorer: restorer,
@@ -245,7 +245,7 @@ struct NativeSchoolAuthenticationTests {
             if url.host == "sso.bit.edu.cn" {
                 return (
                     302,
-                    ["Location": "https://webvpn.bit.edu.cn/login?cas_login=true&ticket=fixture"],
+                    ["Location": "https://webvpn.bit.edu.cn/login?cas_login=true&ticket=preset"],
                     ""
                 )
             }
@@ -253,7 +253,7 @@ struct NativeSchoolAuthenticationTests {
                 try #require(
                     HTTPCookie(properties: [
                         .domain: "webvpn.bit.edu.cn", .path: "/",
-                        .name: cookieName, .value: "fixture", .secure: "TRUE",
+                        .name: cookieName, .value: "preset", .secure: "TRUE",
                     ])))
             return (200, [:], "VPN landing")
         }
@@ -262,7 +262,7 @@ struct NativeSchoolAuthenticationTests {
             client: HTTPClient(transport: transport, observer: nil), cookies: { cookies },
             secondFactor: { _ in })
         let session = try await authenticator.authenticate(.webVPN)
-        #expect(session.cookieHeader.contains("\(cookieName)=fixture"))
+        #expect(session.cookieHeader.contains("\(cookieName)=preset"))
         #expect(
             transport.requests.compactMap { $0.url?.path } == [
                 "/set-fingerprint", "/cas/login", "/login",
@@ -284,8 +284,8 @@ struct NativeSchoolAuthenticationTests {
         }
     }
     private struct Crypto: SchoolServiceCryptoProviding {
-        let schoolURLCryptoPublicKey = "fixture"
-        let browserUserAgent = "fixture"
+        let schoolURLCryptoPublicKey = "preset"
+        let browserUserAgent = "preset"
         func schoolProtectedHeaders() -> [String: String] { [:] }
         func encryptSchoolBody(object: [String: String], publicKeyPEM: String) throws -> (
             body: String, encryptedKey: String, aesKey: Data
@@ -316,7 +316,7 @@ struct NativeSchoolAuthenticationTests {
     }
 
     @Test func casFormSubmissionRetainsFlow() throws {
-        let url = AppURL.required("https://sso.bit.edu.cn/cas/login?service=fixture")
+        let url = AppURL.required("https://sso.bit.edu.cn/cas/login?service=preset")
         for html in ["<form method='post'>", "<form action=''>", "<form action='  '>"] {
             #expect(SchoolLoginHTMLParser.loginFormAction(html: html, documentURL: url) == url)
         }
@@ -347,19 +347,19 @@ struct NativeSchoolAuthenticationTests {
             }
             if url.path == "/set-fingerprint" { return (302, ["Location": "/login"], "") }
             if url.host == "sso.bit.edu.cn" {
-                return (302, ["Location": "https://webvpn.bit.edu.cn/login?ticket=fixture"], "")
+                return (302, ["Location": "https://webvpn.bit.edu.cn/login?ticket=preset"], "")
             }
             if url.path == "/login" {
                 cookies.setCookie(
                     try #require(
                         HTTPCookie(properties: [
                             .domain: "webvpn.bit.edu.cn", .path: "/",
-                            .name: "wengine_vpn_ticket", .value: "fixture", .secure: "TRUE",
+                            .name: "wengine_vpn_ticket", .value: "preset", .secure: "TRUE",
                         ])))
             }
             if url.path.hasSuffix("/auth-protocol-core/login") {
                 return (
-                    302, ["Location": "https://jxzxehallapp.bit.edu.cn/jwapp/?ticket=fixture"], ""
+                    302, ["Location": "https://jxzxehallapp.bit.edu.cn/jwapp/?ticket=preset"], ""
                 )
             }
             return (200, [:], "school landing")

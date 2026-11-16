@@ -1,4 +1,4 @@
-import ScheduleContracts
+import ScheduleModels
 import ScheduleSharedStore
 import StorageCore
 
@@ -86,8 +86,8 @@ nonisolated enum PlatformScheduleSnapshotStorage {
     }()
 }
 
-nonisolated enum WatchSnapshotReceptionPolicy {
-    typealias ClearingBoundary = (revision: UInt64, generatedAt: Date)
+nonisolated enum WatchSnapshotReceptionGuide {
+    typealias ClearingBorder = (revision: UInt64, generatedAt: Date)
     static func accepts(
         receivedAt: ContinuousClock.Instant, afterClearingAt clearedAt: ContinuousClock.Instant?
     ) -> Bool {
@@ -95,7 +95,7 @@ nonisolated enum WatchSnapshotReceptionPolicy {
     }
 
     static func accepts(
-        _ snapshot: ScheduleExternalSnapshot, afterClearing cleared: ClearingBoundary?
+        _ snapshot: ScheduleExternalSnapshot, afterClearing cleared: ClearingBorder?
     ) -> Bool {
         guard let cleared else { return true }
         return snapshot.revision == 0 && cleared.revision == 0
@@ -108,7 +108,7 @@ actor WatchSnapshotPersistence {
     static let shared = WatchSnapshotPersistence()
     private let store: ScheduleExternalSnapshotStore
     private var clearedAt: ContinuousClock.Instant?
-    private var clearedVersion: WatchSnapshotReceptionPolicy.ClearingBoundary?
+    private var clearedVersion: WatchSnapshotReceptionGuide.ClearingBorder?
 
     init(store: ScheduleExternalSnapshotStore = PlatformScheduleSnapshotStorage.store) {
         self.store = store
@@ -121,13 +121,13 @@ actor WatchSnapshotPersistence {
     {
         guard !data.isEmpty else { return .failure(.noSnapshot) }
         guard
-            WatchSnapshotReceptionPolicy.accepts(
+            WatchSnapshotReceptionGuide.accepts(
                 receivedAt: receivedAt, afterClearingAt: clearedAt)
         else { return .failure(.staleSnapshot) }
         guard let snapshot = try? ScheduleExternalSnapshotCodec.decode(data) else {
             return .failure(.invalidPayload)
         }
-        guard WatchSnapshotReceptionPolicy.accepts(snapshot, afterClearing: clearedVersion)
+        guard WatchSnapshotReceptionGuide.accepts(snapshot, afterClearing: clearedVersion)
         else { return .failure(.staleSnapshot) }
         if let accountIdentifier,
             AccountStorageIdentity.stableToken(for: snapshot.studentID)
@@ -148,7 +148,7 @@ actor WatchSnapshotPersistence {
         let snapshot = store.load()
         let cleared = store.clearRetainingVersion()
         if cleared, let snapshot,
-            WatchSnapshotReceptionPolicy.accepts(snapshot, afterClearing: clearedVersion)
+            WatchSnapshotReceptionGuide.accepts(snapshot, afterClearing: clearedVersion)
         {
             clearedVersion = (snapshot.revision, snapshot.generatedAt)
         }

@@ -38,7 +38,7 @@ from swift_source_index import (
     local_member_calls,
     swift_code,
 )
-from validation_policy import coverage_registry_findings
+from validation_guide import coverage_registry_findings
 from swift_type_index import SwiftBindingTypes
 from network_capability_rules import FOUNDATION_COLLECTION_TYPES, NETWORK_SYSTEM_FUNCTIONS
 from validation_inputs import manifest_targets, read_manifest
@@ -62,7 +62,7 @@ from module_resource_facts import (
     type_aliases as type_aliases,
 )
 from module_import_rules import (
-    CROSS_BUSINESS_CONTRACTS as CROSS_BUSINESS_CONTRACTS,
+    CROSS_BUSINESS_SPECS as CROSS_BUSINESS_SPECS,
     FOUNDATIONAL_IMPORTS as FOUNDATIONAL_IMPORTS,
     IGNORED_IMPORTS as IGNORED_IMPORTS,
     LAYERS as LAYERS,
@@ -240,7 +240,7 @@ def service_resource_patterns(path):
     return patterns
 
 
-def service_boundary_errors(
+def service_border_errors(
     path: str,
     source: str,
     aliases: tuple = (),
@@ -269,21 +269,19 @@ def service_boundary_errors(
                 bindings.types, origin or path, call, bindings
             ) and not permitted("transport", offset=call["start"]):
                 line = source.encode()[: call["start"]].count(b"\n") + 1
-                errors.append(
-                    f"service boundary: {path}:{line}: use TransportCore network services"
-                )
+                errors.append(f"service border: {path}:{line}: use TransportCore network services")
     errors.extend(
-        f"service boundary: {path}:{line}: use TransportCore network services"
+        f"service border: {path}:{line}: use TransportCore network services"
         for line in implicit_file_accesses(source, POSIX_NETWORK_FUNCTIONS)
         if not permitted("transport", line=line)
     )
     errors.extend(
-        f"service boundary: {path}:{line}: keep subprocess execution in host tooling"
+        f"service border: {path}:{line}: keep subprocess execution in host tooling"
         for line in implicit_file_accesses(source, POSIX_PROCESS_FUNCTIONS)
     )
     if path.startswith("Modules/") and not path.startswith("Modules/StorageCore/"):
         errors.extend(
-            f"service boundary: {path}:{line}: inject host-selected file resources"
+            f"service border: {path}:{line}: inject host-selected file resources"
             for line in implicit_resource_accesses(
                 source,
                 "LocalAppFileService",
@@ -293,12 +291,12 @@ def service_boundary_errors(
             )
         )
     errors.extend(
-        f"service boundary: {path}:{line}: access files through AppFileService"
+        f"service border: {path}:{line}: access files through AppFileService"
         for line in implicit_file_accesses(source, call_context=call_context, origin=origin or path)
         if not permitted("files", line=line)
     )
     errors.extend(
-        f"service boundary: {path}:{line}: access files through AppFileService"
+        f"service border: {path}:{line}: access files through AppFileService"
         for line in file_member_accesses(
             source, properties=context[0], call_context=call_context, origin=origin or path
         )
@@ -306,7 +304,7 @@ def service_boundary_errors(
     )
     errors.extend(
         (
-            f"service boundary: "
+            f"service border: "
             f"{path}"
             f":"
             f"{line}"
@@ -319,7 +317,7 @@ def service_boundary_errors(
     )
     errors.extend(
         (
-            f"service boundary: "
+            f"service border: "
             f"{path}"
             f":"
             f"{line}"
@@ -366,7 +364,7 @@ def service_boundary_errors(
             ):
                 continue
             line = code.count("\n", 0, match.start()) + 1
-            errors.append(f"service boundary: {path}:{line}: {rule}: {match[0].strip()}")
+            errors.append(f"service border: {path}:{line}: {rule}: {match[0].strip()}")
     return errors
 
 
@@ -549,7 +547,7 @@ def _audit_module_unit(task: tuple) -> tuple[bool, list[str]]:
             ownership_errors(module, text, rel, context, unit_context[0], call_context=call_context)
         )
         errors.extend(
-            service_boundary_errors(rel, text, context, unit_context, call_context=call_context)
+            service_border_errors(rel, text, context, unit_context, call_context=call_context)
         )
     actual = imported_modules(source_root)
     for dependency in info["dependencies"] - actual.keys():
@@ -572,7 +570,7 @@ def _audit_native_unit(task: tuple) -> list[str]:
         unit_context = compilation_type_context(unit_index, rel, types=call_context.types)
         text = raw_map[rel]
         service_errors.extend(
-            service_boundary_errors(
+            service_border_errors(
                 rel,
                 text,
                 imported_aliases(text, aliases, module_aliases),
@@ -590,12 +588,12 @@ def main(shared_syntax: dict[str, dict] | None = None) -> int:
         package = read_manifest(root)
         targets = manifest_targets(package)
     except (OSError, ValueError, KeyError, TypeError) as error:
-        print(f"module-boundary: {error}", file=sys.stderr)
+        print(f"module-border: {error}", file=sys.stderr)
         return 1
 
     from network_capability_rules import business_methods, execution_index
     from validation_inputs import NATIVE_PRODUCT_ROOTS
-    from validation_test_areas import network_capability_findings, reachable_smoke_calls
+    from validation_test_areas import network_capability_findings, reachable_drill_calls
 
     modules = {name: info for name, info in targets.items() if info["path"].startswith("Modules/")}
     support = {
@@ -703,7 +701,7 @@ def main(shared_syntax: dict[str, dict] | None = None) -> int:
     workers = 2 if os.getenv("BIT101_AUDIT_BACKGROUND") == "1" else min(8, os.cpu_count() or 4)
     jobs: list[tuple] = [
         (business_methods, exec_network_index),
-        (reachable_smoke_calls, exec_network_index),
+        (reachable_drill_calls, exec_network_index),
         *((_audit_native_unit, task) for task in native_tasks),
         *((_audit_module_unit, task) for task in module_tasks),
     ]
@@ -743,10 +741,10 @@ def main(shared_syntax: dict[str, dict] | None = None) -> int:
     errors.extend(capability_errors)
     if errors:
         for error in errors:
-            print(f"module-boundary: {error}", file=sys.stderr)
+            print(f"module-border: {error}", file=sys.stderr)
         return 1
 
-    print(f"module-boundary: {len(modules)} module source roots and direct dependencies pass")
+    print(f"module-border: {len(modules)} module source roots and direct dependencies pass")
     return 0
 
 

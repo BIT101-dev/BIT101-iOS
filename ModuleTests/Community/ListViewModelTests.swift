@@ -13,37 +13,37 @@ import TransportCore
 
 @MainActor
 @Suite
-struct ListRequestGateTests {
+struct ListRequestLatchTests {
     @Test(.timeLimit(.minutes(1))) func observationHonorsCancellationAndReentry() async throws {
-        let gate = ListRequestGate<Int>()
-        let observation = Task { try await gate.waitUntilRequested() }
+        let latch = ListRequestLatch<Int>()
+        let observation = Task { try await latch.waitUntilRequested() }
         observation.cancel()
         await #expect(throws: CancellationError.self) { try await observation.value }
-        let request = Task { try await gate.request() }
-        try await gate.waitUntilRequested()
-        gate.finish(41)
+        let request = Task { try await latch.request() }
+        try await latch.waitUntilRequested()
+        latch.finish(41)
         #expect(try await request.value == 41)
     }
 
     @Test(.timeLimit(.minutes(1))) func concurrentRequestsReceiveTheSameCompletion() async throws {
-        let gate = ListRequestGate<Int>()
-        let first = Task { try await gate.request() }
-        let second = Task { try await gate.request() }
-        try await gate.waitUntilRequested(count: 2)
-        gate.finish(41)
+        let latch = ListRequestLatch<Int>()
+        let first = Task { try await latch.request() }
+        let second = Task { try await latch.request() }
+        try await latch.waitUntilRequested(count: 2)
+        latch.finish(41)
         #expect(try await first.value == 41)
         #expect(try await second.value == 41)
     }
 
     @Test(.timeLimit(.minutes(1))) func timeoutReleasesEveryRequest() async throws {
-        let gate = ListRequestGate<Int>(timeout: .milliseconds(20))
-        let requests = [Task { try await gate.request() }, Task { try await gate.request() }]
+        let latch = ListRequestLatch<Int>(timeout: .milliseconds(20))
+        let requests = [Task { try await latch.request() }, Task { try await latch.request() }]
         for request in requests {
             await #expect(throws: URLError.self) { try await request.value }
         }
-        let retry = Task { try await gate.request() }
-        try await gate.waitUntilRequested()
-        gate.finish(42)
+        let retry = Task { try await latch.request() }
+        try await latch.waitUntilRequested()
+        latch.finish(42)
         #expect(try await retry.value == 42)
     }
 }
@@ -264,16 +264,16 @@ struct GalleryPaginationTests {
         await model.refresh(feed: .newest)
         await model.loadMoreIfNeeded(for: .newest, currentPoster: listPoster(9))
         let previous = model.state(for: .newest)
-        let gate = ListRequestGate<[CommunityPoster]>()
-        service.request = { _ in try await gate.request() }
+        let latch = ListRequestLatch<[CommunityPoster]>()
+        service.request = { _ in try await latch.request() }
         let earlier = Task { await model.refresh(feed: .newest) }
-        try await gate.waitUntilRequested()
+        try await latch.waitUntilRequested()
         service.request = { _ in
             if fails { throw URLError(.timedOut) }
             return [listPoster(11)]
         }
         await model.enqueueComposerRefresh().value
-        gate.finish([listPoster(1)])
+        latch.finish([listPoster(1)])
         await earlier.value
         let current = model.state(for: .newest)
         #expect(model.selectedFeed == .newest && current.status == .loaded)
@@ -283,17 +283,17 @@ struct GalleryPaginationTests {
 
     @Test(.timeLimit(.minutes(1)), arguments: [false, true])
     func repeatedInteractionsSharePage(pagination: Bool) async throws {
-        let gate = ListRequestGate<[CommunityPoster]>()
+        let latch = ListRequestLatch<[CommunityPoster]>()
         let service = PagingGalleryService()
         service.request = { _ in [listPoster(1)] }
         let model = GalleryViewModel(service: service)
         if pagination { await model.refresh(feed: .newest) }
-        service.request = { _ in try await gate.request() }
+        service.request = { _ in try await latch.request() }
         let first =
             pagination
             ? model.enqueueLoadMore(for: .newest, currentPoster: listPoster(1))
             : model.enqueueRefresh(for: .newest)
-        try await gate.waitUntilRequested()
+        try await latch.waitUntilRequested()
         let second =
             pagination
             ? model.enqueueLoadMore(for: .newest, currentPoster: listPoster(1))
@@ -310,7 +310,7 @@ struct GalleryPaginationTests {
             pagination
                 ? model.state(for: .newest).isLoadingMore
                 : model.state(for: .newest).status == .loading)
-        gate.finish([listPoster(2)])
+        latch.finish([listPoster(2)])
         await first.value
         await observer.value
         #expect(finished)
@@ -348,19 +348,19 @@ struct GalleryPaginationTests {
 
     @Test(.timeLimit(.minutes(1)))
     func closingSearchCancelsQueuedRequest() async throws {
-        let gate = ListRequestGate<[CommunityPoster]>()
+        let latch = ListRequestLatch<[CommunityPoster]>()
         let service = PagingGalleryService()
         var cancelled = false
         service.request = { _ in
-            let result = try await gate.request()
+            let result = try await latch.request()
             cancelled = Task.isCancelled
             return result
         }
         let model = GalleryViewModel(service: service)
         let request = model.enqueueSearch()
-        try await gate.waitUntilRequested()
+        try await latch.waitUntilRequested()
         model.cancelSearchOperations()
-        gate.finish([listPoster(1)])
+        latch.finish([listPoster(1)])
         await request.value
         #expect(cancelled && model.searchState.status == .idle && model.searchState.posters.isEmpty)
     }
@@ -381,14 +381,14 @@ struct GalleryPaginationTests {
 
     @Test(.timeLimit(.minutes(1)), arguments: [GalleryFeedKind.newest, .recommend])
     func ownerExitCancelsQueuedRequests(feed: GalleryFeedKind) async throws {
-        let gate = ListRequestGate<[CommunityPoster]>()
+        let latch = ListRequestLatch<[CommunityPoster]>()
         let service = PagingGalleryService()
         var cancelled = false
         var finished = false
         var requests: [Int] = []
         service.request = { page in
             requests.append(page)
-            let result = try await gate.request()
+            let result = try await latch.request()
             cancelled = Task.isCancelled
             finished = true
             return result
@@ -399,9 +399,9 @@ struct GalleryPaginationTests {
         }
         let model = GalleryViewModel(service: service)
         model.enqueueRefresh(for: feed)
-        try await gate.waitUntilRequested()
+        try await latch.waitUntilRequested()
         model.cancelPendingOperations()
-        gate.finish([listPoster(1)])
+        latch.finish([listPoster(1)])
         try await waitForTestEvent { finished }
         #expect(cancelled)
         #expect(model.state(for: feed).status == .idle)
@@ -420,10 +420,10 @@ struct GalleryPaginationTests {
         await model.loadMoreIfNeeded(for: .newest, currentPoster: listPoster(2))
         let previous = model.state(for: .newest)
         #expect(previous.nextPage == 3 && !previous.canLoadMore)
-        let gate = ListRequestGate<[CommunityPoster]>()
-        service.request = { _ in try await gate.request() }
+        let latch = ListRequestLatch<[CommunityPoster]>()
+        service.request = { _ in try await latch.request() }
         let refresh = model.enqueueRefresh(for: .newest)
-        try await gate.waitUntilRequested()
+        try await latch.waitUntilRequested()
         model.cancelPendingOperations()
         let restored = model.state(for: .newest)
         #expect(restored.posters == previous.posters && restored.posterIDs == previous.posterIDs)
@@ -432,7 +432,7 @@ struct GalleryPaginationTests {
         #expect(
             restored.needsContinuation == previous.needsContinuation && restored.status == .loaded)
         #expect(!restored.isLoadingMore)
-        gate.finish([listPoster(99)])
+        latch.finish([listPoster(99)])
         await refresh.value
         await model.loadMoreIfNeeded(for: .newest, currentPoster: listPoster(2))
         #expect(service.pages == [0, 1, 2, 0])
@@ -441,12 +441,12 @@ struct GalleryPaginationTests {
 
     @Test(.timeLimit(.minutes(1)))
     func prefetchCoordinatorReleasesDuringRequest() async throws {
-        let gate = ListRequestGate<[CommunityPoster]>()
+        let latch = ListRequestLatch<[CommunityPoster]>()
         let service = PagingGalleryService()
         var cancelled = false
         var finished = false
         service.recommend = { page in
-            let posters = try await gate.request()
+            let posters = try await latch.request()
             cancelled = Task.isCancelled
             finished = true
             return .init(items: posters, nextSourcePage: page + 1, canLoadMore: true)
@@ -454,10 +454,10 @@ struct GalleryPaginationTests {
         var coordinator: GalleryRecommendPrefetchCoordinator? = .init(service: service)
         weak let released = coordinator
         coordinator?.start(from: 0)
-        try await gate.waitUntilRequested()
+        try await latch.waitUntilRequested()
         coordinator = nil
         #expect(released == nil)
-        gate.finish([])
+        latch.finish([])
         try await waitForTestEvent { finished }
         #expect(cancelled)
     }
@@ -527,18 +527,18 @@ struct GalleryPaginationTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func refreshedFeedWinsOverDelayedPagination() async throws {
-        let gate = ListRequestGate<[CommunityPoster]>()
+        let latch = ListRequestLatch<[CommunityPoster]>()
         let service = PagingGalleryService()
-        service.request = { page in page == 0 ? [listPoster(1)] : try await gate.request() }
+        service.request = { page in page == 0 ? [listPoster(1)] : try await latch.request() }
         let model = GalleryViewModel(service: service)
         await model.refresh(feed: .newest)
         let pending = Task {
             await model.loadMoreIfNeeded(for: .newest, currentPoster: listPoster(1))
         }
-        try await gate.waitUntilRequested()
+        try await latch.waitUntilRequested()
         service.request = { _ in [listPoster(3)] }
         await model.refresh(feed: .newest)
-        gate.finish([listPoster(2)])
+        latch.finish([listPoster(2)])
         await pending.value
         #expect(model.state(for: .newest).posters.map(\.id) == [3])
         #expect(model.state(for: .newest).nextPage == 1)
@@ -616,20 +616,20 @@ struct GalleryPaginationTests {
 
     @Test(.timeLimit(.minutes(1)), arguments: [GalleryFeedKind.newest, .bot, .recommend])
     func cancelledFeedRequestRestoresState(feed: GalleryFeedKind) async throws {
-        let gate = ListRequestGate<[CommunityPoster]>()
+        let latch = ListRequestLatch<[CommunityPoster]>()
         let service = PagingGalleryService()
-        service.request = { _ in try await gate.request() }
+        service.request = { _ in try await latch.request() }
         service.bot = { page in
-            .init(items: try await gate.request(), nextSourcePage: page + 1, canLoadMore: false)
+            .init(items: try await latch.request(), nextSourcePage: page + 1, canLoadMore: false)
         }
         service.recommend = { page in
-            .init(items: try await gate.request(), nextSourcePage: page + 1, canLoadMore: false)
+            .init(items: try await latch.request(), nextSourcePage: page + 1, canLoadMore: false)
         }
         let model = GalleryViewModel(service: service)
         let pending = Task { await model.refresh(feed: feed) }
-        try await gate.waitUntilRequested()
+        try await latch.waitUntilRequested()
         pending.cancel()
-        gate.finish([listPoster(1)])
+        latch.finish([listPoster(1)])
         await pending.value
         #expect(model.state(for: feed).status == .idle)
         #expect(model.state(for: feed).posters.isEmpty)
@@ -637,15 +637,15 @@ struct GalleryPaginationTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func cancelledReplacementSearchReturnsSceneIdle() async throws {
-        let gate = ListRequestGate<[CommunityPoster]>()
+        let latch = ListRequestLatch<[CommunityPoster]>()
         let service = PagingGalleryService()
-        service.request = { _ in try await gate.request() }
+        service.request = { _ in try await latch.request() }
         let model = GalleryViewModel(service: service)
         let pending = Task { await model.performSearch() }
-        try await gate.waitUntilRequested()
+        try await latch.waitUntilRequested()
         service.request = { _ in throw CancellationError() }
         await model.performSearch()
-        gate.finish([listPoster(1)])
+        latch.finish([listPoster(1)])
         await pending.value
         #expect(model.searchState.status == .idle)
         #expect(model.searchState.posters.isEmpty)
@@ -654,17 +654,17 @@ struct GalleryPaginationTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func latestSearchWinsOverDelayedResults() async throws {
-        let gate = ListRequestGate<[CommunityPoster]>()
+        let latch = ListRequestLatch<[CommunityPoster]>()
         let service = PagingGalleryService()
-        service.request = { _ in try await gate.request() }
+        service.request = { _ in try await latch.request() }
         let model = GalleryViewModel(service: service)
         model.searchQuery.text = "first"
         let pending = Task { await model.performSearch() }
-        try await gate.waitUntilRequested()
+        try await latch.waitUntilRequested()
         service.request = { _ in [listPoster(2)] }
         model.searchQuery.text = "second"
         await model.performSearch()
-        gate.finish([listPoster(1)])
+        latch.finish([listPoster(1)])
         await pending.value
         #expect(model.searchState.posters.map(\.id) == [2])
         #expect(model.searchQuery.text == "second")

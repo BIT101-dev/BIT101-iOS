@@ -12,20 +12,20 @@ import os
 @testable import MineFeature
 @testable import PaperFeature
 
-extension GalleryStateContractTests {
+extension GalleryStateSpecTests {
     @Test(.timeLimit(.minutes(1)))
     func subscriptionRefreshSupersedesOlderNextPage() async throws {
         let service = Subscriptions()
         service.pages[0] = [subscription(1)]
         let model = GallerySubscriptionsViewModel(service: service)
         await model.refresh()
-        let gate = ListRequestGate<[GallerySubscription]>()
-        service.gate = gate
+        let latch = ListRequestLatch<[GallerySubscription]>()
+        service.latch = latch
         let page = Task { await model.loadMore() }
-        try await gate.waitUntilRequested()
+        try await latch.waitUntilRequested()
         service.pages[0] = [subscription(2)]
         await model.refresh()
-        gate.finish([subscription(3)])
+        latch.finish([subscription(3)])
         await page.value
         #expect(model.items.map(\.id) == [2] && model.status == .loaded && !model.isLoadingMore)
         service.failedPage = 0

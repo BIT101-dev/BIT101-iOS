@@ -23,22 +23,22 @@ import UIKit
 @MainActor
 struct NetworkEvidenceProjectionTests {
     #if DEBUG
-    @Test func feedbackSmokeRequiresEveryCleanup() throws {
+    @Test func feedbackDrillRequiresEveryCleanup() throws {
         let fields = ["ok", "recordVerified", "temporaryRecordRemoved", "quotaReserved"]
         let valid = Dictionary(uniqueKeysWithValues: fields.map { ($0, true) })
-        try FeedbackSubmissionClient.validateSmokeResponse(JSONEncoder().encode(valid))
+        try FeedbackSubmissionClient.validateDrillResponse(JSONEncoder().encode(valid))
         for field in fields {
             var missing = valid
             missing.removeValue(forKey: field)
             do {
-                try FeedbackSubmissionClient.validateSmokeResponse(
+                try FeedbackSubmissionClient.validateDrillResponse(
                     JSONEncoder().encode(missing))
                 Issue.record("响应需要全部验收字段。")
             } catch { #expect(error.localizedDescription.contains(field)) }
             var rejected = valid
             rejected[field] = false
             #expect(throws: (any Error).self) {
-                try FeedbackSubmissionClient.validateSmokeResponse(
+                try FeedbackSubmissionClient.validateDrillResponse(
                     JSONEncoder().encode(rejected))
             }
         }
@@ -47,16 +47,16 @@ struct NetworkEvidenceProjectionTests {
 
     @Test func communityConfigUsesAccount() throws {
         let request = try JSONDecoder().decode(
-            ReleaseNetworkSmokeLaunchRequest.self,
+            ReleaseNetworkDrillLaunchRequest.self,
             from: Data(
-                #"{"scope":"bit101","runID":"configuration","capture":"communityFixtures"}"#.utf8))
-        #expect(request.scope == .bit101 && request.capture == .communityFixtures)
-        let value = NetworkSmokeCommunityConfiguration(
+                #"{"scope":"bit101","runID":"configuration","capture":"communityPresets"}"#.utf8))
+        #expect(request.scope == .bit101 && request.capture == .communityPresets)
+        let value = NetworkDrillCommunityConfiguration(
             accountID: 7, followTarget: 8,
-            fixtures: .init(posterID: 41, courseID: 43, courseNumber: "CS-001", paperID: 42))
+            presets: .init(posterID: 41, courseID: 43, courseNumber: "CS-001", paperID: 42))
         let restored = try JSONDecoder().decode(
-            NetworkSmokeCommunityConfiguration.self, from: JSONEncoder().encode(value))
-        #expect(restored.accountID == 7 && restored.followTarget == 8 && restored.fixtures.isValid)
+            NetworkDrillCommunityConfiguration.self, from: JSONEncoder().encode(value))
+        #expect(restored.accountID == 7 && restored.followTarget == 8 && restored.presets.isValid)
     }
 
     @Test func schoolBusinessSelectorsEvidence() throws {
@@ -74,7 +74,7 @@ struct NetworkEvidenceProjectionTests {
         let url = try #require(request.url)
         let response = try #require(
             HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
-        let evidence = NetworkSmokeHTTPRequestEvidence(request: request, response: response)
+        let evidence = NetworkDrillHTTPRequestEvidence(request: request, response: response)
         #expect(
             evidence.query == [
                 "dicCode": "48682", "SFSY": "1", "GPA": "1", "appName": "wdkbby", "EMAP_LANG": "zh",
@@ -85,26 +85,26 @@ struct NetworkEvidenceProjectionTests {
         #expect(evidence.finalQuery == evidence.query)
     }
 
-    @Test("Probe identities stay separate from display labels")
-    func probeIdentitiesUseCanonicalMachineValues() throws {
-        let identities = NetworkSmokeProbe.allCases.map(\.rawValue)
+    @Test("Ping identities stay separate from display labels")
+    func pingIdentitiesUseCanonicalMachineValues() throws {
+        let identities = NetworkDrillPing.allCases.map(\.rawValue)
         #expect(Set(identities).count == identities.count)
         #expect(identities.allSatisfy { $0.utf8.allSatisfy { $0 < 128 } })
         #expect(
             Set(identities)
                 == Set(
-                    NetworkSmokeScope.all.requiredProbes
-                        + NetworkSmokeScope.communityWrites.requiredProbes
-                        + NetworkSmokeScope.all.exemptedProbes.keys))
-        #expect(NetworkSmokeProbe.galleryNewest.rawValue == "gallery.newest")
-        #expect(NetworkSmokeProbe.galleryNewest.displayName == "话廊最新列表")
+                    NetworkDrillScope.all.requiredPings
+                        + NetworkDrillScope.communityWrites.requiredPings
+                        + NetworkDrillScope.all.exemptedPings.keys))
+        #expect(NetworkDrillPing.galleryNewest.rawValue == "gallery.newest")
+        #expect(NetworkDrillPing.galleryNewest.displayName == "话廊最新列表")
         #expect(
-            GalleryMessageType.allCases.map(NetworkSmokeProbe.message).map(\.rawValue) == [
+            GalleryMessageType.allCases.map(NetworkDrillPing.message).map(\.rawValue) == [
                 "message.comment", "message.like", "message.follow", "message.subscription",
                 "message.system",
             ])
         #expect(
-            PaperSortOrder.allCases.map(NetworkSmokeProbe.paperSort).map(\.rawValue) == [
+            PaperSortOrder.allCases.map(NetworkDrillPing.paperSort).map(\.rawValue) == [
                 "paper.list.newest", "paper.list.like", "paper.list.comment",
             ])
     }
@@ -117,11 +117,11 @@ struct NetworkEvidenceProjectionTests {
         let url = try #require(request.url)
         let response = try #require(
             HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
-        let projection = NetworkSmokeHTTPRequestEvidence(request: request, response: response)
+        let projection = NetworkDrillHTTPRequestEvidence(request: request, response: response)
         #expect(projection.query == ["detail": "true", "token": "[REDACTED]"])
         let encoded = try JSONEncoder().encode(projection)
         #expect(
-            try JSONDecoder().decode(NetworkSmokeHTTPRequestEvidence.self, from: encoded).query
+            try JSONDecoder().decode(NetworkDrillHTTPRequestEvidence.self, from: encoded).query
                 == projection.query)
         #expect(!String(decoding: encoded, as: UTF8.self).contains("secret"))
         let metadata = try #require(
@@ -158,9 +158,9 @@ struct NetworkEvidenceProjectionTests {
             HTTPURLResponse(url: finalURL, statusCode: 200, httpVersion: nil, headerFields: nil))
         let transport = FinalRequestTransport(
             base: StubTransport(result: .success((Data(), response))), finalRequest: finalRequest)
-        var captured: NetworkSmokeHTTPRequestEvidence?
+        var captured: NetworkDrillHTTPRequestEvidence?
         try await HTTPRequestEvidenceContext.$didReceive.withValue({ request, response in
-            captured = await NetworkSmokeHTTPRequestEvidence.capture(
+            captured = await NetworkDrillHTTPRequestEvidence.capture(
                 request: request, response: response.response, body: response.data,
                 finalRequest: response.finalRequest)
         }) {
@@ -182,11 +182,11 @@ struct NetworkEvidenceProjectionTests {
             (#"[{"id":3,"text":"secret"},{"id":9,"text":"private"}]"#, .some("3")),
             ("{}", nil), ("invalid", nil),
         ], ["poster1", "comment2", "private"])
-    func requestEvidenceRecordsObjects(fixture: (String, String?), object: String) async throws {
+    func requestEvidenceRecordsObjects(preset: (String, String?), object: String) async throws {
         let response = try #require(
             HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
         let client = HTTPClient(
-            transport: StubTransport(result: .success((Data(fixture.0.utf8), response))),
+            transport: StubTransport(result: .success((Data(preset.0.utf8), response))),
             observer: nil)
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -194,14 +194,14 @@ struct NetworkEvidenceProjectionTests {
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "obj": object, "text": "secret", "password": "private",
         ])
-        var captured: NetworkSmokeHTTPRequestEvidence?
+        var captured: NetworkDrillHTTPRequestEvidence?
         try await HTTPRequestEvidenceContext.$didReceive.withValue({ request, response in
-            captured = await NetworkSmokeHTTPRequestEvidence.capture(
+            captured = await NetworkDrillHTTPRequestEvidence.capture(
                 request: request, response: response.response, body: response.data,
                 finalRequest: response.finalRequest)
         }) { _ = try await client.send(request) }
         let evidence = try #require(captured)
-        #expect(evidence.responseMinimumID == fixture.1)
+        #expect(evidence.responseMinimumID == preset.1)
         #expect(evidence.query == ["obj": object == "private" ? "[REDACTED]" : object])
         let encoded = String(decoding: try JSONEncoder().encode(evidence), as: UTF8.self)
         #expect(!encoded.contains("secret") && !encoded.contains("private"))
@@ -211,7 +211,7 @@ struct NetworkEvidenceProjectionTests {
         arguments: ["0", "99"],
         ["query", "form", "redirect", "sensitive-form", "query-json-sensitive"])
     func requestEvidencePreservesParameterAmbiguity(value: String, location: String) throws {
-        let url = AppURL.required("https://example.invalid/probe?page=0&token=secret")
+        let url = AppURL.required("https://example.invalid/ping?page=0&token=secret")
         var request = URLRequest(url: url)
         if location == "query" {
             request.url = AppURL.required(url.absoluteString + "&page=\(value)&token=secret")
@@ -237,7 +237,7 @@ struct NetworkEvidenceProjectionTests {
         let finalURL = try #require(finalRequest.url)
         let response = try #require(
             HTTPURLResponse(url: finalURL, statusCode: 200, httpVersion: nil, headerFields: nil))
-        let evidence = NetworkSmokeHTTPRequestEvidence(
+        let evidence = NetworkDrillHTTPRequestEvidence(
             request: request, response: response, finalRequest: finalRequest)
         let key =
             location == "form"
@@ -250,13 +250,13 @@ struct NetworkEvidenceProjectionTests {
         let encoded = try JSONEncoder().encode(evidence)
         #expect(!String(decoding: encoded, as: UTF8.self).contains("secret"))
         #expect(
-            try JSONDecoder().decode(NetworkSmokeHTTPRequestEvidence.self, from: encoded)
+            try JSONDecoder().decode(NetworkDrillHTTPRequestEvidence.self, from: encoded)
                 .finalAmbiguousParameters == ambiguous)
     }
 
     @Test func requestEvidencePreservesBusinessSelectors() throws {
         let url = AppURL.required(
-            "https://example.invalid/probe?search=BIT101&hide_bot=true&XXXQDM=campus&token=secret")
+            "https://example.invalid/ping?search=BIT101&hide_bot=true&XXXQDM=campus&token=secret")
         let response = try #require(
             HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
         var request = URLRequest(url: url)
@@ -264,7 +264,7 @@ struct NetworkEvidenceProjectionTests {
         request.setValue(
             "application/x-www-form-urlencoded; charset=utf-8", forHTTPHeaderField: "Content-Type")
         request.httpBody = Data("XNXQDM=2025-2026-1&JXLDM=B%2B%26+Room&password=secret".utf8)
-        let evidence = NetworkSmokeHTTPRequestEvidence(request: request, response: response)
+        let evidence = NetworkDrillHTTPRequestEvidence(request: request, response: response)
         #expect(
             evidence.query == [
                 "search": "BIT101", "hide_bot": "true", "XXXQDM": "campus", "XNXQDM": "2025-2026-1",
@@ -278,12 +278,12 @@ struct NetworkEvidenceProjectionTests {
             """
             .utf8)
         #expect(
-            NetworkSmokeHTTPRequestEvidence(request: request, response: response).query == [
+            NetworkDrillHTTPRequestEvidence(request: request, response: response).query == [
                 "search": "BIT101", "hide_bot": "true", "XXXQDM": "campus", "XNXQDM": "2025-2026-1",
                 "token": "[REDACTED]",
             ])
         #expect(
-            NetworkSmokeHTTPRequestEvidence(request: request, response: response).bodyParameterNames
+            NetworkDrillHTTPRequestEvidence(request: request, response: response).bodyParameterNames
                 == ["password", "requestParamStr", "requestParamStr.XNXQDM", "requestParamStr.ZC"])
         #expect(
             !String(decoding: try JSONEncoder().encode(evidence), as: UTF8.self).contains("secret"))
@@ -297,7 +297,7 @@ struct NetworkEvidenceProjectionTests {
                 .utf8)
         let response = try #require(
             HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
-        let evidence = NetworkSmokeHTTPRequestEvidence(request: request, response: response)
+        let evidence = NetworkDrillHTTPRequestEvidence(request: request, response: response)
         #expect(evidence.query == ["obj": "paper1", "search": "BIT101", "page": "2"])
         #expect(evidence.bodyParameterNames == ["anonymous", "obj", "page", "password", "search"])
         #expect(evidence.finalBodyParameterNames == evidence.bodyParameterNames)
@@ -314,7 +314,7 @@ struct NetworkEvidenceProjectionTests {
             (#"{"obj":"paper1","first":{"id":1},"second":{"id":2},"text":"{\"id\":3}"}"#, []),
             (#"{"obj":"paper1","text":"quote\" and brace }"}"#, []),
         ], [false, true])
-    func requestEvidencePreservesJSONKeyAmbiguity(fixture: (String, [String]), redirected: Bool)
+    func requestEvidencePreservesJSONKeyAmbiguity(preset: (String, [String]), redirected: Bool)
         throws
     {
         let response = try #require(
@@ -322,13 +322,13 @@ struct NetworkEvidenceProjectionTests {
         let original = URLRequest(url: url)
         var request = original
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = Data(fixture.0.utf8)
-        let evidence = NetworkSmokeHTTPRequestEvidence(
+        request.httpBody = Data(preset.0.utf8)
+        let evidence = NetworkDrillHTTPRequestEvidence(
             request: redirected ? original : request, response: response,
             finalRequest: redirected ? request : nil)
-        #expect(evidence.finalAmbiguousParameters == (fixture.1.isEmpty ? nil : fixture.1))
-        #expect(evidence.ambiguousParameters == (redirected || fixture.1.isEmpty ? nil : fixture.1))
-        for key in fixture.1 { #expect(evidence.finalQuery[key] == nil) }
+        #expect(evidence.finalAmbiguousParameters == (preset.1.isEmpty ? nil : preset.1))
+        #expect(evidence.ambiguousParameters == (redirected || preset.1.isEmpty ? nil : preset.1))
+        for key in preset.1 { #expect(evidence.finalQuery[key] == nil) }
     }
 
     @Test(arguments: [
@@ -343,7 +343,7 @@ struct NetworkEvidenceProjectionTests {
         request.httpBody = Data(try #require(form.percentEncodedQuery).utf8)
         let response = try #require(
             HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
-        let evidence = NetworkSmokeHTTPRequestEvidence(request: request, response: response)
+        let evidence = NetworkDrillHTTPRequestEvidence(request: request, response: response)
         #expect(evidence.ambiguousParameters == ["XNXQDM"] && evidence.query["XNXQDM"] == nil)
     }
 
@@ -354,13 +354,13 @@ struct NetworkEvidenceProjectionTests {
             (#"{"courses":[{"id":41,"name":"secret"},{"id":43}]}"#, .some(["41", "43"])),
             (#"{"courses":[{"id":true}]}"#, nil), (#"{"courses":[{"id":0}]}"#, nil), ("{}", nil),
         ])
-    func requestEvidenceBindsContent(fixture: (String, [String]?)) async throws {
+    func requestEvidenceBindsContent(preset: (String, [String]?)) async throws {
         let url = AppURL.required("https://zy-eclass.bit.edu.cn/api/my-courses")
         let response = try #require(
             HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
-        let evidence = await NetworkSmokeHTTPRequestEvidence.capture(
-            request: URLRequest(url: url), response: response, body: Data(fixture.0.utf8))
-        #expect(evidence.responseCourseIDs == fixture.1)
+        let evidence = await NetworkDrillHTTPRequestEvidence.capture(
+            request: URLRequest(url: url), response: response, body: Data(preset.0.utf8))
+        #expect(evidence.responseCourseIDs == preset.1)
         #expect(
             !String(decoding: try JSONEncoder().encode(evidence), as: UTF8.self).contains("secret"))
     }
@@ -376,9 +376,9 @@ struct NetworkEvidenceProjectionTests {
             base: StubTransport(result: .success((Data(), response))),
             finalRequest: URLRequest(url: target))
         let client = HTTPClient(transport: ForwardingTransport(base: base), observer: nil)
-        var evidence: NetworkSmokeHTTPRequestEvidence?
+        var evidence: NetworkDrillHTTPRequestEvidence?
         try await HTTPRequestEvidenceContext.$didReceive.withValue({ request, response in
-            evidence = await NetworkSmokeHTTPRequestEvidence.capture(
+            evidence = await NetworkDrillHTTPRequestEvidence.capture(
                 request: request, response: response.response, body: response.data,
                 finalRequest: response.finalRequest)
         }) { _ = try await client.send(request) }
@@ -391,7 +391,7 @@ struct NetworkEvidenceProjectionTests {
             captured.query["obj"] == "paper1"
                 && captured.finalQuery == ["obj": "paper2", "token": "[REDACTED]"])
         #expect(
-            NetworkSmokeHTTPRequestEvidence(request: request, response: response).finalMethod == "")
+            NetworkDrillHTTPRequestEvidence(request: request, response: response).finalMethod == "")
     }
 
     private let url = AppURL.required("https://example.invalid/module-test")
@@ -406,26 +406,26 @@ struct NetworkEvidenceProjectionTests {
             e\":\"private content\"}
             """
             .utf8)
-        let evidence = await NetworkSmokeHTTPRequestEvidence.capture(
+        let evidence = await NetworkDrillHTTPRequestEvidence.capture(
             request: URLRequest(url: url), response: response, body: body)
         let configuration = try #require(evidence.responseConfiguration)
         #expect(
             configuration.enabled == enabled && configuration.noticeID == "maintenance"
                 && Data(base64Encoded: configuration.content) == body)
-        let changed = await NetworkSmokeHTTPRequestEvidence.capture(
+        let changed = await NetworkDrillHTTPRequestEvidence.capture(
             request: URLRequest(url: url), response: response, body: body + Data(" ".utf8))
         #expect(changed.responseConfiguration?.content != configuration.content)
     }
     @Test(arguments: ["limit", "claim_id", "tags"])
     func requestEvidenceKeepsUnexpectedNames(key: String) throws {
-        let url = AppURL.required("https://example.invalid/probe?\(key)=secret&\(key)=private")
+        let url = AppURL.required("https://example.invalid/ping?\(key)=secret&\(key)=private")
         let response = try #require(
             HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
-        let evidence = NetworkSmokeHTTPRequestEvidence(
+        let evidence = NetworkDrillHTTPRequestEvidence(
             request: URLRequest(url: url), response: response)
         #expect(evidence.ambiguousParameters == [key])
-        let singleURL = AppURL.required("https://example.invalid/probe?\(key)=secret")
-        let single = NetworkSmokeHTTPRequestEvidence(
+        let singleURL = AppURL.required("https://example.invalid/ping?\(key)=secret")
+        let single = NetworkDrillHTTPRequestEvidence(
             request: URLRequest(url: singleURL), response: response)
         #expect(single.query == [key: "[REDACTED]"])
         #expect(

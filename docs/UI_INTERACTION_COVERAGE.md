@@ -82,7 +82,7 @@ UIKit 控件按构造类型、继承或别名进入源码清单，运行检查�
 | `LandscapeLayoutUITests/testRejectedSchoolCaptchaRequiresChallenge` | 图形验证码失败后结束挑战、保留拒绝提示与重新发起 |
 | `LandscapeLayoutUITests/testClassroomSmsUsesNativeDestination` | 空教室入口触发短信验证、当前页面承载验证、验证后续接查询与分区保持 |
 | `LandscapeLayoutUITests/testClassroomLoadingKeepsThePageBackground` | 宽幅空教室首次查询期间，比较侧栏和空结果区域的实际背景像素并记录截图 |
-| `LandscapeLayoutUITests/testLandscapeEdgesAndColumnBoundaries` | 横屏课表及悬浮按钮的底部安全区边缘、各页统一分栏位置、Duo 系统分隔位置与顶部标准间距，iPad 双横屏方向复验 |
+| `LandscapeLayoutUITests/testLandscapeEdgesAndColumnBorders` | 横屏课表及悬浮按钮的底部安全区边缘、各页统一分栏位置、Duo 系统分隔位置与顶部标准间距，iPad 双横屏方向复验 |
 | `LandscapeLayoutUITests/testCompactWindowKeepsSystemBars` | 紧凑窗口原生主导航及分组行边缘、顶部标准间距、竖屏课表及悬浮操作底部间距与实际截图；课表 / DDL / 空教室切换时核对可见列表刷新行与时间文字的顶部边缘，空教室节次筛选整页进入及返回后再次核对 |
 | `LandscapeLayoutUITests/testWindowChangesKeepInsets` | 连续展开、折叠及重新展开，紧凑列表安全范围及宽幅浏览列表按系统分隔位置恢复 |
 | `LandscapeLayoutUITests/testLandscapeDetailBackUseRightPanePane` | 右栏左上侧返回键、成绩排序返回占位、空教室节次筛选右栏呈现、选择、横竖屏导航续接及返回查询结果 |
@@ -230,7 +230,7 @@ UIKit 控件按构造类型、继承或别名进入源码清单，运行检查�
 | `BIT101_UI_TEST_MEDIA=1` | 合成 PNG、帖子 / 评论 / 头像图片、Editor.js 正文图片与链接、带图片的两类草稿；第一次上传失败，第二次成功 |
 | `BIT101_UI_TEST_FAILURE_ONCE=1` | 课程、话题和文章首次请求失败，随后重试成功 |
 | `BIT101_UI_TEST_UPDATE=new/current` | App Store 查询返回新版本 / 当前版本固定结果 |
-| `BIT101_UI_TEST_DDL_FIXTURE=sources/overdue` | 学校双来源 / 滞留范围空状态与持久化 |
+| `BIT101_UI_TEST_DDL_PRESET=sources/overdue` | 学校双来源 / 滞留范围空状态与持久化 |
 | `BIT101_UI_TEST_TAB=schedule/map/gallery/home/mine` | 初始 Tab 场景，减少重复页面往返 |
 | `BIT101_UI_TEST_SETTINGS=calendar/ddl/gallery/account/about` | 初始设置页场景，各设置入口保留实际点击覆盖 |
 | `BIT101_UI_TEST_COURSE_COMMENT_RECOVERY=1` | 评论首屏等待控制通道释放后返回故障，原位重试恢复；历史成绩独立加载 |

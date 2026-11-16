@@ -2,13 +2,13 @@ import UIKit
 import XCTest
 
 extension LandscapeLayoutUITests {
-    @MainActor @objc func testLandscapeEdgesAndColumnBoundaries() throws {
+    @MainActor @objc func testLandscapeEdgesAndColumnBorders() throws {
         let rotates = UIDevice.current.userInterfaceIdiom != .phone
         if rotates { XCUIDevice.shared.orient(to: .landscapeLeft) }
         defer { if rotates { XCUIDevice.shared.orient(to: .portrait) } }
         for style in ["Light", "Dark"] {
             app = configureApp(
-                resetStorage: true, userInterfaceStyle: style, ddlFixture: "sources", content: true,
+                resetStorage: true, userInterfaceStyle: style, ddlPreset: "sources", content: true,
                 animations: true, school: true)
             if !supportsLandscapeWindow {
                 assertCompactNavigation(requiresSections: true)
@@ -284,7 +284,7 @@ extension LandscapeLayoutUITests {
         guard UIDevice.current.userInterfaceIdiom != .phone else { return }
         defer { XCUIDevice.shared.orient(to: .portrait) }
         app = configureApp(
-            resetStorage: true, ddlFixture: "sources", content: true, school: true,
+            resetStorage: true, ddlPreset: "sources", content: true, school: true,
             initialTab: "mine", initialSettings: "account")
         XCUIDevice.shared.orient(to: .landscapeLeft)
         app.mainTab("日程").tapBriefly()
@@ -325,7 +325,7 @@ extension LandscapeLayoutUITests {
     @MainActor
     @objc func testWindowUsesAdaptivePanes() {
         app = configureApp(
-            resetStorage: true, ddlFixture: "sources", content: true, animations: true,
+            resetStorage: true, ddlPreset: "sources", content: true, animations: true,
             school: true, pagination: true, initialTab: "mine")
         let traits = windowTraits()
         let isCompactPhone =

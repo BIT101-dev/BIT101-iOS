@@ -267,13 +267,13 @@ struct ScheduleTimeColumnState: Equatable {
         }
         guard minute > previousMinute, !manualOverrides.isEmpty else { return }
         for schedule in schedules where manualOverrides[schedule.id] != nil {
-            let boundaries = todayScheduledCourseMinuteRanges(
+            let borders = todayScheduledCourseMinuteRanges(
                 courses: schedule.courses,
                 firstDay: schedule.firstDay,
                 timeTable: schedule.timeTable,
                 now: now
             ).flatMap { [$0.lowerBound, $0.upperBound] }
-            if boundaries.contains(where: { $0 > previousMinute && $0 <= minute }) {
+            if borders.contains(where: { $0 > previousMinute && $0 <= minute }) {
                 manualOverrides.removeValue(forKey: schedule.id)
             }
         }

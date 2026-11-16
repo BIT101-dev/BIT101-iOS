@@ -109,27 +109,27 @@ extension ExperimentalPreferenceCloudSyncTests {
     }
 
     @Test("Independent domain timestamps choose the newest value")
-    func reconciliationPolicy() {
+    func reconciliationGuide() {
         let old = Date(timeIntervalSince1970: 100)
         let new = Date(timeIntervalSince1970: 200)
 
         #expect(
-            ExperimentalPreferenceSyncPolicy.decision(localUpdatedAt: nil, remoteUpdatedAt: nil)
+            ExperimentalPreferenceSyncGuide.decision(localUpdatedAt: nil, remoteUpdatedAt: nil)
                 == .noChange)
         #expect(
-            ExperimentalPreferenceSyncPolicy.decision(localUpdatedAt: nil, remoteUpdatedAt: new)
+            ExperimentalPreferenceSyncGuide.decision(localUpdatedAt: nil, remoteUpdatedAt: new)
                 == .applyRemote)
         #expect(
-            ExperimentalPreferenceSyncPolicy.decision(localUpdatedAt: new, remoteUpdatedAt: nil)
+            ExperimentalPreferenceSyncGuide.decision(localUpdatedAt: new, remoteUpdatedAt: nil)
                 == .uploadLocal)
         #expect(
-            ExperimentalPreferenceSyncPolicy.decision(localUpdatedAt: old, remoteUpdatedAt: new)
+            ExperimentalPreferenceSyncGuide.decision(localUpdatedAt: old, remoteUpdatedAt: new)
                 == .applyRemote)
         #expect(
-            ExperimentalPreferenceSyncPolicy.decision(localUpdatedAt: new, remoteUpdatedAt: old)
+            ExperimentalPreferenceSyncGuide.decision(localUpdatedAt: new, remoteUpdatedAt: old)
                 == .uploadLocal)
         #expect(
-            ExperimentalPreferenceSyncPolicy.decision(localUpdatedAt: new, remoteUpdatedAt: new)
+            ExperimentalPreferenceSyncGuide.decision(localUpdatedAt: new, remoteUpdatedAt: new)
                 == .noChange)
     }
 
@@ -172,11 +172,11 @@ extension ExperimentalPreferenceCloudSyncTests {
     }
 
     @Test("KVS writes honor per-value, total-space, key-count and key-length quotas")
-    func keyValueStoreQuotaPolicy() {
-        let maximum = ExperimentalPreferenceCloudQuotaPolicy.maximumValueSize
+    func keyValueStoreQuotaGuide() {
+        let maximum = ExperimentalPreferenceCloudQuotaGuide.maximumValueSize
 
         #expect(
-            ExperimentalPreferenceCloudQuotaPolicy.canStore(
+            ExperimentalPreferenceCloudQuotaGuide.canStore(
                 valueSize: 64,
                 existingValueBytes: maximum - 64,
                 existingKeyCount: 1_023,
@@ -184,7 +184,7 @@ extension ExperimentalPreferenceCloudSyncTests {
                 keyUTF16Count: 128
             ))
         #expect(
-            !ExperimentalPreferenceCloudQuotaPolicy.canStore(
+            !ExperimentalPreferenceCloudQuotaGuide.canStore(
                 valueSize: maximum + 1,
                 existingValueBytes: 0,
                 existingKeyCount: 0,
@@ -192,7 +192,7 @@ extension ExperimentalPreferenceCloudSyncTests {
                 keyUTF16Count: 1
             ))
         #expect(
-            !ExperimentalPreferenceCloudQuotaPolicy.canStore(
+            !ExperimentalPreferenceCloudQuotaGuide.canStore(
                 valueSize: 2,
                 existingValueBytes: maximum - 1,
                 existingKeyCount: 0,
@@ -200,7 +200,7 @@ extension ExperimentalPreferenceCloudSyncTests {
                 keyUTF16Count: 1
             ))
         #expect(
-            !ExperimentalPreferenceCloudQuotaPolicy.canStore(
+            !ExperimentalPreferenceCloudQuotaGuide.canStore(
                 valueSize: 1,
                 existingValueBytes: 0,
                 existingKeyCount: 1_024,
@@ -208,7 +208,7 @@ extension ExperimentalPreferenceCloudSyncTests {
                 keyUTF16Count: 1
             ))
         #expect(
-            ExperimentalPreferenceCloudQuotaPolicy.canStore(
+            ExperimentalPreferenceCloudQuotaGuide.canStore(
                 valueSize: 1,
                 existingValueBytes: 0,
                 existingKeyCount: 1_024,
@@ -216,7 +216,7 @@ extension ExperimentalPreferenceCloudSyncTests {
                 keyUTF16Count: 1
             ))
         #expect(
-            !ExperimentalPreferenceCloudQuotaPolicy.canStore(
+            !ExperimentalPreferenceCloudQuotaGuide.canStore(
                 valueSize: 1,
                 existingValueBytes: 0,
                 existingKeyCount: 0,

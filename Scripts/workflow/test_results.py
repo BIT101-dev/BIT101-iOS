@@ -628,7 +628,7 @@ def record_native_metrics(arguments: list[str]) -> None:
                 in {
                     "ui",
                     "catalyst",
-                    "network-smoke",
+                    "network-drill",
                 }
                 else "all",
                 device_identifier=device_id,

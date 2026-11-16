@@ -10,7 +10,7 @@ import TransportCore
 /// 自动定位结果落在这个范围内，手动翻页沿用完整周次范围。
 /// 冷启动、学期切换和同步等按今天计算周次的入口使用这个范围，
 /// 首周日期异常时，自动定位仍落在限定周次内。
-nonisolated enum ScheduleAutomaticWeekPolicy {
+nonisolated enum ScheduleAutomaticWeekGuide {
     static let minimumWeek = -12
     static let maximumWeek = 20
 
@@ -380,7 +380,7 @@ extension Int {
         let today = ScheduleDateCodec.calendar.startOfDay(for: Date())
         let diff =
             ScheduleDateCodec.calendar.dateComponents([.day], from: start, to: today).day ?? 0
-        return ScheduleAutomaticWeekPolicy.clamped(
+        return ScheduleAutomaticWeekGuide.clamped(
             ScheduleWeekCodec.weekNumber(forDayOffset: diff)
         )
     }

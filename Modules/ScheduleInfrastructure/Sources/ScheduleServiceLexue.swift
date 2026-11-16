@@ -104,7 +104,7 @@ extension ScheduleService {
     }
 
     /// 探测学校二次验证页面，遇到短信挑战时返回待验证状态。
-    public func probeLexueCalendarURL() async throws -> String {
+    public func pingLexueCalendarURL() async throws -> String {
         try await refreshLexueCalendarURL(
             schoolSMSCodeHandler: nil,
             smsDeliveryMode: .preflight

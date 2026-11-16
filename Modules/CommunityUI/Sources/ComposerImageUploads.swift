@@ -77,7 +77,7 @@ import TransportCore
         isAddingImages = true
         errorMessage = nil
         let remaining = max(
-            0, ComposerDraftImagePolicy.maximumImageCount - existingImageCount - drafts.count)
+            0, ComposerDraftImageGuide.maximumImageCount - existingImageCount - drafts.count)
         let task = Task { @MainActor [weak self, prepare] () -> [Task<Void, Never>] in
             var batchTasks: [Task<Void, Never>] = []
             await ImageDataCompressor.importImages(

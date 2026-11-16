@@ -16,7 +16,7 @@ struct TrustedTranscriptRecoveryTests {
         var failed = false
         var requiresSMS = false
         let challenge = BITLoginAuthenticationChallenge(
-            challengeID: "replacement", accessToken: "fixture",
+            challengeID: "replacement", accessToken: "preset",
             status: "requires_sms", maskedPhone: nil, expiresIn: 60)
         func fetchTrustedPages(onPage: TrustedTranscriptPageDelivery?) async throws
             -> TrustedTranscriptPages
@@ -73,7 +73,7 @@ struct TrustedTranscriptRecoveryTests {
 
     private final class SMSService: TrustedTranscriptServicing {
         let challenge = BITLoginAuthenticationChallenge(
-            challengeID: "transcript", accessToken: "fixture",
+            challengeID: "transcript", accessToken: "preset",
             status: "requires_sms", maskedPhone: nil, expiresIn: 60)
         var downloading = false, cancelled = false
         var codeFailure: (any Error)?

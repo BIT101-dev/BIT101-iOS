@@ -276,8 +276,8 @@ def _run_maintenance(root: Path, shared: Path, derived_roots: list[Path], before
 
     shutil.rmtree(root / ".build/static-audit/package-build", ignore_errors=True)
     shutil.rmtree(root / ".build/ui-authorization.logarchive", ignore_errors=True)
-    shutil.rmtree(root / ".build/release-network-smoke/Build", ignore_errors=True)
-    shutil.rmtree(root / ".build/release-network-smoke/Logs", ignore_errors=True)
+    shutil.rmtree(root / ".build/release-network-drill/Build", ignore_errors=True)
+    shutil.rmtree(root / ".build/release-network-drill/Logs", ignore_errors=True)
     clear_diagnostic_exports(root / ".build/extended-automation/diagnostics")
     (shared / "compression-stage").unlink(missing_ok=True)
     for derived in derived_roots:
@@ -307,7 +307,7 @@ def _prepare_shared_dirs(
             for name in names:
                 _share_cache(derived / name, shared / name)
     for name in ("testPhoneUpload.log", "testPhoneVerifyAndCleanup.log"):
-        (root / ".build/icloud-cross-device-smoke" / name).unlink(missing_ok=True)
+        (root / ".build/icloud-cross-device-drill" / name).unlink(missing_ok=True)
 
 
 def run_cache(arguments: list[str]) -> None:

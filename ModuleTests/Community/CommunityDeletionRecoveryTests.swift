@@ -13,7 +13,7 @@ struct CommunityDeletionRecoveryTests {
         var requests: [URLRequest] = []
         var firstResponseLost = true
         var status = 404
-        var boundary = "target"
+        var border = "target"
         var didReceive: (() -> Void)?
         func data(for request: URLRequest, maximumBytes: Int?) async throws -> (Data, URLResponse) {
             let result = try await data(for: request)
@@ -29,10 +29,10 @@ struct CommunityDeletionRecoveryTests {
                 throw URLError(.networkConnectionLost)
             }
             var final = request
-            if boundary == "redirect" {
+            if border == "redirect" {
                 final.url = AppURL.required("https://example.invalid/login")
             }
-            if boundary == "method" { final.httpMethod = "GET" }
+            if border == "method" { final.httpMethod = "GET" }
             HTTPRequestEvidenceContext.didReceiveFinalRequest?(final)
             didReceive?()
             let url = try #require(final.url)
@@ -48,13 +48,13 @@ struct CommunityDeletionRecoveryTests {
 
     private final class Credentials {
         var value = CommunityCredentials(
-            identity: .init(accountIdentifier: "deletion"), cookie: "fixture")
+            identity: .init(accountIdentifier: "deletion"), cookie: "preset")
     }
 
     @Test(
         .timeLimit(.minutes(1)), arguments: ["poster", "comment", "paper"],
         ["target", "denied", "redirect", "method", "account"])
-    func deletionRetryConvergesOnlyTarget(resource: String, boundary: String) async throws {
+    func deletionRetryConvergesOnlyTarget(resource: String, border: String) async throws {
         let transport = DeletionTransport()
         let credentials = Credentials()
         let session = CommunitySession(
@@ -77,15 +77,15 @@ struct CommunityDeletionRecoveryTests {
             }
         }
         await #expect(throws: URLError.self) { try await delete() }
-        transport.boundary = boundary
-        if boundary == "denied" { transport.status = 403 }
-        if boundary == "account" {
+        transport.border = border
+        if border == "denied" { transport.status = 403 }
+        if border == "account" {
             transport.didReceive = {
                 credentials.value = .init(
                     identity: .init(accountIdentifier: "other"), cookie: "other")
             }
         }
-        if boundary == "target" {
+        if border == "target" {
             try await delete()
         } else {
             await #expect(throws: (any Error).self) { try await delete() }
@@ -105,7 +105,7 @@ struct CommunityDeletionRecoveryTests {
             httpClient: HTTPClient(transport: transport, observer: nil),
             baseURL: AppURL.required("https://example.invalid"), errorDomain: "deletion",
             credentials: {
-                .init(identity: .init(accountIdentifier: "deletion"), cookie: "fixture")
+                .init(identity: .init(accountIdentifier: "deletion"), cookie: "preset")
             })
         await #expect(throws: (any Error).self) {
             try await api.requestVoid(path: "papers/42", method: "GET")

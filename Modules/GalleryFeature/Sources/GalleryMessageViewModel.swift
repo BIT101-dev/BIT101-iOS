@@ -255,8 +255,8 @@ private enum GalleryMessagePersistenceError: LocalizedError {
             }
             try checkCurrent()
             if unreadLimit > 0 {
-                let boundary = min(readStore.pendingUnreadAfterID(for: type) ?? newestID, newestID)
-                guard await readStore.setPendingUnreadAfterID(boundary, for: type) else {
+                let border = min(readStore.pendingUnreadAfterID(for: type) ?? newestID, newestID)
+                guard await readStore.setPendingUnreadAfterID(border, for: type) else {
                     throw GalleryMessagePersistenceError.unavailable
                 }
                 try checkCurrent()
@@ -270,11 +270,11 @@ private enum GalleryMessagePersistenceError: LocalizedError {
                 try checkCurrent()
                 if !confirmed.isEmpty { show(confirmed) }
             }
-            if let boundary = readStore.pendingUnreadAfterID(for: type) {
+            if let border = readStore.pendingUnreadAfterID(for: type) {
                 let firstRecovery = try await service.fetchMessages(type: type, lastID: Int.max)
                 try checkCurrent()
                 let arrivals = try await collectUnreadIDs(
-                    type: type, first: firstRecovery, count: nil, after: boundary,
+                    type: type, first: firstRecovery, count: nil, after: border,
                     checkCurrent: checkCurrent)
                 guard
                     await readStore.replaceLatestIDs(
@@ -329,7 +329,7 @@ private enum GalleryMessagePersistenceError: LocalizedError {
 
     /// 恢复保留消息标识，界面正文沿首屏和按需分页加载。
     private func collectUnreadIDs(
-        type: GalleryMessageType, first: [GalleryMessage], count: Int?, after boundary: Int?,
+        type: GalleryMessageType, first: [GalleryMessage], count: Int?, after border: Int?,
         checkCurrent: () throws -> Void
     ) async throws -> [Int] {
         var rows = first
@@ -338,7 +338,7 @@ private enum GalleryMessagePersistenceError: LocalizedError {
         var previousCursor = Int.max
         while true {
             try checkCurrent()
-            for row in rows where boundary.map({ row.id > $0 }) ?? true {
+            for row in rows where border.map({ row.id > $0 }) ?? true {
                 if seen.insert(row.id).inserted { ids.append(row.id) }
             }
             guard ids.count <= GalleryMessageReadSnapshot.maximumUnreadIDsPerType else {
@@ -354,7 +354,7 @@ private enum GalleryMessagePersistenceError: LocalizedError {
             guard cursor < previousCursor else {
                 throw GalleryMessagePersistenceError.changingSummary
             }
-            if let boundary, cursor <= boundary { return ids }
+            if let border, cursor <= border { return ids }
             previousCursor = cursor
             rows = try await service.fetchMessages(type: type, lastID: cursor)
         }

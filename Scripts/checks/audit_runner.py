@@ -151,7 +151,7 @@ def run_groups(
     check_app_store: bool = False,
 ) -> int:
     expanded = (
-        ["shell-parse", "python-parse", "docs", "versions", "module-boundary", "checkers"]
+        ["shell-parse", "python-parse", "docs", "versions", "module-border", "checkers"]
         if groups == ["all-python"] or not groups
         else groups
     )
@@ -183,7 +183,7 @@ def run_groups(
             failed,
         )
 
-    needs_swift = bool({"module-boundary", "style", "checkers"} & set(expanded))
+    needs_swift = bool({"module-border", "style", "checkers"} & set(expanded))
     if not needs_swift:
         if self_test and not failed:
             from selftests.run_selftests import run_all_selftests
@@ -211,17 +211,15 @@ def run_groups(
             u_fut = pool.submit(_fork_worker, "ui") if run_checkers else None
             st_fut = pool.submit(_fork_worker, "selftests") if self_test else None
 
-            if "module-boundary" in expanded:
+            if "module-border" in expanded:
                 t0 = time.monotonic()
                 mb_rc = module_architecture.main(shared_syntax=shared_syntax)
                 mb_elapsed = time.monotonic() - t0
                 if mb_rc != 0:
-                    print(
-                        f"[失败] module-boundary ({mb_elapsed:.1f}s)", file=sys.stderr, flush=True
-                    )
-                    failed.append("module-boundary")
+                    print(f"[失败] module-border ({mb_elapsed:.1f}s)", file=sys.stderr, flush=True)
+                    failed.append("module-border")
                 else:
-                    print(f"[通过] module-boundary ({mb_elapsed:.1f}s)", flush=True)
+                    print(f"[通过] module-border ({mb_elapsed:.1f}s)", flush=True)
 
             s_rc, s_elapsed, s_out, s_err = style_fut.result() if style_fut else (0, 0.0, "", "")
             q_rc, q_elapsed, q_out, q_err = q_fut.result() if q_fut else (0, 0.0, "", "")

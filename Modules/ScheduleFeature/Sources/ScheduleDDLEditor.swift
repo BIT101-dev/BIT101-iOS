@@ -1,6 +1,6 @@
 import Foundation
-import ScheduleContracts
 import ScheduleDomain
+import ScheduleModels
 
 /// DDL 集合的纯编辑规则。
 ///
@@ -95,15 +95,15 @@ enum ScheduleDDLEditor {
     private static func validateImages(
         _ images: [DDLImageAttachment], alongside events: [DDLEventRecord]
     ) throws {
-        guard DDLImagePolicy.isValid(images) else {
+        guard DDLImageGuide.isValid(images) else {
             throw NSError(
                 domain: "BIT101.Schedule", code: -1,
                 userInfo: [NSLocalizedDescriptionKey: "每条 DDL 最多添加 9 张图片，单张图片上限为 1 MB。"])
         }
         let total =
-            DDLImagePolicy.totalBytes(in: events)
+            DDLImageGuide.totalBytes(in: events)
             + images.reduce(0) { $0 + $1.data.count }
-        guard total <= DDLImagePolicy.maximumTotalBytes else {
+        guard total <= DDLImageGuide.maximumTotalBytes else {
             throw NSError(
                 domain: "BIT101.Schedule", code: -1,
                 userInfo: [NSLocalizedDescriptionKey: "DDL 图片总容量达到 16 MB，请移除部分图片后保存。"])

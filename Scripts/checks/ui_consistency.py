@@ -15,7 +15,7 @@ from ui_rules import (
     DIRECT_INPUT_PLACEHOLDER,
     DIRECT_LIST_SECTION_SPACING,
     DIRECT_PLAIN_LIST_STYLE,
-    DIRECT_SEMANTIC_COLOR_RULES,
+    DIRECT_THEMED_COLOR_RULES,
     DIRECT_VISUAL_RULES,
     PADDING_LITERAL,
     PLAIN_LIST_EXCEPTIONS,
@@ -26,10 +26,10 @@ from ui_rules import (
     append_rule_finding,
     call_name,
     check_accessibility_coverage,
-    check_component_contracts,
+    check_component_specs,
     check_composer_lifecycle,
     check_contextual_component_colors,
-    check_design_token_boundaries,
+    check_design_token_borders,
     check_error_report_coverage,
     check_fonts,
     check_haptic_consistency,
@@ -48,7 +48,7 @@ from ui_rules import (
     swift_files,
     syntax_index,
 )
-from ui_source_facts import SOURCE_ROOTS, UIAuditContext, is_semantic_color_member
+from ui_source_facts import SOURCE_ROOTS, UIAuditContext, is_themed_color_member
 
 
 def check_spacing_literals(facts, raw_source, relative, errors, emitted_rule_findings):
@@ -100,14 +100,14 @@ def main(
     color_types = syntax.bindings
     for facts in syntax.values():
         facts["renderedScopeFacts"] = {}
-    check_component_contracts(errors, syntax)
+    check_component_specs(errors, syntax)
     check_composer_lifecycle(errors, syntax)
     check_haptic_consistency(errors, syntax)
     check_error_report_coverage(errors, syntax)
     check_ui_test_inventory(errors, syntax)
     check_accessibility_coverage(errors, syntax)
     check_fonts(errors, syntax)
-    check_design_token_boundaries(errors, syntax)
+    check_design_token_borders(errors, syntax)
     check_page_theme_consistency(errors, syntax)
     check_page_transitions(errors, syntax)
     check_contextual_component_colors(errors, syntax)
@@ -167,14 +167,14 @@ def main(
                     append_rule_finding(
                         errors, emitted_rule_findings, relative, line_number, message, pattern
                     )
-        for pattern, palette_name in DIRECT_SEMANTIC_COLOR_RULES:
+        for pattern, palette_name in DIRECT_THEMED_COLOR_RULES:
             for node in pattern_nodes(facts, pattern):
                 if is_design_system_token_scope(node.get("scope", [])):
                     continue
                 pattern_source = mask_literals_and_comments(node["value"])
                 if pattern.search(pattern_source) is None:
                     continue
-                if not is_semantic_color_member(str(path), node, color_types):
+                if not is_themed_color_member(str(path), node, color_types):
                     continue
                 for match in pattern.finditer(pattern_source):
                     line_number = pattern_line_number(raw_source, node, match.start())

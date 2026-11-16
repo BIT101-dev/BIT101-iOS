@@ -578,7 +578,7 @@ nonisolated class UIAutomationTestCase: XCTestCase {
         account: String? = "ui-test-student",
         accessibilityTextSize: Bool = false,
         userInterfaceStyle: String? = nil,
-        ddlFixture: String? = nil,
+        ddlPreset: String? = nil,
         content: Bool = false,
         animations: Bool = false,
         nativeInteraction: Bool = true,
@@ -749,8 +749,8 @@ nonisolated class UIAutomationTestCase: XCTestCase {
             classroomLoading ? "1" : "0"
         application.launchEnvironment["BIT101_UI_TEST_RUN_ID"] = runIdentifier
         application.launchEnvironment["BIT101_UI_TEST_RESET_STORAGE"] = resetStorage ? "1" : "0"
-        if let ddlFixture {
-            application.launchEnvironment["BIT101_UI_TEST_DDL_FIXTURE"] = ddlFixture
+        if let ddlPreset {
+            application.launchEnvironment["BIT101_UI_TEST_DDL_PRESET"] = ddlPreset
         }
         if resetStorage, let account {
             application.launchEnvironment["BIT101_UI_TEST_ACCOUNT"] = account

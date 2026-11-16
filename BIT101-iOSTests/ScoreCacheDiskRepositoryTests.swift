@@ -60,8 +60,8 @@ struct ScoreCacheDiskRepositoryTests {
 
     @Test(.timeLimit(.minutes(1))) @MainActor func scoreSyncSurvivesPageExit() async throws {
         let session = AppStorageSession(accountIdentifier: "score-page-exit")
-        let cache = GatedScoreCacheStore()
-        let service = GatedScoreService()
+        let cache = LatchedScoreCacheStore()
+        let service = LatchedScoreService()
         let model = ScoreViewModel(
             service: service, cacheStore: cache, preferenceStore: EmptyScorePreferences(),
             currentScoreCacheSession: { session },
@@ -88,7 +88,7 @@ struct ScoreCacheDiskRepositoryTests {
 }
 
 @MainActor
-private final class GatedScoreCacheStore: ScoreCaching {
+private final class LatchedScoreCacheStore: ScoreCaching {
     var snapshot: ScoreCacheSnapshot?
     var savedDetailedCount = 0
     var changes: AnyPublisher<AppStorageSession, Never> { Empty().eraseToAnyPublisher() }
@@ -116,7 +116,7 @@ private final class EmptyScorePreferences: ScoreFilterPreferencesStoring {
 }
 
 @MainActor
-private final class GatedScoreService: ScoreListServicing {
+private final class LatchedScoreService: ScoreListServicing {
     var holdsDetail = true
     var detailContinuation: CheckedContinuation<Void, Error>?
     func startScoreChallenge() async throws -> BITLoginAuthenticationChallenge {

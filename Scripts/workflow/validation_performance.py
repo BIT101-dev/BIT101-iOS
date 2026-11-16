@@ -20,7 +20,7 @@ for _sub in ("", "syntax", "checks", "workflow"):
 
 from validation_environment import complete_environment, environment_context, exchange_identity
 from validation_inputs import PERFORMANCE_GROUPS, performance_group, performance_workloads
-from validation_policy import workflow_conditions
+from validation_guide import workflow_conditions
 from validation_provenance import complete_group_row, sampling_evidence_current, utc_now
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -187,7 +187,7 @@ def complete_selected_result_step() -> bool:
                 shutil.rmtree(diagnostic, ignore_errors=True)
                 shutil.move(str(BUNDLE), str(diagnostic))
             shutil.move(str(retained), str(BUNDLE))
-        if not BUNDLE.exists() or bundle_identity(BUNDLE) != pending["baselineIdentity"]:
+        if not BUNDLE.exists() or bundle_identity(BUNDLE) != pending["anchorIdentity"]:
             raise ValueError("定向复测需要保留完整验收的原始结果包。")
         current = bundle_identity(diagnostic) if result_bundle_complete(diagnostic) else None
         for row in report.get("groups", {}).values():
@@ -222,7 +222,7 @@ def begin_result_step(retain_previous: bool, *, selected_groups: list[str] | Non
                 report = json.loads(REPORT.read_text()) if REPORT.is_file() else {}
                 report["selectedResult"] = {
                     "groups": selected_groups,
-                    "baselineIdentity": bundle_identity(BUNDLE),
+                    "anchorIdentity": bundle_identity(BUNDLE),
                 }
                 write_report(report)
         shutil.move(str(BUNDLE), str(retained))
@@ -674,11 +674,11 @@ def capture_current() -> dict:
 
 def validate_capture(proof: dict) -> None:
     current = capture_current()["records"]
-    baseline = json.loads(MEASUREMENTS.read_text())["baseline"]["records"]
+    anchor = json.loads(MEASUREMENTS.read_text())["anchor"]["records"]
     for name, row in proof["scenarios"].items():
         if (
             row["measurement"]["current"] != current[name]
-            or row["measurement"]["baseline"] != baseline[name]
+            or row["measurement"]["anchor"] != anchor[name]
         ):
             raise ValueError("性能验收需要实际结果包导出的当前采样与已批准参照。")
 
@@ -699,7 +699,7 @@ def execution_fields_match(current: dict, row: dict) -> bool:
 
 def merge_findings(report: dict) -> list[str]:
     try:
-        approved = report["performanceBaseline"]
+        approved = report["performanceAnchor"]
         if approved.get("schemaVersion") != 1 or set(approved["records"]) != set(
             performance_workloads()
         ):
@@ -721,7 +721,7 @@ def merge_findings(report: dict) -> list[str]:
                     or current["capturedAt"] != row["recordedAt"]
                     or not execution_fields_match(current, row)
                     or not performance_comparison_complete(
-                        name, {"current": current, "baseline": approved["records"][name]}
+                        name, {"current": current, "anchor": approved["records"][name]}
                     )
                 ):
                     errors.append(
@@ -734,16 +734,14 @@ def merge_findings(report: dict) -> list[str]:
         ]
 
 
-def update_baseline_records(proof: dict, approver: str, limit: float | None) -> None:
+def update_anchor_records(proof: dict, approver: str, limit: float | None) -> None:
     for record in proof["records"].values():
         record.update(approvedBy=approver, approvedAt=utc_now().isoformat())
         raw = record["xcresultMetrics"][0]["testRuns"][0]["metrics"]
         for name, metric in record["metrics"].items():
             metric_id = METRICS[name][0]
-            default = next(
-                row["maxPercentRegression"] for row in raw if row["identifier"] == metric_id
-            )
-            metric["maximumRegressionPercent"] = default if limit is None else limit
+            default = next(row["maxPercentDrift"] for row in raw if row["identifier"] == metric_id)
+            metric["maximumDriftPercent"] = default if limit is None else limit
 
 
 def main(arguments: list[str]) -> int:
@@ -783,10 +781,10 @@ def main(arguments: list[str]) -> int:
     if len(arguments) > 1 and arguments[0] == "retain-batch":
         retain_result_step(arguments[1:])
         return 0
-    if arguments == ["current"] or len(arguments) in {2, 3} and arguments[0] == "baseline":
+    if arguments == ["current"] or len(arguments) in {2, 3} and arguments[0] == "anchor":
         kind = arguments[0]
         proof = capture_current()
-        if kind == "baseline":
+        if kind == "anchor":
             approver = arguments[1]
             limit = float(arguments[2]) if len(arguments) == 3 else None
             if (
@@ -795,7 +793,7 @@ def main(arguments: list[str]) -> int:
                 and (not math.isfinite(limit) or limit < 0)
             ):
                 raise ValueError("性能参照需要批准人和有效退化上限。")
-            update_baseline_records(proof, approver, limit)
+            update_anchor_records(proof, approver, limit)
         from validation_provenance import REPORT, report_lock, write_report
 
         with report_lock():
@@ -806,14 +804,14 @@ def main(arguments: list[str]) -> int:
             )
             stored[kind] = proof
             write_report(stored, path=MEASUREMENTS)
-            if kind == "baseline":
+            if kind == "anchor":
                 report = json.loads(REPORT.read_text())
-                report["performanceBaseline"] = proof
+                report["performanceAnchor"] = proof
                 report.pop("mergeCommit", None)
                 write_report(report)
         print(MEASUREMENTS)
         return 0
-    raise ValueError("性能命令：current；baseline 批准人 [最大退化百分比]。")
+    raise ValueError("性能命令：current；anchor 批准人 [最大退化百分比]。")
 
 
 def valid_metric_samples(metric: dict) -> bool:
@@ -834,9 +832,9 @@ def performance_comparison_complete(name: str, measurement: dict) -> bool:
     try:
         if not isinstance(measurement, dict):
             return False
-        current, baseline = measurement["current"], measurement["baseline"]
+        current, anchor = measurement["current"], measurement["anchor"]
         test, workload = performance_workloads()[name]
-        for record in (current, baseline):
+        for record in (current, anchor):
             if (
                 not isinstance(record, dict)
                 or record.get("testIdentifier") != test
@@ -887,24 +885,24 @@ def performance_comparison_complete(name: str, measurement: dict) -> bool:
                 if not valid_metric_samples(metric):
                     return False
         if (
-            exchange_identity(current["environment"]) != exchange_identity(baseline["environment"])
-            or current["resultBundle"]["identity"] == baseline["resultBundle"]["identity"]
+            exchange_identity(current["environment"]) != exchange_identity(anchor["environment"])
+            or current["resultBundle"]["identity"] == anchor["resultBundle"]["identity"]
             or not sampling_evidence_current(
                 {"startedAt": current["capturedAt"], "finishedAt": current["capturedAt"]}
             )
-            or not isinstance(baseline.get("approvedBy"), str)
-            or not baseline["approvedBy"].strip()
+            or not isinstance(anchor.get("approvedBy"), str)
+            or not anchor["approvedBy"].strip()
         ):
             return False
         times = [
             datetime.fromisoformat(value.replace("Z", "+00:00"))
-            for value in (baseline["capturedAt"], baseline["approvedAt"], current["capturedAt"])
+            for value in (anchor["capturedAt"], anchor["approvedAt"], current["capturedAt"])
         ]
         if any(value.tzinfo is None for value in times) or not times[0] <= times[1] <= times[2]:
             return False
         for name, metric in current["metrics"].items():
-            approved = baseline["metrics"][name]
-            limit = approved["maximumRegressionPercent"]
+            approved = anchor["metrics"][name]
+            limit = approved["maximumDriftPercent"]
             maximum = (
                 approved["mean"] * (1 + limit / 100) if type(limit) in (int, float) else math.nan
             )
@@ -918,7 +916,7 @@ def performance_comparison_complete(name: str, measurement: dict) -> bool:
                 or max(metric["samples"]) > max(approved["samples"]) * (1 + limit / 100)
             ):
                 return False
-        return record_complete(current, current=True) and record_complete(baseline, current=False)
+        return record_complete(current, current=True) and record_complete(anchor, current=False)
     except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
         return False
 

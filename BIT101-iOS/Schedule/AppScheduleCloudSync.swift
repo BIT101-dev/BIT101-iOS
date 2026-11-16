@@ -218,7 +218,7 @@ extension ScheduleCloudSyncManager {
                 AppPrompt(
                     id: "schedule-cache-conflict-\(context.signature)-\(UUID().uuidString)",
                     title: "本机和 iCloud 课表存在版本差异",
-                    message: context.hasCommonBaseline
+                    message: context.hasCommonAnchor
                         ? "双方独立修改的内容会合并。同一项手动调整、个人日程、DDL 或设置发生冲突时，采用你选择的一侧。学校抓取数据沿用本机版本。"
                         : """
                         本次首次关联本机与 iCloud 的用户数据。请选择采用哪一侧的手动调整、个人日程、DDL 和设置，所选内容会同步到另一侧。学校抓取数据沿用本\

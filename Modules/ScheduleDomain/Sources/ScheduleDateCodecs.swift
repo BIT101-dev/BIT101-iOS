@@ -1,5 +1,5 @@
 import Foundation
-import ScheduleContracts
+import ScheduleModels
 
 public nonisolated enum ScheduleDateCodec {
     /// 采用固定公历计算周数，独立于系统日历设置。

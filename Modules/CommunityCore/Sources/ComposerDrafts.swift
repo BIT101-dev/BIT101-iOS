@@ -42,7 +42,7 @@ public nonisolated struct ComposerImageDraft: Identifiable, Sendable {
     }
 }
 
-public nonisolated enum ComposerDraftImagePolicy {
+public nonisolated enum ComposerDraftImageGuide {
     public static let maximumBytes = 1 * 1_024 * 1_024
     public static let maximumImageCount = 9
     public static let maximumMetadataBytes = maximumBytes
@@ -133,18 +133,18 @@ public typealias ComposerDraftCleanup = @Sendable () async -> Bool
 
 public nonisolated struct PaperComposerDraftSnapshot: Codable, Equatable, Sendable {
     public let paperID: Int?
-    public let baselineUpdatedAt: String?
+    public let anchorUpdatedAt: String?
     public let title: String
     public let intro: String
     public let content: String
     public let anonymous: Bool
 
     public init(
-        paperID: Int?, baselineUpdatedAt: String?, title: String, intro: String, content: String,
+        paperID: Int?, anchorUpdatedAt: String?, title: String, intro: String, content: String,
         anonymous: Bool
     ) {
         self.paperID = paperID
-        self.baselineUpdatedAt = baselineUpdatedAt
+        self.anchorUpdatedAt = anchorUpdatedAt
         self.title = title
         self.intro = intro
         self.content = content

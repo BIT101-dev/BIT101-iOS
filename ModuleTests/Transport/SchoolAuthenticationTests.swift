@@ -5,9 +5,9 @@ import TransportCore
 
 struct SchoolAuthenticationTests {
     @Test(arguments: [("退出登录", true), ("退出登录<input name=\"username\">", false), ("普通页面", false)])
-    func loginPageMarkersDistinguishAuthedPages(fixture: (String, Bool)) {
-        let context = SchoolLoginHTMLParser.parse(html: fixture.0)
-        #expect(context.isLoggedIn == fixture.1 && context.salt == nil && context.execution == nil)
+    func loginPageMarkersDistinguishAuthedPages(preset: (String, Bool)) {
+        let context = SchoolLoginHTMLParser.parse(html: preset.0)
+        #expect(context.isLoggedIn == preset.1 && context.salt == nil && context.execution == nil)
     }
 
     @Test func loginFieldsDecodeEntities() {
@@ -27,8 +27,8 @@ struct SchoolAuthenticationTests {
         ("https://sso.bit.edu.cn", "http://sso.bit.edu.cn/cas/login", false),
         ("https://sso.bit.edu.cn", "https://user@sso.bit.edu.cn/cas/login", false),
     ])
-    func schoolSecondFactorPort(fixture: (String, String, Bool)) throws {
-        let (origin, action, valid) = fixture
+    func schoolSecondFactorPort(preset: (String, String, Bool)) throws {
+        let (origin, action, valid) = preset
         let html =
             """
             <form action=\"\(action)\"><input id=\"login-page-flowkey\" value=\"flow\"><input i\
@@ -73,13 +73,13 @@ struct SchoolAuthenticationTests {
         let origin = AppURL.required("https://sso.bit.edu.cn")
         let context = SchoolLoginHTMLParser.parseSecondFactorPage(
             html: html, baseURL: origin,
-            documentURL: AppURL.required("https://sso.bit.edu.cn/cas/login?service=fixture"))
+            documentURL: AppURL.required("https://sso.bit.edu.cn/cas/login?service=preset"))
         if action.hasPrefix("https:") {
             #expect(context == nil)
         } else {
             let expected =
                 action.isEmpty
-                ? "https://sso.bit.edu.cn/cas/login?service=fixture"
+                ? "https://sso.bit.edu.cn/cas/login?service=preset"
                 : action.hasPrefix("?")
                     ? "https://sso.bit.edu.cn/cas/login?step=2" : "https://sso.bit.edu.cn/cas/login"
             #expect(try #require(context).formAction.absoluteString == expected)

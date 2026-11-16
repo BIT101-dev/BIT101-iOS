@@ -20,7 +20,7 @@ extension ScheduleSyncTests {
         #expect(local.cache.primaryScheduleTitle == "remote")
         #expect(local.cache.currentTerm == "school-term")
         #expect(local.cache.cachedCoursesByTerm.keys.contains("school-term"))
-        #expect(local.cache.cloudSyncBaselineRecordTag == "remote-tag")
+        #expect(local.cache.cloudSyncAnchorRecordTag == "remote-tag")
         #expect(local.sources == [.cloud])
     }
 
@@ -45,7 +45,7 @@ extension ScheduleSyncTests {
     func cancelledSyncDiscardsLateTransportResults(stage: String) async throws {
         let local = Local()
         local.cache.hasUnpushedCloudChanges = stage != "apply"
-        local.cache.cloudSyncBaselineRecordTag = stage == "conflict" ? "old-tag" : "remote-tag"
+        local.cache.cloudSyncAnchorRecordTag = stage == "conflict" ? "old-tag" : "remote-tag"
         let cloud = Cloud(
             remote: try record(
                 title: "remote", updatedAt: stage == "apply" || stage == "conflict" ? 40 : 20),
@@ -113,14 +113,14 @@ extension ScheduleSyncTests {
         #expect(local.cache.primaryScheduleTitle == "continued edit")
         #expect(local.cache.updatedAt == Date(timeIntervalSince1970: 45))
         #expect(local.cache.hasUnpushedCloudChanges)
-        #expect(local.cache.cloudSyncBaselineRecordTag == "saved-tag")
-        #expect(local.sources == [.cloudBaseline])
+        #expect(local.cache.cloudSyncAnchorRecordTag == "saved-tag")
+        #expect(local.sources == [.cloudAnchor])
     }
 
     @Test(.timeLimit(.minutes(1))) func optimisticLockConflictUsesInjectedDecision() async throws {
         let local = Local()
         local.cache.hasUnpushedCloudChanges = true
-        local.cache.cloudSyncBaselineRecordTag = "old-tag"
+        local.cache.cloudSyncAnchorRecordTag = "old-tag"
         let cloud = Cloud(
             remote: try record(title: "old", updatedAt: 20, tag: "old-tag"),
             conflict: try record(title: "concurrent remote", updatedAt: 40))
@@ -205,13 +205,13 @@ extension ScheduleSyncTests {
     @Test(.timeLimit(.minutes(1))) func uploadingExistingRecordToken() async throws {
         let local = Local()
         local.cache.hasUnpushedCloudChanges = true
-        local.cache.cloudSyncBaselineRecordTag = "remote-tag"
+        local.cache.cloudSyncAnchorRecordTag = "remote-tag"
         let cloud = Cloud(remote: try record(title: "old", updatedAt: 20))
         await local.manager(cloud).pushLatestCache()
         let saved = try #require(await cloud.saved.first)
         #expect(saved.systemFields == Data("lock-token".utf8))
         #expect(saved.recordName == "schedule-cache-A")
-        #expect(local.cache.cloudSyncBaselineRecordTag == "saved-tag")
+        #expect(local.cache.cloudSyncAnchorRecordTag == "saved-tag")
     }
 
     @Test(.timeLimit(.minutes(1))) func cloudStatusReportsSuccess() async throws {
@@ -230,7 +230,7 @@ extension ScheduleSyncTests {
     @Test(
         .timeLimit(.minutes(1)),
         arguments: ["readMatch", "pushMatch", "pushNew", "keepLocal", "useCloud"])
-    func baselineSaveFailuresRetry(stage: String) async throws {
+    func anchorSaveFailuresRetry(stage: String) async throws {
         let local = Local()
         local.failsSave = true
         local.cache.hasUnpushedCloudChanges = stage != "readMatch"
@@ -261,7 +261,7 @@ extension ScheduleSyncTests {
         }
         #expect(
             local.sources.isEmpty
-                && local.cache.cloudSyncBaselineRecordTag == original.cloudSyncBaselineRecordTag)
+                && local.cache.cloudSyncAnchorRecordTag == original.cloudSyncAnchorRecordTag)
         #expect(
             local.cache.primaryScheduleTitle == original.primaryScheduleTitle
                 && local.cache.updatedAt == original.updatedAt)
@@ -271,7 +271,7 @@ extension ScheduleSyncTests {
         try await synchronize()
         #expect(local.statuses.last == .synchronized && !local.cache.hasUnpushedCloudChanges)
         #expect(
-            local.cache.cloudSyncBaselineRecordTag
+            local.cache.cloudSyncAnchorRecordTag
                 == (stage == "pushNew" || stage == "keepLocal" ? "saved-tag" : "remote-tag"))
         #expect(await cloud.saved.count == (stage == "pushNew" || stage == "keepLocal" ? 1 : 0))
     }

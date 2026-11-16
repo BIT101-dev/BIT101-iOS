@@ -1,6 +1,6 @@
 import Foundation
-import ScheduleContracts
 import ScheduleDomain
+import ScheduleModels
 import SchedulePorts
 
 /// 当前学期接口响应体。

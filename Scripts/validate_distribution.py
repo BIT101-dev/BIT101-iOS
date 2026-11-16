@@ -121,8 +121,8 @@ def production_build_metadata(application: Path, info: dict) -> dict:
         marker
         for marker in (
             "behavior-test-host",
-            "release-network-smoke-host",
-            "icloud-cross-device-smoke-host",
+            "release-network-drill-host",
+            "icloud-cross-device-drill-host",
             "UITestControlServer",
             "BIT101_UI_TEST_CONTROL_PORT",
             "The UI automation App requires its isolated launch configuration",
@@ -164,7 +164,7 @@ def catalyst_application_identity(application: Path) -> dict:
     }
 
 
-def distribution_contracts() -> dict:
+def distribution_specs() -> dict:
     project_path = ROOT / "BIT101-iOS.xcodeproj/project.pbxproj"
     objects = json.loads(
         subprocess.check_output(["plutil", "-convert", "json", "-o", "-", str(project_path)])
@@ -184,7 +184,7 @@ def distribution_contracts() -> dict:
         next(key for key, value in objects.items() if value.get("isa") == "PBXProject")
     )
     version, build = extract_versions(project_path.read_text())
-    contracts = {}
+    specs = {}
     for key, target in objects.items():
         if target.get("isa") != "PBXNativeTarget" or target.get("productType") not in {
             "com.apple.product-type.application",
@@ -197,7 +197,7 @@ def distribution_contracts() -> dict:
         entitlements = plistlib.loads((ROOT / path).read_bytes())
         identifier = configuration["PRODUCT_BUNDLE_IDENTIFIER"]
         platform = "watchOS" if configuration.get("SDKROOT") == "watchos" else "iOS"
-        contracts[identifier] = {
+        specs[identifier] = {
             "team": configuration["DEVELOPMENT_TEAM"],
             "version": version,
             "build": str(build),
@@ -210,7 +210,7 @@ def distribution_contracts() -> dict:
                 else "IPHONEOS_DEPLOYMENT_TARGET"
             ],
         }
-    return contracts
+    return specs
 
 
 def minimum_os_version(value):
@@ -283,8 +283,8 @@ def app_store_profile_complete(profile: dict, signed: dict, team: str) -> bool:
         return False
 
 
-def distribution_complete(report: dict, contracts: dict | None = None) -> bool:
-    contracts = distribution_contracts() if contracts is None else contracts
+def distribution_complete(report: dict, specs: dict | None = None) -> bool:
+    specs = distribution_specs() if specs is None else specs
     try:
         expected_privacy = privacy_manifest(ROOT / "BIT101-iOS")
     except ValueError:
@@ -294,35 +294,35 @@ def distribution_complete(report: dict, contracts: dict | None = None) -> bool:
         report.get("schemaVersion") != 1
         or not valid_archive_provenance(report.get("archiveProvenance"))
         or not isinstance(rows, list)
-        or len(rows) != len(contracts)
+        or len(rows) != len(specs)
         or any(
             not isinstance(row, dict) or not isinstance(row.get("identifier"), str) for row in rows
         )
     ):
         return False
-    if {row["identifier"] for row in rows} != set(contracts) or not sampling_evidence_current(
+    if {row["identifier"] for row in rows} != set(specs) or not sampling_evidence_current(
         {"startedAt": report.get("verifiedAt"), "finishedAt": report.get("verifiedAt")}
     ):
         return False
     main = next(
         (
             identifier
-            for identifier, contract in contracts.items()
-            if "com.apple.developer.icloud-services" in contract["entitlements"]
+            for identifier, spec in specs.items()
+            if "com.apple.developer.icloud-services" in spec["entitlements"]
         ),
         None,
     )
     for row in rows:
-        contract = contracts[row["identifier"]]
+        spec = specs[row["identifier"]]
         entitlements = row.get("entitlements", {})
         if (
             not isinstance(entitlements, dict)
             or row.get("signatureVerified") is not True
-            or row.get("team") != contract["team"]
-            or entitlements.get("com.apple.developer.team-identifier") != contract["team"]
+            or row.get("team") != spec["team"]
+            or entitlements.get("com.apple.developer.team-identifier") != spec["team"]
             or entitlements.get("get-task-allow", False) is not False
-            or row.get("version") != contract["version"]
-            or row.get("build") != contract["build"]
+            or row.get("version") != spec["version"]
+            or row.get("build") != spec["build"]
             or not valid_executable_uuids(row.get("executableUUIDs"))
             or row.get("compilationConditions") != []
             or row.get("testHostMarkers") != []
@@ -330,17 +330,15 @@ def distribution_complete(report: dict, contracts: dict | None = None) -> bool:
         ):
             return False
         platform, supported = (
-            ("watchos", "WatchOS")
-            if contract["platform"] == "watchOS"
-            else ("iphoneos", "iPhoneOS")
+            ("watchos", "WatchOS") if spec["platform"] == "watchOS" else ("iphoneos", "iPhoneOS")
         )
         if (
             row.get("platform") != platform
             or row.get("supportedPlatforms") != [supported]
             or minimum_os_version(row.get("minimumOSVersion"))
-            != minimum_os_version(contract["minimumOSVersion"])
+            != minimum_os_version(spec["minimumOSVersion"])
             or not app_store_profile_complete(
-                row.get("provisioningProfile"), entitlements, contract["team"]
+                row.get("provisioningProfile"), entitlements, spec["team"]
             )
         ):
             return False
@@ -363,20 +361,20 @@ def distribution_complete(report: dict, contracts: dict | None = None) -> bool:
         prefix = application[: -len(row["identifier"])]
         if not prefix.strip("."):
             return False
-        for key, expected in contract["entitlements"].items():
+        for key, expected in spec["entitlements"].items():
             if isinstance(expected, str):
                 expected = expected.replace("$(TeamIdentifierPrefix)", prefix)
             if entitlements.get(key) != expected:
                 return False
         if (
-            "com.apple.developer.icloud-services" in contract["entitlements"]
+            "com.apple.developer.icloud-services" in spec["entitlements"]
             and entitlements.get("com.apple.developer.icloud-container-environment") != "Production"
         ):
             return False
-        if contract["extension"]:
+        if spec["extension"]:
             containers = [
                 identifier
-                for identifier, value in contracts.items()
+                for identifier, value in specs.items()
                 if not value["extension"] and row["identifier"].startswith(identifier + ".")
             ]
             if not containers or row.get("containerIdentifier") != max(containers, key=len):

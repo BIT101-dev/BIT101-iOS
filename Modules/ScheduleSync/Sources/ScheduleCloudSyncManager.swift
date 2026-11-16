@@ -203,7 +203,7 @@ public actor ScheduleCloudSyncManager {
                 return
             }
             let remoteCache = decodedRemote.cache
-            let remoteModifiedAt = remoteRecord.modificationDate ?? remoteCache.cloudSyncBaselineAt
+            let remoteModifiedAt = remoteRecord.modificationDate ?? remoteCache.cloudSyncAnchorAt
             let remoteRecordTag = remoteRecord.recordChangeTag ?? ""
 
             if !decodedRemote.requiresPayloadMigration,
@@ -213,7 +213,7 @@ public actor ScheduleCloudSyncManager {
                     remoteModifiedAt,
                     recordTag: remoteRecordTag,
                     account: account,
-                    baseline: remoteCache,
+                    anchor: remoteCache,
                     expectedLocalUpdatedAt: currentLocalState.cache.updatedAt
                 )
                 return
@@ -230,9 +230,9 @@ public actor ScheduleCloudSyncManager {
                 return
             }
 
-            if ScheduleCacheReconciliationPolicy.hasConcurrentChanges(
+            if ScheduleCacheReconciliationGuide.hasConcurrentChanges(
                 localHasUnpushedChanges: currentLocalState.cache.hasUnpushedCloudChanges,
-                localBaselineRecordTag: currentLocalState.cache.cloudSyncBaselineRecordTag,
+                localAnchorRecordTag: currentLocalState.cache.cloudSyncAnchorRecordTag,
                 remoteRecordTag: remoteRecordTag
             ) {
                 if try await mergeConcurrentChanges(
@@ -259,7 +259,7 @@ public actor ScheduleCloudSyncManager {
                 """
             )
 
-            switch ScheduleCacheReconciliationPolicy.decision(
+            switch ScheduleCacheReconciliationGuide.decision(
                 localHasUnpushedChanges: currentLocalState.cache.hasUnpushedCloudChanges,
                 localUpdatedAt: currentLocalState.cache.updatedAt,
                 remoteUpdatedAt: remoteCache.updatedAt,
@@ -371,7 +371,7 @@ public actor ScheduleCloudSyncManager {
             account,
             .init(
                 signature: signature,
-                hasCommonBaseline: localCache.syncData.cloudSyncBaselineUserState != nil)
+                hasCommonAnchor: localCache.syncData.cloudSyncAnchorUserState != nil)
         ) { resolution in
             if let resolution {
                 await self.resolveCloudConflict(
@@ -427,7 +427,7 @@ public actor ScheduleCloudSyncManager {
             let currentRemoteCache = currentRemote.cache
             let currentRemoteModifiedAt =
                 currentRemoteRecord.modificationDate
-                ?? currentRemoteCache.cloudSyncBaselineAt
+                ?? currentRemoteCache.cloudSyncAnchorAt
             let currentRemoteRecordTag = currentRemoteRecord.recordChangeTag ?? ""
             guard currentRemoteModifiedAt == conflict.remoteModifiedAt,
                 currentRemoteRecordTag == conflict.remoteRecordTag
@@ -453,12 +453,12 @@ public actor ScheduleCloudSyncManager {
 
         do {
             var cache = currentLocalState.cache
-            if let baseline = cache.syncData.cloudSyncBaselineUserState {
+            if let anchor = cache.syncData.cloudSyncAnchorUserState {
                 guard
                     let merged = try ScheduleCloudStateMerge.merge(
                         local: ScheduleCloudSyncState(cache: cache),
                         remote: ScheduleCloudSyncState(cache: conflict.remoteCache),
-                        baseline: baseline, resolution: resolution)
+                        anchor: anchor, resolution: resolution)
                 else { throw CocoaError(.coderReadCorrupt) }
                 merged.apply(to: &cache)
             } else if resolution == .useCloud {
@@ -475,9 +475,9 @@ public actor ScheduleCloudSyncManager {
             let needsUpload =
                 resolution == .keepLocal || conflict.requiresPayloadMigration
                 || containsLocalChanges
-            cache.cloudSyncBaselineAt = conflict.remoteModifiedAt
-            cache.cloudSyncBaselineRecordTag = conflict.remoteRecordTag
-            cache.syncData.cloudSyncBaselineUserState = try ScheduleCloudStateMerge.baseline(
+            cache.cloudSyncAnchorAt = conflict.remoteModifiedAt
+            cache.cloudSyncAnchorRecordTag = conflict.remoteRecordTag
+            cache.syncData.cloudSyncAnchorUserState = try ScheduleCloudStateMerge.anchor(
                 for: conflict.remoteCache)
             cache.hasUnpushedCloudChanges = needsUpload
             cache.updatedAt =
@@ -488,7 +488,7 @@ public actor ScheduleCloudSyncManager {
             try Task.checkCancellation()
             guard
                 await local.save(
-                    cache, needsUpload ? .cloudBaseline : .cloud, conflict.account,
+                    cache, needsUpload ? .cloudAnchor : .cloud, conflict.account,
                     currentLocalState.cache.updatedAt)
             else {
                 promptedConflictSignatures.remove(signature)
@@ -589,7 +589,7 @@ public actor ScheduleCloudSyncManager {
         else {
             return false
         }
-        let remoteModifiedAt = record.modificationDate ?? remoteCache.cloudSyncBaselineAt
+        let remoteModifiedAt = record.modificationDate ?? remoteCache.cloudSyncAnchorAt
         let remoteRecordTag = record.recordChangeTag ?? ""
         let statesMatch = try ScheduleCloudSyncState.matches(cache, remoteCache)
         if !decodedRemote.requiresPayloadMigration, statesMatch {
@@ -597,15 +597,15 @@ public actor ScheduleCloudSyncManager {
                 remoteModifiedAt,
                 recordTag: remoteRecordTag,
                 account: account,
-                baseline: remoteCache,
+                anchor: remoteCache,
                 expectedLocalUpdatedAt: expectedLocalUpdatedAt ?? cache.updatedAt
             )
             return publishDecodeFailure ? persisted : true
         }
         guard cache.hasUnpushedCloudChanges || statesMatch else { return false }
-        if ScheduleCacheReconciliationPolicy.hasConcurrentChanges(
+        if ScheduleCacheReconciliationGuide.hasConcurrentChanges(
             localHasUnpushedChanges: cache.hasUnpushedCloudChanges,
-            localBaselineRecordTag: cache.cloudSyncBaselineRecordTag,
+            localAnchorRecordTag: cache.cloudSyncAnchorRecordTag,
             remoteRecordTag: remoteRecordTag
         ) {
             if try await mergeConcurrentChanges(
@@ -662,7 +662,7 @@ public actor ScheduleCloudSyncManager {
                     modifiedAt,
                     recordTag: savedRecord.recordChangeTag ?? "",
                     account: account,
-                    baseline: cache,
+                    anchor: cache,
                     expectedLocalUpdatedAt: expectedLocalUpdatedAt ?? cache.updatedAt
                 )
             }
@@ -743,8 +743,8 @@ public actor ScheduleCloudSyncManager {
             )
         else { return nil }
         restoredCache.updatedAt = restoredUpdatedAt
-        restoredCache.cloudSyncBaselineAt = record.modificationDate ?? restoredUpdatedAt
-        restoredCache.cloudSyncBaselineRecordTag = record.recordChangeTag ?? ""
+        restoredCache.cloudSyncAnchorAt = record.modificationDate ?? restoredUpdatedAt
+        restoredCache.cloudSyncAnchorRecordTag = record.recordChangeTag ?? ""
         restoredCache.hasUnpushedCloudChanges = false
         return DecodedScheduleCloudCache(
             cache: restoredCache,
@@ -756,23 +756,23 @@ public actor ScheduleCloudSyncManager {
         localCache: ScheduleCache, remoteCache: ScheduleCache,
         record: ScheduleCloudRecord, account: CloudAccountContext
     ) async throws -> Bool {
-        guard let baseline = localCache.syncData.cloudSyncBaselineUserState,
+        guard let anchor = localCache.syncData.cloudSyncAnchorUserState,
             let merged = try ScheduleCloudStateMerge.merge(
                 local: ScheduleCloudSyncState(cache: localCache),
-                remote: ScheduleCloudSyncState(cache: remoteCache), baseline: baseline)
+                remote: ScheduleCloudSyncState(cache: remoteCache), anchor: anchor)
         else { return false }
         var cache = localCache
         merged.apply(to: &cache)
         guard cache.hasSupportedCourseSections else { return false }
-        cache.cloudSyncBaselineAt = remoteCache.cloudSyncBaselineAt
-        cache.cloudSyncBaselineRecordTag = remoteCache.cloudSyncBaselineRecordTag
-        cache.syncData.cloudSyncBaselineUserState = try ScheduleCloudStateMerge.baseline(
+        cache.cloudSyncAnchorAt = remoteCache.cloudSyncAnchorAt
+        cache.cloudSyncAnchorRecordTag = remoteCache.cloudSyncAnchorRecordTag
+        cache.syncData.cloudSyncAnchorUserState = try ScheduleCloudStateMerge.anchor(
             for: remoteCache)
         cache.hasUnpushedCloudChanges = true
         cache.updatedAt = ScheduleCacheTimestamp.next(
             after: max(localCache.updatedAt, remoteCache.updatedAt), now: Date())
         guard !Task.isCancelled,
-            await local.save(cache, .cloudBaseline, account, localCache.updatedAt),
+            await local.save(cache, .cloudAnchor, account, localCache.updatedAt),
             let current = await currentLocalCloudState(matching: account)
         else { return false }
         return try await save(
@@ -903,9 +903,9 @@ public actor ScheduleCloudSyncManager {
                 .failed("iCloud 节次时间表与本机课程存在差异，请重新同步学校课表后重试，或选择保留本机版本。"), for: account)
             return false
         }
-        mergedCache.cloudSyncBaselineAt = cache.cloudSyncBaselineAt
-        mergedCache.cloudSyncBaselineRecordTag = cache.cloudSyncBaselineRecordTag
-        mergedCache.syncData.cloudSyncBaselineUserState = try? ScheduleCloudStateMerge.baseline(
+        mergedCache.cloudSyncAnchorAt = cache.cloudSyncAnchorAt
+        mergedCache.cloudSyncAnchorRecordTag = cache.cloudSyncAnchorRecordTag
+        mergedCache.syncData.cloudSyncAnchorUserState = try? ScheduleCloudStateMerge.anchor(
             for: cache)
         mergedCache.hasUnpushedCloudChanges = false
         mergedCache.updatedAt = max(state.cache.updatedAt, cache.updatedAt)
@@ -917,7 +917,7 @@ public actor ScheduleCloudSyncManager {
         _ serverModifiedAt: Date,
         recordTag: String,
         account: CloudAccountContext,
-        baseline: ScheduleCache,
+        anchor: ScheduleCache,
         expectedLocalUpdatedAt: Date
     ) async -> Bool {
         guard !recordTag.isEmpty else {
@@ -926,10 +926,10 @@ public actor ScheduleCloudSyncManager {
         }
         guard let state = await currentLocalCloudState(matching: account) else { return false }
         var cache = state.cache
-        cache.cloudSyncBaselineAt = serverModifiedAt
-        cache.cloudSyncBaselineRecordTag = recordTag
-        cache.syncData.cloudSyncBaselineUserState = try? ScheduleCloudStateMerge.baseline(
-            for: baseline)
+        cache.cloudSyncAnchorAt = serverModifiedAt
+        cache.cloudSyncAnchorRecordTag = recordTag
+        cache.syncData.cloudSyncAnchorUserState = try? ScheduleCloudStateMerge.anchor(
+            for: anchor)
         let source: ScheduleCacheSaveSource
         if state.cache.updatedAt == expectedLocalUpdatedAt {
             cache.updatedAt = ScheduleCacheTimestamp.afterCloudSave(
@@ -938,7 +938,7 @@ public actor ScheduleCloudSyncManager {
             source = .cloud
         } else {
             guard state.cache.hasUnpushedCloudChanges else { return false }
-            source = .cloudBaseline
+            source = .cloudAnchor
         }
         guard await local.save(cache, source, account, state.cache.updatedAt) else {
             await publishStatus(.failed("日程同步状态保存失败，请重试同步。"), for: account)

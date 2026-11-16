@@ -37,7 +37,7 @@ struct PreferenceMergeTests {
                     total + (entry.key == key ? 0 : (entry.value as? Data)?.count ?? 0)
                 }
                 guard rejectedKey != key,
-                    ExperimentalPreferenceCloudQuotaPolicy.canStore(
+                    ExperimentalPreferenceCloudQuotaGuide.canStore(
                         valueSize: data.count,
                         existingValueBytes: bytes, existingKeyCount: values.count,
                         replacingExistingKey: values[key] != nil, keyUTF16Count: key.utf16.count)
@@ -228,7 +228,7 @@ struct PreferenceMergeTests {
         let value = try device("BIT101Tests.preference-cleanup")
         defer { value.defaults.removePersistentDomain(forName: value.domain) }
         value.cloud.set(
-            Data(count: ExperimentalPreferenceCloudQuotaPolicy.maximumValueSize),
+            Data(count: ExperimentalPreferenceCloudQuotaGuide.maximumValueSize),
             forKey: "preference-sync.v2.other-account.score-cache")
         value.sync.settings.updateGallerySettings(hiddenUserIDs: [42])
         await value.sync.refreshFromCloudIfNeeded()?.value
@@ -745,7 +745,7 @@ struct PreferenceMergeTests {
         } else {
             value.cloud.set(
                 Data(
-                    count: ExperimentalPreferenceCloudQuotaPolicy.maximumValueSize - legacy.count
+                    count: ExperimentalPreferenceCloudQuotaGuide.maximumValueSize - legacy.count
                         - availableBytes), forKey: "other-account")
         }
         await value.sync.refreshFromCloudIfNeeded()?.value

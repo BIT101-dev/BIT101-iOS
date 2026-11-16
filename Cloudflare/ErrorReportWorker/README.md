@@ -45,7 +45,7 @@ Worker 收到新报告后会向已验证的维护者邮箱发送结构化提醒�
 
 ## 网络验收
 
-网络验收会向同一接口发送 `mode: "network-smoke"` 的临时请求。Worker 使用正式记录的序列化和列表元数据结构写入、读取、核对并删除临时 KV 键，响应以 `recordVerified`、`temporaryRecordRemoved` 和 `quotaReserved` 标明正式记录结构核对、清理结果与配额预留；App 验收入口要求这三个字段，部署 Worker 后执行配套网络验收，临时键使用 120 秒有效期，读取沿最小 30 秒缓存周期等待，60 秒可见性期限结束时返回 `503 smoke_visibility_timeout`。读写阶段沿 `finally` 提交删除，`temporaryRecordRemoved` 表示删除操作已完成，缓存沿 KV 的一致性窗口收敛；App 检测为可见性阶段及传输保留 80 秒。
+网络验收会向同一接口发送 `mode: "network-drill"` 的临时请求。Worker 使用正式记录的序列化和列表元数据结构写入、读取、核对并删除临时 KV 键，响应以 `recordVerified`、`temporaryRecordRemoved` 和 `quotaReserved` 标明正式记录结构核对、清理结果与配额预留；App 验收入口要求这三个字段，部署 Worker 后执行配套网络验收，临时键使用 120 秒有效期，读取沿最小 30 秒缓存周期等待，60 秒可见性期限结束时返回 `503 drill_visibility_timeout`。读写阶段沿 `finally` 提交删除，`temporaryRecordRemoved` 表示删除操作已完成，缓存沿 KV 的一致性窗口收敛；App 检测为可见性阶段及传输保留 80 秒。
 
 邮件送达由发布验收的 `feedback-delivery` 专项核对正式 App 报告、持久化存储键及维护者收件证据。
 

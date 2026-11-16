@@ -11,8 +11,8 @@ from functools import cache
 from contextlib import closing
 from pathlib import Path
 from swift_type_index import canonical_type_scope, visible_variables, argument_parameter_bindings
-from validation_policy import SWIFT_SYNTAX_SOURCE_NAMES
-from ui_design_contracts import SWIFTUI_INTERACTION_KINDS
+from validation_guide import SWIFT_SYNTAX_SOURCE_NAMES
+from ui_design_specs import SWIFTUI_INTERACTION_KINDS
 
 if not __debug__:
     raise RuntimeError("验证自测需要 Python 默认优化级别；请使用 python3 -E 执行入口。")
@@ -577,7 +577,7 @@ def character_regex_ranges(source: str, rows: list[dict]) -> dict[int, int]:
 
 @cache
 def swift_regex_ranges(source: str) -> dict[int, int]:
-    """Read literal boundaries from SwiftParser, including incomplete source fragments."""
+    """Read literal borders from SwiftParser, including incomplete source fragments."""
     if "/" not in source:
         return {}
     if source in REGEX_RANGES_BY_SOURCE:

@@ -197,7 +197,7 @@ extension ScheduleService {
             schoolSMSCodeHandler: schoolSMSCodeHandler, smsDeliveryMode: .send)
     }
 
-    public func probeEclassEvents() async throws -> EclassDDLResult {
+    public func pingEclassEvents() async throws -> EclassDDLResult {
         try await fetchEclassDDLEvents(schoolSMSCodeHandler: nil, smsDeliveryMode: .preflight)
     }
 

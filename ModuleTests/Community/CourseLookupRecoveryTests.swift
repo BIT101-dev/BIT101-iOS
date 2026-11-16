@@ -47,7 +47,7 @@ struct CourseLookupRecoveryTests {
             httpClient: HTTPClient(transport: ListTransport(row: row), observer: nil),
             baseURL: AppURL.required("https://example.invalid"),
             credentials: {
-                .init(identity: .init(accountIdentifier: "fixture"), cookie: "fixture")
+                .init(identity: .init(accountIdentifier: "preset"), cookie: "preset")
             }, refresh: { _ in })
         do {
             if kind == "course" {

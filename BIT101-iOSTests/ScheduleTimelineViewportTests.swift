@@ -1,8 +1,8 @@
 import DesignSystemKit
 import Foundation
 import MapKit
-import ScheduleContracts
 import ScheduleDomain
+import ScheduleModels
 import StorageCore
 import SwiftUI
 import Testing
@@ -216,21 +216,21 @@ struct ScheduleTimelineViewportTests {
             (false, DynamicTypeSize.large), (false, .xxxLarge), (false, .accessibility3),
             (true, .large),
         ])
-    @MainActor func calendarEntryUsesOneSafeAreaProposal(fixture: (Bool, DynamicTypeSize))
+    @MainActor func calendarEntryUsesOneSafeAreaProposal(preset: (Bool, DynamicTypeSize))
         async throws
     {
-        let (linear, textSize) = fixture
+        let (linear, textSize) = preset
         let scene = try #require(
             UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         var cache = ScheduleCache()
-        cache.currentTerm = "frame-fixture"
+        cache.currentTerm = "frame-preset"
         cache.courseData.store(
             .init(
                 term: cache.currentTerm, firstDayString: "2026-09-07", courses: [], exams: [],
                 updatedAt: .now))
         let repository = ScheduleRepository(
-            session: { .init(accountIdentifier: "calendar-frame-fixture") },
+            session: { .init(accountIdentifier: "calendar-frame-preset") },
             load: { _ in .loaded(cache) }, save: { _, _, _ in })
         let service = SemesterStartDateService()
         let model = ScheduleViewModel(
@@ -326,8 +326,8 @@ struct ScheduleTimelineViewportTests {
         #expect(abs(visibleCenterMinute - CGFloat(14 * 60 + 30)) < 0.001)
     }
 
-    @Test("Initial position clamps at both day boundaries")
-    func initialPositionClampsAtDayBoundaries() {
+    @Test("Initial position clamps at both day borders")
+    func initialPositionClampsAtDayBorders() {
         let morning = ScheduleTimelineViewport.initial(
             viewportHeight: 780,
             scale: 2,

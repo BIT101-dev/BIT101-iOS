@@ -1,9 +1,9 @@
 import CourseFeature
 import Foundation
 import MapFeature
-import ScheduleContracts
 import ScheduleDomain
 import ScheduleFeature
+import ScheduleModels
 import SwiftUI
 import TransportCore
 

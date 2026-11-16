@@ -41,7 +41,7 @@ extension FeatureCompositionTests {
                 traits.horizontalSizeClass = horizontal
                 traits.verticalSizeClass = vertical
             }
-            #expect(AppInterfaceOrientationPolicy.supportedOrientations(for: traits) == mask)
+            #expect(AppInterfaceOrientationGuide.supportedOrientations(for: traits) == mask)
         }
         let wide = AppWindowLayout(
             size: CGSize(width: 1_194, height: 834), isRegularWidth: true, interfaceIdiom: .pad)

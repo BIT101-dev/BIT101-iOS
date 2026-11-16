@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 import subprocess
 from collections import Counter
-from validation_policy import (
+from validation_guide import (
     IOS_MODULE_COVERAGE_FLOORS,
 )
 from validation_test_areas import (
@@ -427,12 +427,12 @@ def successful_test_counts(summary: dict) -> bool:
 
 
 def coverage_complete(group: str, summary: dict) -> bool:
-    from validation_coverage import policy_floors, COVERAGE_GROUPS
+    from validation_coverage import guide_floors, COVERAGE_GROUPS
 
-    floors = policy_floors(group, {}) if group in COVERAGE_GROUPS else {}
+    floors = guide_floors(group, {}) if group in COVERAGE_GROUPS else {}
     if group == "modules" and {
         path.name for path in (ROOT / "Modules").iterdir() if path.is_dir()
-    } - {"ScheduleActivityContracts"} != set(floors):
+    } - {"ScheduleActivityModels"} != set(floors):
         return False
     if group == "all" and {
         path.name for path in (ROOT / "Modules").iterdir() if path.is_dir()

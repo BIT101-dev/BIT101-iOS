@@ -317,12 +317,12 @@ def account_identifier(value) -> int:
         or not 0 < int(text) <= 2**63 - 1
     ):
         raise ValueError(
-            "社区验收需要有效账号，请执行 prepare 或设置 BIT101_COMMUNITY_SMOKE_ACCOUNT。"
+            "社区验收需要有效账号，请执行 prepare 或设置 BIT101_COMMUNITY_DRILL_ACCOUNT。"
         )
     return int(text)
 
 
-def smoke_fixtures(value) -> dict:
+def drill_presets(value) -> dict:
     if not isinstance(value, dict) or not all(
         type(value.get(key)) is int and 0 < value[key] <= 2**63 - 1
         for key in ("posterID", "courseID", "paperID")
@@ -334,7 +334,7 @@ def smoke_fixtures(value) -> dict:
     return value
 
 
-def smoke_configuration(account, objects, target=None) -> dict:
+def drill_configuration(account, objects, target=None) -> dict:
     account = account_identifier(account)
     target = account_identifier(target) if target not in (None, "") else None
     if target == account:
@@ -342,66 +342,66 @@ def smoke_configuration(account, objects, target=None) -> dict:
     return {
         "schemaVersion": 1,
         "accountID": account,
-        "fixtures": smoke_fixtures(objects),
+        "presets": drill_presets(objects),
         "followTarget": target,
     }
 
 
-def smoke_load(
-    path: Path, explicit_account: str = "", explicit_fixtures: str = "", explicit_target: str = ""
+def drill_load(
+    path: Path, explicit_account: str = "", explicit_presets: str = "", explicit_target: str = ""
 ) -> dict:
     stored = None
-    if not explicit_account or not explicit_fixtures:
+    if not explicit_account or not explicit_presets:
         try:
             stored = json.loads(path.read_text())
         except FileNotFoundError:
             raise ValueError(
-                "社区验收配置待准备，请执行 Scripts/release-network-smoke.sh prepare。"
+                "社区验收配置待准备，请执行 Scripts/release-network-drill.sh prepare。"
             ) from None
         if not isinstance(stored, dict) or stored.get("schemaVersion") != 1:
             raise ValueError("社区验收配置需要重新执行 prepare。")
         if (
             explicit_account
-            and not explicit_fixtures
+            and not explicit_presets
             and account_identifier(explicit_account) != stored.get("accountID")
         ):
             raise ValueError(
                 "当前指定账号与已准备配置发生变化，请重新执行 prepare 或提供该账号的完整维护对象。"
             )
-    return smoke_configuration(
+    return drill_configuration(
         explicit_account or stored.get("accountID"),
-        json.loads(explicit_fixtures) if explicit_fixtures else stored.get("fixtures"),
+        json.loads(explicit_presets) if explicit_presets else stored.get("presets"),
         explicit_target or (stored.get("followTarget") if stored else None),
     )
 
 
-def smoke_capture(report_path: Path, path: Path) -> dict:
+def drill_capture(report_path: Path, path: Path) -> dict:
     report = json.loads(report_path.read_text())
     value = report.get("communityConfiguration")
     if report.get("passed") is not True or not isinstance(value, dict):
         raise ValueError("\n".join(report.get("failures", [])) or "社区验收配置采样待完成。")
-    prepared = smoke_configuration(
-        value.get("accountID"), value.get("fixtures"), value.get("followTarget")
+    prepared = drill_configuration(
+        value.get("accountID"), value.get("presets"), value.get("followTarget")
     )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(prepared, ensure_ascii=False) + "\n")
     return prepared
 
 
-def _smoke_cli(argv: list[str]) -> int:
+def _drill_cli(argv: list[str]) -> int:
     action = argv[0]
     try:
-        if action == "smoke-load":
+        if action == "drill-load":
             target = argv[4] if len(argv) > 4 else ""
-            value = smoke_load(Path(argv[1]), argv[2], argv[3], target)
+            value = drill_load(Path(argv[1]), argv[2], argv[3], target)
             print(value["accountID"])
-            print(json.dumps(value["fixtures"], ensure_ascii=False))
+            print(json.dumps(value["presets"], ensure_ascii=False))
             print(value["followTarget"] or "")
-        elif action == "smoke-capture":
-            value = smoke_capture(Path(argv[1]), Path(argv[2]))
+        elif action == "drill-capture":
+            value = drill_capture(Path(argv[1]), Path(argv[2]))
             print(f"社区验收配置：账号 {value['accountID']} · {argv[2]}")
         else:
-            smoke_fixtures(json.loads(argv[1]))
+            drill_presets(json.loads(argv[1]))
     except (OSError, ValueError, TypeError) as error:
         print(str(error), file=sys.stderr)
         return 64
@@ -409,8 +409,8 @@ def _smoke_cli(argv: list[str]) -> int:
 
 
 def _main() -> int:
-    if sys.argv[1:2] in (["smoke-load"], ["smoke-capture"], ["smoke-fixtures"]):
-        return _smoke_cli(sys.argv[1:])
+    if sys.argv[1:2] in (["drill-load"], ["drill-capture"], ["drill-presets"]):
+        return _drill_cli(sys.argv[1:])
     try:
         if sys.argv[1:] == ["simulator-verify"]:
             return verify_simulator()

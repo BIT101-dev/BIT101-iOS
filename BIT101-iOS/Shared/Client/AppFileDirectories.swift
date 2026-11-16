@@ -1,18 +1,18 @@
 import Foundation
 import OSLog
-import ScheduleContracts
+import ScheduleModels
 import StorageCore
 
 /// App 持久化路径、当前账号会话和本地文件服务的统一入口。
 enum AppFileDirectories {
     nonisolated static let files: any AppFileService = {
         #if DEBUG
-        if isRunningUITest || isRunningIsolatedUnitTest || isRunningIsolatedNetworkSmoke {
+        if isRunningUITest || isRunningIsolatedUnitTest || isRunningIsolatedNetworkDrill {
             guard let support = AppFileSystem.files.directoryURL(.applicationSupportDirectory)
             else {
                 preconditionFailure("Automated test Application Support directory is unavailable")
             }
-            let folder = isRunningIsolatedNetworkSmoke ? "BIT101-NetworkSmoke" : "BIT101-UITests"
+            let folder = isRunningIsolatedNetworkDrill ? "BIT101-NetworkDrill" : "BIT101-UITests"
             return ScopedAppFileService(
                 root: support.appending(path: folder, directoryHint: .isDirectory))
         }
@@ -64,7 +64,7 @@ enum AppFileDirectories {
         #if DEBUG
         if isRunningIsolatedUnitTest { return "harrybit.BIT101-iOS.tests" }
         if isRunningUITest { return uiTestDefaultsSuiteName }
-        if isRunningIsolatedNetworkSmoke { return preparedNetworkSmokeDefaultsDomain }
+        if isRunningIsolatedNetworkDrill { return preparedNetworkDrillDefaultsDomain }
         #endif
         guard let identifier = Bundle.main.bundleIdentifier else {
             preconditionFailure("App preferences domain is unavailable")
@@ -94,9 +94,9 @@ enum AppFileDirectories {
             }
             return suite
         }
-        if isRunningIsolatedNetworkSmoke {
-            guard let suite = UserDefaults(suiteName: preparedNetworkSmokeDefaultsDomain) else {
-                preconditionFailure("Network smoke defaults suite is unavailable")
+        if isRunningIsolatedNetworkDrill {
+            guard let suite = UserDefaults(suiteName: preparedNetworkDrillDefaultsDomain) else {
+                preconditionFailure("Network drill defaults suite is unavailable")
             }
             return suite
         }
@@ -105,22 +105,22 @@ enum AppFileDirectories {
     }
 
     #if DEBUG
-    nonisolated static var isRunningICloudSmoke: Bool {
-        !(ProcessInfo.processInfo.environment["BIT101_ICLOUD_SMOKE_RUN_ID"] ?? "")
+    nonisolated static var isRunningICloudDrill: Bool {
+        !(ProcessInfo.processInfo.environment["BIT101_ICLOUD_DRILL_RUN_ID"] ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    nonisolated static var isRunningNetworkSmoke: Bool {
-        guard !isRunningICloudSmoke else { return false }
+    nonisolated static var isRunningNetworkDrill: Bool {
+        guard !isRunningICloudDrill else { return false }
         let environment = ProcessInfo.processInfo.environment
-        return environment["BIT101_NETWORK_SMOKE_HOST"] == "1"
-            || !(environment["BIT101_NETWORK_SMOKE_SCOPE"] ?? "")
+        return environment["BIT101_NETWORK_DRILL_HOST"] == "1"
+            || !(environment["BIT101_NETWORK_DRILL_SCOPE"] ?? "")
                 .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            || ReleaseNetworkSmokeLaunchRequest.hasPendingFile
+            || ReleaseNetworkDrillLaunchRequest.hasPendingFile
     }
 
     nonisolated static var isRunningUITest: Bool {
-        guard !isRunningICloudSmoke, !isRunningNetworkSmoke else { return false }
+        guard !isRunningICloudDrill, !isRunningNetworkDrill else { return false }
         let process = ProcessInfo.processInfo
         return process.arguments.contains("--ui-testing")
             && !(process.environment["BIT101_UI_TEST_RUN_ID"] ?? "")
@@ -128,7 +128,7 @@ enum AppFileDirectories {
     }
 
     nonisolated static var isRunningIsolatedUnitTest: Bool {
-        guard !isRunningICloudSmoke, !isRunningNetworkSmoke, !isRunningUITest else {
+        guard !isRunningICloudDrill, !isRunningNetworkDrill, !isRunningUITest else {
             return false
         }
         let environment = ProcessInfo.processInfo.environment
@@ -139,13 +139,13 @@ enum AppFileDirectories {
     }
 
     nonisolated static var isRunningAutomatedHost: Bool {
-        isRunningICloudSmoke || isRunningNetworkSmoke || isRunningUITest
+        isRunningICloudDrill || isRunningNetworkDrill || isRunningUITest
             || isRunningIsolatedUnitTest
     }
 
-    nonisolated static var isRunningIsolatedNetworkSmoke: Bool {
-        isRunningNetworkSmoke
-            && ProcessInfo.processInfo.environment["BIT101_NETWORK_SMOKE_ISOLATED"] == "1"
+    nonisolated static var isRunningIsolatedNetworkDrill: Bool {
+        isRunningNetworkDrill
+            && ProcessInfo.processInfo.environment["BIT101_NETWORK_DRILL_ISOLATED"] == "1"
     }
 
     nonisolated static var uiTestRunIdentifier: String {
@@ -168,11 +168,11 @@ enum AppFileDirectories {
         return domain
     }()
 
-    nonisolated private static let preparedNetworkSmokeDefaultsDomain: String = {
+    nonisolated private static let preparedNetworkDrillDefaultsDomain: String = {
         let pid = ProcessInfo.processInfo.processIdentifier
-        let domain = "harrybit.BIT101-iOS.network-smoke.\(pid)"
+        let domain = "harrybit.BIT101-iOS.network-drill.\(pid)"
         guard let suite = UserDefaults(suiteName: domain) else {
-            preconditionFailure("Network smoke defaults suite is unavailable")
+            preconditionFailure("Network drill defaults suite is unavailable")
         }
         suite.removePersistentDomain(forName: domain)
         return domain

@@ -130,15 +130,15 @@ struct CommunityCoreTests {
             #expect(text.utf8.count > CommunityTextLimits.maximumDisplayBytes)
             #expect(CommunityTextLimits.requiresFullReading(text))
         }
-        let boundary = String(repeating: "A", count: CommunityTextLimits.maximumPreviewBytes)
-        #expect(CommunityTextLimits.displayText(boundary, preview: true) == boundary)
+        let border = String(repeating: "A", count: CommunityTextLimits.maximumPreviewBytes)
+        #expect(CommunityTextLimits.displayText(border, preview: true) == border)
         #expect(
             !CommunityTextLimits.requiresFullReading(
                 String(repeating: "A", count: CommunityTextLimits.maximumDisplayBytes)))
     }
 
     @Test(arguments: [("e\u{0301}", 1), ("é̂", 4), ("क्‍ष", 4)])
-    func displayBudgetsKeepBoundary(character: String, partialBytes: Int) {
+    func displayBudgetsKeepBorder(character: String, partialBytes: Int) {
         let prefix = String(
             repeating: "A", count: CommunityTextLimits.maximumPreviewBytes - 3 - partialBytes)
         #expect(
@@ -420,12 +420,12 @@ struct CommunityCoreTests {
         defaults.removePersistentDomain(forName: domain)
         defer { defaults.removePersistentDomain(forName: domain) }
         let entered = OSAllocatedUnfairLock(initialState: false)
-        let gate = DispatchSemaphore(value: 0)
+        let latch = DispatchSemaphore(value: 0)
         let files = ModuleScoreFiles(beforeCreatingDirectory: {
             entered.withLock { $0 = true }
-            #expect(gate.wait(timeout: .now() + 5) == .success)
+            #expect(latch.wait(timeout: .now() + 5) == .success)
         })
-        defer { gate.signal() }
+        defer { latch.signal() }
         let account = AppStorageSession(accountIdentifier: domain)
         let root = URL(fileURLWithPath: "/messages")
         let first = GalleryMessageReadStore(
@@ -442,7 +442,7 @@ struct CommunityCoreTests {
         try await waitForTestEvent(timeout: .seconds(2)) { saved != nil }
         #expect(saved == true)
         #expect(second.syncSnapshot().seenIDsByType["comment"] == [2])
-        gate.signal()
+        latch.signal()
         #expect(await waiting.value)
         await independent.value
         #expect(first.syncSnapshot().seenIDsByType["comment"] == [1])
@@ -454,14 +454,14 @@ struct CommunityCoreTests {
         defaults.removePersistentDomain(forName: domain)
         defer { defaults.removePersistentDomain(forName: domain) }
         let entered = OSAllocatedUnfairLock(initialState: false)
-        let gate = DispatchSemaphore(value: 0)
+        let latch = DispatchSemaphore(value: 0)
         let files = ModuleScoreFiles(beforeCreatingDirectory: {
             entered.withLock { $0 = true }
-            #expect(gate.wait(timeout: .now() + 5) == .success)
+            #expect(latch.wait(timeout: .now() + 5) == .success)
         })
         let tracker = StorageOperationTracker()
         let root = URL(fileURLWithPath: "/messages")
-        defer { gate.signal() }
+        defer { latch.signal() }
         var account = AppStorageSession(accountIdentifier: domain)
         let store = GalleryMessageReadStore(
             files: files, storageRoot: root, defaults: defaults,
@@ -479,7 +479,7 @@ struct CommunityCoreTests {
         #expect(!drained)
         #expect(await store.markSeen(ids: [2], for: .comment) == false)
         account = AppStorageSession(accountIdentifier: "signed-out")
-        gate.signal()
+        latch.signal()
         #expect(await writing.value == false)
         await cleanup.value
         #expect(drained && !files.storedData.isEmpty)
@@ -516,14 +516,14 @@ struct CommunityCoreTests {
         defaults.removePersistentDomain(forName: domain)
         defer { defaults.removePersistentDomain(forName: domain) }
         let entered = OSAllocatedUnfairLock(initialState: false)
-        let gate = DispatchSemaphore(value: 0)
+        let latch = DispatchSemaphore(value: 0)
         let files = ModuleScoreFiles(beforeCreatingDirectory: {
             entered.withLock { $0 = true }
-            #expect(gate.wait(timeout: .now() + 5) == .success)
+            #expect(latch.wait(timeout: .now() + 5) == .success)
         })
         let owner = AppStorageSession(accountIdentifier: domain)
         let root = URL(fileURLWithPath: "/messages")
-        defer { gate.signal() }
+        defer { latch.signal() }
         let first = GalleryMessageReadStore(
             files: files, storageRoot: root, defaults: defaults, session: { owner })
         let other = GalleryMessageReadStore(
@@ -532,7 +532,7 @@ struct CommunityCoreTests {
         let writing = Task { await first.markSeen(ids: [1], for: .comment) }
         try await waitForTestEvent { entered.withLock { $0 } }
         first.invalidateSnapshot()
-        gate.signal()
+        latch.signal()
         #expect(await writing.value == false)
         await other.prepareSnapshot()
         #expect(other.syncSnapshot().seenIDsByType["comment"] == [1])
@@ -613,7 +613,7 @@ struct CommunityCoreTests {
 }
 
 @MainActor
-struct ComposerPublicContractTests {
+struct ComposerPublicSpecTests {
     private final class Account {
         var session = AppStorageSession(accountIdentifier: "composer-A")
     }
@@ -664,11 +664,11 @@ struct ComposerPublicContractTests {
         #expect(await store.loadSuggestion().snapshot?.text == "continued")
     }
 
-    @Test(.timeLimit(.minutes(1))) func preparedImageSizeIsEnforcedAtBoundary() async {
+    @Test(.timeLimit(.minutes(1))) func preparedImageSizeIsEnforcedAtBorder() async {
         let store = ComposerDraftStore(
             files: ModuleScoreFiles(), applicationSupport: URL(fileURLWithPath: "/module-composer"),
             session: { AppStorageSession(accountIdentifier: "composer-A") },
-            prepareImageData: { _ in Data(count: ComposerDraftImagePolicy.maximumBytes + 1) })
+            prepareImageData: { _ in Data(count: ComposerDraftImageGuide.maximumBytes + 1) })
         #expect(await store.saveSuggestion(.init(text: "saved", images: [])))
         #expect(
             await store.saveSuggestion(

@@ -237,7 +237,7 @@ def doc_findings(
     documents = {
         name: data.decode()
         for name, data in contents.items()
-        if name.endswith(".md") and "Fixtures" not in Path(name).parts
+        if name.endswith(".md") and "Presets" not in Path(name).parts
     }
     return [
         error

@@ -1,29 +1,29 @@
 import CoreLocation
 import Foundation
 import MapKit
-import ScheduleContracts
+import ScheduleModels
 import Testing
 
 @testable import BIT101_iOS
 @testable import MapFeature
 @testable import ScheduleFeature
 
-private final class CampusMapFixtureBundleToken {}
+private final class CampusMapPresetBundleToken {}
 
-private nonisolated final class MapLocationManagerFixture: CLLocationManager {
+private nonisolated final class MapLocationManagerPreset: CLLocationManager {
     var status: CLAuthorizationStatus = .notDetermined
     private(set) var authorizationRequests = 0
     override var authorizationStatus: CLAuthorizationStatus { status }
     override func requestWhenInUseAuthorization() { authorizationRequests += 1 }
 }
 
-private nonisolated final class MapUserLocationFixture: MKUserLocation {
+private nonisolated final class MapUserLocationPreset: MKUserLocation {
     var position: CLLocation?
     override var location: CLLocation? { position }
 }
 
-private final class MapViewLocationFixture: MKMapView {
-    let position = MapUserLocationFixture()
+private final class MapViewLocationPreset: MKMapView {
+    let position = MapUserLocationPreset()
     private(set) var centered: CLLocationCoordinate2D?
     private(set) var tracking: MKUserTrackingMode = .none
     var cameraAnimations: [Bool] = []
@@ -54,7 +54,7 @@ private final class MapViewLocationFixture: MKMapView {
     }
 }
 
-private struct CampusMapLocationFixture: Decodable {
+private struct CampusMapLocationPreset: Decodable {
     enum Review: String, Decodable { case pending, mapped, excluded }
     let campus: String
     let classroom: String
@@ -66,7 +66,7 @@ private struct CampusMapLocationFixture: Decodable {
 struct CampusMapLocationTests {
     @Test(.timeLimit(.minutes(1)))
     @MainActor func hiddenMapStopsLocation() {
-        let map = MapViewLocationFixture()
+        let map = MapViewLocationPreset()
         let coordinator = CampusNativeMapView.Coordinator()
         let initialTrackingUpdates = map.trackingUpdates
         let initialDisplayUpdates = map.locationDisplayUpdates
@@ -94,7 +94,7 @@ struct CampusMapLocationTests {
 
     @Test(.timeLimit(.minutes(1)), arguments: [false, true])
     @MainActor func directionsHandoffRetainsDestination(opened: Bool) throws {
-        let controller = CampusLocationController(manager: MapLocationManagerFixture())
+        let controller = CampusLocationController(manager: MapLocationManagerPreset())
         let place = try #require(
             CampusMapPlaceCatalog.place(campusName: "良乡校区", classroom: "良乡体育馆篮球场"))
         controller.openDirections(to: place) { destination, options in
@@ -119,7 +119,7 @@ struct CampusMapLocationTests {
 
     @Test(arguments: [false, true])
     @MainActor func cameraRequestsRespectReducedMotion(reduced: Bool) throws {
-        let map = MapViewLocationFixture()
+        let map = MapViewLocationPreset()
         let coordinator = CampusNativeMapView.Coordinator()
         let place = try #require(
             CampusMapPlaceCatalog.place(campusName: "良乡校区", classroom: "良乡体育馆篮球场"))
@@ -133,7 +133,7 @@ struct CampusMapLocationTests {
 
     @Test("Authorization changes preserve denied and revoked permission recovery")
     @MainActor func authorizationAndRevocation() throws {
-        let manager = MapLocationManagerFixture()
+        let manager = MapLocationManagerPreset()
         let controller = CampusLocationController(manager: manager)
         controller.authorizeIfNeeded()
         #expect(manager.authorizationRequests == 1)
@@ -163,7 +163,7 @@ struct CampusMapLocationTests {
         "Available precise and approximate positions center the native map",
         arguments: [0.0, 3_000.0])
     @MainActor func availablePositionCentersMap(accuracy: Double) throws {
-        let map = MapViewLocationFixture()
+        let map = MapViewLocationPreset()
         map.position.position = CLLocation(
             coordinate: .init(latitude: 39.7, longitude: 116.2), altitude: 0,
             horizontalAccuracy: accuracy, verticalAccuracy: 0, timestamp: Date())
@@ -177,7 +177,7 @@ struct CampusMapLocationTests {
     @Test("A fresh usable position completes a request after stale or invalid fixes")
     @MainActor func staleAndInvalidPositionsWaitForANewFix() {
         for (age, accuracy) in [(-3_600.0, 20.0), (0.0, -1.0)] {
-            let map = MapViewLocationFixture()
+            let map = MapViewLocationPreset()
             let coordinator = CampusNativeMapView.Coordinator()
             let stale = CLLocation(
                 coordinate: .init(latitude: 39.7, longitude: 116.2), altitude: 0,
@@ -195,7 +195,7 @@ struct CampusMapLocationTests {
 
     @Test("A pending position tolerates transient failure and waits for valid coordinates")
     @MainActor func pendingPositionWaitsForValidCoordinates() throws {
-        let map = MapViewLocationFixture()
+        let map = MapViewLocationPreset()
         let coordinator = CampusNativeMapView.Coordinator()
         var failures = 0
         coordinator.onLocationFailure = { _ in failures += 1 }
@@ -218,8 +218,8 @@ struct CampusMapLocationTests {
 
     @Test("Denied location stops tracking and keeps later updates from moving the map")
     @MainActor func deniedLocationStopsPendingCenter() throws {
-        let map = MapViewLocationFixture()
-        let controller = CampusLocationController(manager: MapLocationManagerFixture())
+        let map = MapViewLocationPreset()
+        let controller = CampusLocationController(manager: MapLocationManagerPreset())
         let coordinator = CampusNativeMapView.Coordinator()
         coordinator.onLocationFailure = controller.handleLocationFailure
         coordinator.centerOnUser(in: map, requestID: UUID())
@@ -238,48 +238,48 @@ struct CampusMapLocationTests {
 
     @Test("All retained timetable locations match their calibrated map place")
     func matchesRealTimetableLocations() throws {
-        let bundle = Bundle(for: CampusMapFixtureBundleToken.self)
-        let fixtureURL =
+        let bundle = Bundle(for: CampusMapPresetBundleToken.self)
+        let presetURL =
             bundle.url(
                 forResource: "campus-map-locations",
                 withExtension: "json",
-                subdirectory: "Fixtures"
+                subdirectory: "Presets"
             ) ?? bundle.url(forResource: "campus-map-locations", withExtension: "json")
-        let url = try #require(fixtureURL)
-        let fixtures = try JSONDecoder().decode(
-            [CampusMapLocationFixture].self,
+        let url = try #require(presetURL)
+        let presets = try JSONDecoder().decode(
+            [CampusMapLocationPreset].self,
             from: Data(contentsOf: url)
         )
 
-        #expect(!fixtures.isEmpty)
-        #expect(Set(fixtures.map { [$0.campus, $0.classroom] }).count == fixtures.count)
-        for fixture in fixtures {
+        #expect(!presets.isEmpty)
+        #expect(Set(presets.map { [$0.campus, $0.classroom] }).count == presets.count)
+        for preset in presets {
             try #require(
-                fixture.review != .pending,
-                "Awaiting location review: \(fixture.campus) / \(fixture.classroom)")
-            let parsed = ScheduleDisplayNormalizer.compactLocation(for: fixture.classroom)
+                preset.review != .pending,
+                "Awaiting location review: \(preset.campus) / \(preset.classroom)")
+            let parsed = ScheduleDisplayNormalizer.compactLocation(for: preset.classroom)
             #expect(
                 !parsed.lightText.isEmpty,
-                "Parser rejected: \(fixture.campus) / \(fixture.classroom)"
+                "Parser rejected: \(preset.campus) / \(preset.classroom)"
             )
 
             let place = CampusMapPlaceCatalog.place(
-                campusName: fixture.campus,
-                classroom: fixture.classroom
+                campusName: preset.campus,
+                classroom: preset.classroom
             )
-            if fixture.review == .mapped {
-                let expected = try #require(fixture.expected)
+            if preset.review == .mapped {
+                let expected = try #require(preset.expected)
                 #expect(
                     place?.name == expected,
-                    "Location mismatch: \(fixture.campus) / \(fixture.classroom)"
+                    "Location mismatch: \(preset.campus) / \(preset.classroom)"
                 )
             } else {
-                #expect(fixture.expected == nil)
+                #expect(preset.expected == nil)
                 #expect(
                     place == nil,
                     """
-                    Excluded location unexpectedly created a pin: \(fixture.campus) / \
-                    \(fixture.classroom)
+                    Excluded location unexpectedly created a pin: \(preset.campus) / \
+                    \(preset.classroom)
                     """
                 )
             }

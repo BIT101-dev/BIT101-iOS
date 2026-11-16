@@ -35,7 +35,7 @@ struct AppAccountEnvironment: ViewModifier {
     }
 }
 
-enum AppInterfaceOrientationPolicy {
+enum AppInterfaceOrientationGuide {
     static func supportedOrientations(for traits: UITraitCollection) -> UIInterfaceOrientationMask {
         if traits.userInterfaceIdiom == .phone {
             return traits.horizontalSizeClass == .regular && traits.verticalSizeClass == .regular
@@ -49,7 +49,7 @@ struct AppInterfaceOrientationObserver: UIViewRepresentable {
     func makeUIView(context: Context) -> AppInterfaceOrientationView {
         AppInterfaceOrientationView()
     }
-    func updateUIView(_ view: AppInterfaceOrientationView, context: Context) { view.updatePolicy() }
+    func updateUIView(_ view: AppInterfaceOrientationView, context: Context) { view.updateGuide() }
 }
 
 final class AppInterfaceOrientationView: UIView {
@@ -61,18 +61,18 @@ final class AppInterfaceOrientationView: UIView {
             UITraitHorizontalSizeClass.self, UITraitVerticalSizeClass.self,
             UITraitUserInterfaceIdiom.self,
         ]) {
-            (view: AppInterfaceOrientationView, _: UITraitCollection) in view.updatePolicy()
+            (view: AppInterfaceOrientationView, _: UITraitCollection) in view.updateGuide()
         }
     }
     required init?(coder: NSCoder) { super.init(coder: coder) }
     override func didMoveToWindow() {
         super.didMoveToWindow()
         supportedOrientations = nil
-        updatePolicy()
+        updateGuide()
     }
-    func updatePolicy() {
+    func updateGuide() {
         guard let window, let scene = window.windowScene else { return }
-        let mask = AppInterfaceOrientationPolicy.supportedOrientations(for: scene.traitCollection)
+        let mask = AppInterfaceOrientationGuide.supportedOrientations(for: scene.traitCollection)
         guard supportedOrientations != mask else { return }
         supportedOrientations = mask
         window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()

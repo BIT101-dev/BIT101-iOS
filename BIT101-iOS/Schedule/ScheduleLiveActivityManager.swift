@@ -1,7 +1,7 @@
 import Foundation
-import ScheduleActivityContracts
-import ScheduleContracts
+import ScheduleActivityModels
 import ScheduleDomain
+import ScheduleModels
 import StorageCore
 import TransportCore
 

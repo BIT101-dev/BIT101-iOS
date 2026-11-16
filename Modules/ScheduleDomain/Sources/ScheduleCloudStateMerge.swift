@@ -2,7 +2,7 @@ import Foundation
 
 /// 相对已确认参照状态合并独立编辑；同一记录的分歧交给现有冲突选择。
 public nonisolated enum ScheduleCloudStateMerge {
-    public static func baseline(for cache: ScheduleCache) throws -> Data {
+    public static func anchor(for cache: ScheduleCache) throws -> Data {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         return try encoder.encode(ScheduleCloudSyncState(cache: cache))
@@ -10,9 +10,9 @@ public nonisolated enum ScheduleCloudStateMerge {
 
     public static func merge(
         local: ScheduleCloudSyncState, remote: ScheduleCloudSyncState,
-        baseline: Data, resolution: ScheduleCacheConflictResolution? = nil
+        anchor: Data, resolution: ScheduleCacheConflictResolution? = nil
     ) throws -> ScheduleCloudSyncState? {
-        guard let base = try JSONSerialization.jsonObject(with: baseline) as? [String: Any] else {
+        guard let base = try JSONSerialization.jsonObject(with: anchor) as? [String: Any] else {
             throw CocoaError(.coderReadCorrupt)
         }
         let encoder = JSONEncoder()

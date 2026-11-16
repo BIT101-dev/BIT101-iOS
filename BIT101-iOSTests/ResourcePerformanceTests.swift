@@ -13,7 +13,7 @@ import CommunityPersistence
 import ImageIO
 import UniformTypeIdentifiers
 import os
-import ScheduleContracts
+import ScheduleModels
 import ScheduleSharedStore
 import ScheduleDomain
 @testable import PaperFeature
@@ -792,7 +792,7 @@ extension MaintenancePerformanceTests {
         let replacement = try XCTUnwrap(edited.last)
         measure(metrics: [XCTClockMetric(), XCTMemoryMetric()]) {
             let rules = ScheduleCourseEditor.updatingRules(
-                existing: [], baselineCourses: original,
+                existing: [], anchorCourses: original,
                 previousCourses: original, currentCourses: edited)
             XCTAssertEqual(rules.count, 1)
             XCTAssertEqual(rules.first?.sourceCourses, [original[selected]])

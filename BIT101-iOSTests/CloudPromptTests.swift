@@ -54,7 +54,7 @@ struct CloudPromptTests {
             prompts: prompts,
             currentIdentity: { identity }, currentCloudGeneration: { generation.value })
         let decisions = Decisions()
-        present(account, .init(signature: "cloud-owner", hasCommonBaseline: false)) {
+        present(account, .init(signature: "cloud-owner", hasCommonAnchor: false)) {
             await decisions.record($0)
         }
         let prompt = try #require(prompts.activePrompt)
@@ -81,7 +81,7 @@ struct CloudPromptTests {
         let present = ScheduleCloudSyncManager.appConflictPresenter(
             prompts: prompts, currentIdentity: { identity })
         let decisions = Decisions()
-        present(account, .init(signature: "same-conflict", hasCommonBaseline: false)) {
+        present(account, .init(signature: "same-conflict", hasCommonAnchor: false)) {
             await decisions.record($0)
         }
         let first = try #require(prompts.activePrompt)
@@ -89,7 +89,7 @@ struct CloudPromptTests {
         prompts.alertPresentationChanged(isPresented: false, promptID: prompts.activePrompt?.id)
         try await waitForTestEvent { decisions.values.count == 1 }
         #expect(decisions.values == [nil])
-        present(account, .init(signature: "same-conflict", hasCommonBaseline: false)) { _ in }
+        present(account, .init(signature: "same-conflict", hasCommonAnchor: false)) { _ in }
         let second = try #require(prompts.activePrompt)
         #expect(first.id != second.id)
         #expect(second.title == first.title)
@@ -98,7 +98,7 @@ struct CloudPromptTests {
     @Test(
         .timeLimit(.minutes(1)), arguments: ["keep-local", "use-cloud", "later", "account-change"],
         [false, true])
-    func conflictActionsAndCancelResolveExactlyOnce(action: String, hasCommonBaseline: Bool)
+    func conflictActionsAndCancelResolveExactlyOnce(action: String, hasCommonAnchor: Bool)
         async throws
     {
         let prompts = AppPromptCoordinator(advanceDelay: .zero)
@@ -107,11 +107,11 @@ struct CloudPromptTests {
         let present = ScheduleCloudSyncManager.appConflictPresenter(
             prompts: prompts, currentIdentity: { identity })
         let decisions = Decisions()
-        present(account, .init(signature: "conflict", hasCommonBaseline: hasCommonBaseline)) {
+        present(account, .init(signature: "conflict", hasCommonAnchor: hasCommonAnchor)) {
             await decisions.record($0)
         }
         let prompt = try #require(prompts.activePrompt)
-        #expect(prompt.message.contains(hasCommonBaseline ? "独立修改" : "首次关联"))
+        #expect(prompt.message.contains(hasCommonAnchor ? "独立修改" : "首次关联"))
         if action == "account-change" {
             prompts.accountDidChange(
                 to: CommunitySessionIdentity(accountIdentifier: "B", generation: 2))
@@ -131,14 +131,14 @@ struct CloudPromptTests {
     @Test(.timeLimit(.minutes(1)))
     func accountChangeCancelsQueuedConflicts() async throws {
         let prompts = AppPromptCoordinator(advanceDelay: .zero)
-        prompts.enqueue(AppPrompt(id: "global", title: "global", message: "fixture", actions: []))
+        prompts.enqueue(AppPrompt(id: "global", title: "global", message: "preset", actions: []))
         let identity = CommunitySessionIdentity(
             accountIdentifier: account.session.accountIdentifier, generation: account.generation)
         let present = ScheduleCloudSyncManager.appConflictPresenter(
             prompts: prompts, currentIdentity: { identity })
         let decisions = Decisions()
         for signature in ["first", "second"] {
-            present(account, .init(signature: signature, hasCommonBaseline: false)) {
+            present(account, .init(signature: signature, hasCommonAnchor: false)) {
                 await decisions.record($0)
             }
         }
@@ -158,7 +158,7 @@ struct CloudPromptTests {
         let present = ScheduleCloudSyncManager.appConflictPresenter(
             prompts: prompts, currentIdentity: { current })
         let decisions = Decisions()
-        present(account, .init(signature: "delayed", hasCommonBaseline: false)) {
+        present(account, .init(signature: "delayed", hasCommonAnchor: false)) {
             await decisions.record($0)
         }
         try await waitForTestEvent { decisions.values.count == 1 }

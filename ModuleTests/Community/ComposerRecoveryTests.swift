@@ -89,7 +89,7 @@ struct ComposerRecoveryTests {
             initialState: (
                 reads: 0, files: Optional<ModuleScoreFiles>.none, image: Optional<URL>.none
             ))
-        let oversized = Data(count: ComposerDraftImagePolicy.maximumBytes + 1)
+        let oversized = Data(count: ComposerDraftImageGuide.maximumBytes + 1)
         let files = ModuleScoreFiles(beforeReading: {
             let replacement = readState.withLock { state -> (ModuleScoreFiles, URL)? in
                 guard let files = state.files, let image = state.image else { return nil }
@@ -166,27 +166,27 @@ struct ComposerRecoveryTests {
             path: "image-0.jpg")
         if damage == "sidecar" {
             try files.writeData(
-                Data(count: ComposerDraftImagePolicy.maximumBytes + 1), to: asset,
+                Data(count: ComposerDraftImageGuide.maximumBytes + 1), to: asset,
                 options: [.atomic])
         } else if damage == "references" {
             payload["images"] = Array(
                 repeating: ["filename": "image.jpg"],
-                count: ComposerDraftImagePolicy.maximumImageCount + 1)
+                count: ComposerDraftImageGuide.maximumImageCount + 1)
             try files.writeData(
                 try JSONSerialization.data(withJSONObject: payload), to: metadata,
                 options: [.atomic])
         } else if damage == "metadata" {
             let text = String(
-                repeating: "x", count: ComposerDraftImagePolicy.maximumLegacyMetadataBytes + 1)
+                repeating: "x", count: ComposerDraftImageGuide.maximumLegacyMetadataBytes + 1)
             try files.writeData(try legacyData(name, text: text), to: metadata, options: [.atomic])
         } else {
             let images =
                 damage == "legacyCount"
-                ? Array(repeating: image, count: ComposerDraftImagePolicy.maximumImageCount + 1)
+                ? Array(repeating: image, count: ComposerDraftImageGuide.maximumImageCount + 1)
                 : [
                     .init(
                         filename: "image.jpg",
-                        previewData: Data(count: ComposerDraftImagePolicy.maximumBytes + 1),
+                        previewData: Data(count: ComposerDraftImageGuide.maximumBytes + 1),
                         uploadData: nil)
                 ]
             try files.writeData(
@@ -224,7 +224,7 @@ struct ComposerRecoveryTests {
             await save(
                 drafts, name,
                 images: Array(
-                    repeating: image, count: ComposerDraftImagePolicy.maximumImageCount + 1))
+                    repeating: image, count: ComposerDraftImageGuide.maximumImageCount + 1))
                 == false)
         #expect(files.storedData == original)
     }
@@ -348,7 +348,7 @@ struct ComposerRecoveryTests {
     }
 
     @Test(.timeLimit(.minutes(1)), arguments: ["gallery", "suggestion"])
-    func readFailureKeepsTheSourceAndWriteGate(_ name: String) async {
+    func readFailureKeepsTheSourceAndWriteLatch(_ name: String) async {
         let files = ModuleScoreFiles()
         let drafts = store(files)
         #expect(await save(drafts, name))
@@ -451,7 +451,7 @@ struct ComposerRecoveryTests {
     }
 
     @Test(.timeLimit(.minutes(1)), arguments: ["gallery", "suggestion"])
-    func explicitDiscardReleasesTheRecoveryGate(_ name: String) async throws {
+    func explicitDiscardReleasesTheRecoveryLatch(_ name: String) async throws {
         let files = ModuleScoreFiles()
         try files.writeData(Data("damaged".utf8), to: file(name), options: [.atomic])
         let drafts = store(files)
@@ -466,7 +466,7 @@ struct ComposerRecoveryTests {
 }
 
 @MainActor
-struct AccountStorageContractTests {
+struct AccountStorageSpecTests {
     private enum Payload: Codable {
         case value(String)
         case rejected

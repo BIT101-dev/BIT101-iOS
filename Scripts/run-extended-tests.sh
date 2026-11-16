@@ -20,7 +20,7 @@ if [[ "${1:-}" == -h || "${1:-}" == --help ]]; then
   echo "Scripts/run-extended-tests.sh build [宿主]        编译测试宿主，默认 all"
   echo "Scripts/run-extended-tests.sh report [json|coverage] 读取测试结果、用例树或覆盖率"
   echo "Scripts/run-extended-tests.sh cache [info]        缓存维护与分项占用查询"
-  echo "性能：performance baseline 批准人；performance current；report performance-schema。"
+  echo "性能：performance anchor 批准人；performance current；report performance-schema。"
   echo "分组：schedule、infrastructure、login、extensions、catalyst；组后可填写测试类/方法。"
   echo "宿主：all、modules、catalyst。"
   echo "专项：verify [--sms] [--self-test] [分组]... 聚合已授权专项；默认含真机、线上社区写入、iCloud 往返和归档。"
@@ -114,15 +114,15 @@ if [[ "${1:-}" == build ]]; then
 fi
 if ! $BUILD_ONLY && [[ $# -gt 0 ]]; then
   case "$1" in
-      all|network-smoke|schedule|infrastructure|login|extensions|ui|catalyst|modules|verify)
+      all|network-drill|schedule|infrastructure|login|extensions|ui|catalyst|modules|verify)
       MODE="$1"
       shift
       ;;
   esac
 fi
-if [[ "$MODE" == network-smoke ]]; then
-  export TEST_RUNNER_BIT101_NETWORK_SMOKE_ISOLATED=1
-  export BIT101_NETWORK_SMOKE_ISOLATED=1
+if [[ "$MODE" == network-drill ]]; then
+  export TEST_RUNNER_BIT101_NETWORK_DRILL_ISOLATED=1
+  export BIT101_NETWORK_DRILL_ISOLATED=1
 fi
 
 if [[ "$MODE" == ui ]]; then
@@ -159,9 +159,9 @@ if [[ "$MODE" == "verify" ]]; then
   done
   for group in "${verification_groups[@]}"; do
     case "$group" in
-      network) "$ROOT_DIR/Scripts/release-network-smoke.sh" --check-config \
+      network) "$ROOT_DIR/Scripts/release-network-drill.sh" --check-config \
         "${verification_network_args[@]}" ;;
-      community-writes|ddl) "$ROOT_DIR/Scripts/release-network-smoke.sh" --check-config "$group" ;;
+      community-writes|ddl) "$ROOT_DIR/Scripts/release-network-drill.sh" --check-config "$group" ;;
     esac
   done
   bit101_set_workflow_budget "${verification_groups[@]}"
@@ -183,12 +183,12 @@ if [[ "$MODE" == "verify" ]]; then
     case "$group" in
       modules|catalyst) bit101_verify_step "$group" "$0" "$group" ;;
       all|ui) bit101_verify_step "$group" "$0" "$group" ;;
-      network) bit101_verify_step network "$ROOT_DIR/Scripts/release-network-smoke.sh" \
+      network) bit101_verify_step network "$ROOT_DIR/Scripts/release-network-drill.sh" \
         "${verification_network_args[@]}" ;;
       community-writes) bit101_verify_step community-writes \
-        "$ROOT_DIR/Scripts/release-network-smoke.sh" community-writes ;;
-      ddl) bit101_verify_step ddl "$ROOT_DIR/Scripts/release-network-smoke.sh" ddl ;;
-      icloud) bit101_verify_step icloud "$ROOT_DIR/Scripts/run_icloud_cross_device_smoke.sh" ;;
+        "$ROOT_DIR/Scripts/release-network-drill.sh" community-writes ;;
+      ddl) bit101_verify_step ddl "$ROOT_DIR/Scripts/release-network-drill.sh" ddl ;;
+      icloud) bit101_verify_step icloud "$ROOT_DIR/Scripts/run_icloud_cross_device_drill.sh" ;;
       build-archive) bit101_verify_step build-archive "$ROOT_DIR/Scripts/build-install-device.sh" \
         archive ;;
       audit) bit101_verify_step audit "$ROOT_DIR/Scripts/run-static-audit.sh" \
@@ -215,7 +215,7 @@ for selection in "$@"; do
   fi
 done
 TEST_SELECTIONS=("$@")
-if [[ "$MODE" == network-smoke && "$BUILD_ONLY" == false && ${#TEST_SELECTIONS[@]} -eq 0 ]]; then
+if [[ "$MODE" == network-drill && "$BUILD_ONLY" == false && ${#TEST_SELECTIONS[@]} -eq 0 ]]; then
   echo "请提供定向网络测试类或方法。" >&2; exit 64
 fi
 
@@ -472,18 +472,18 @@ run_tests() {
   if [[ "$MODE" == ui ]]; then performance_suite="$TEST_BUNDLE/MaintenancePerformanceUITests"; fi
   if ! $BUILD_ONLY && (( ${#only_testing[@]} == 1 )) \
     && [[ "${only_testing[1]}" == "-only-testing:$TEST_BUNDLE" ]]; then
-    local smoke_skips=()
+    local drill_skips=()
     if [[ "$TEST_BUNDLE" == "BIT101-iOSTests" ]]; then
-      local smoke_suites smoke_suite
-      smoke_suites="$(python3 "$ROOT_DIR/Scripts/validation_evidence.py" smoke-suites)"
-      for smoke_suite in "${(@f)smoke_suites}"; do
-        if [[ -n "$smoke_suite" ]]; then
-          smoke_skips+=("-skip-testing:$TEST_BUNDLE/$smoke_suite")
+      local drill_suites drill_suite
+      drill_suites="$(python3 "$ROOT_DIR/Scripts/validation_evidence.py" drill-suites)"
+      for drill_suite in "${(@f)drill_suites}"; do
+        if [[ -n "$drill_suite" ]]; then
+          drill_skips+=("-skip-testing:$TEST_BUNDLE/$drill_suite")
         fi
       done
     fi
     performance_testing=("-only-testing:$performance_suite")
-    functional_testing=("${only_testing[@]}" "-skip-testing:$performance_suite" "${smoke_skips[@]}")
+    functional_testing=("${only_testing[@]}" "-skip-testing:$performance_suite" "${drill_skips[@]}")
   else
     for selected_test in "${only_testing[@]}"; do
       case "$selected_test" in
@@ -539,16 +539,16 @@ record_metrics() {
 }
 
 case "$MODE" in
-  network-smoke)
-    export BIT101_NETWORK_SMOKE_ISOLATED=1
-    export TEST_RUNNER_BIT101_NETWORK_SMOKE_ISOLATED=1
-    run_tests NetworkSmokeRegressionTests
+  network-drill)
+    export BIT101_NETWORK_DRILL_ISOLATED=1
+    export TEST_RUNNER_BIT101_NETWORK_DRILL_ISOLATED=1
+    run_tests NetworkDrillDriftTests
     ;;
   all)
     run_tests all-tests
     ;;
   schedule)
-    run_tests ExtendedSchedulePolicyTests
+    run_tests ExtendedScheduleGuideTests
     ;;
   infrastructure)
     run_tests NetworkDiagnosticSupportTests

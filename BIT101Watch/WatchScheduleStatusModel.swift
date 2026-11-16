@@ -1,4 +1,4 @@
-import ScheduleContracts
+import ScheduleModels
 import ScheduleSharedStore
 import SwiftUI
 

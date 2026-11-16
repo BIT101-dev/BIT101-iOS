@@ -24,16 +24,16 @@ from contextlib import contextmanager
 from functools import cache
 from swift_source_index import swift_code as mask_literals_and_comments, swift_syntax_index_sources
 from validation_inputs import PERFORMANCE_GROUPS, includes_input, repository_input_names
-from validation_policy import (
+from validation_guide import (
     TEST_GROUPS,
     RELEASE_GROUPS,
     DEFAULT_VERIFY_GROUPS,
     MODULE_COVERAGE_FLOORS,
     IOS_MODULE_COVERAGE_FLOORS,
-    SCHOOL_SMS_PROBES,
+    SCHOOL_SMS_PINGS,
 )
 from validation_test_areas import (
-    SMOKE_ONLY_SUITES,
+    DRILL_ONLY_SUITES,
     TEST_AREA_SUITES,
     test_selectors,
     test_inventory,
@@ -44,7 +44,7 @@ from validate_distribution import (
     archive_build_summary,
     valid_archive_provenance,
     valid_executable_uuids,
-    distribution_contracts,
+    distribution_specs,
 )
 from validation_environment import (
     environment_context,
@@ -84,7 +84,7 @@ from validation_result_readers import (
     coverage_complete as coverage_complete,
     native_source_coverage as native_source_coverage,
 )
-from validation_smoke_readers import (
+from validation_drill_readers import (
     icloud_stage_complete as icloud_stage_complete,
     school_sms_inventory as school_sms_inventory,
     network_inventory as network_inventory,
@@ -92,7 +92,7 @@ from validation_smoke_readers import (
     validate_community_write_test_output as validate_community_write_test_output,
     school_authentication_complete as school_authentication_complete,
     filter_projected_diagnostics as filter_projected_diagnostics,
-    smoke_summary as smoke_summary,
+    drill_summary as drill_summary,
 )
 
 
@@ -139,7 +139,7 @@ def complete_summary(group: str, summary: dict) -> bool:
         )
         return (
             summary.get("scope") == expected_scope
-            and set(summary.get("requiredProbes", [])) == network_inventory(expected_scope)
+            and set(summary.get("requiredPings", [])) == network_inventory(expected_scope)
             and network_requests_complete(network_inventory(expected_scope), summary)
             and worker_deployments_complete(expected_scope, summary.get("workerDeployments", {}))
             and (
@@ -147,10 +147,10 @@ def complete_summary(group: str, summary: dict) -> bool:
                 or community_writes_complete(summary.get("communityWriteEvidence", []))
             )
             and (group != "school-sms" or school_authentication_complete(summary))
-            and set(summary["requiredProbes"]) <= set(summary.get("probeInventory", []))
+            and set(summary["requiredPings"]) <= set(summary.get("pingInventory", []))
             and all(
                 summary.get(name) == 0
-                for name in ("failures", "coverageGaps", "authenticationBlockers", "skippedProbes")
+                for name in ("failures", "coverageGaps", "authenticationBlockers", "skippedPings")
             )
         )
     if group == "icloud":
@@ -195,7 +195,7 @@ def complete_summary(group: str, summary: dict) -> bool:
             summary.get("kind") == "build"
             and valid_archive_provenance(summary.get("archiveProvenance"))
             and isinstance(executables, dict)
-            and set(executables) == set(distribution_contracts())
+            and set(executables) == set(distribution_specs())
             and all(valid_executable_uuids(rows) for rows in executables.values())
         )
     if group.startswith("build-"):
@@ -211,7 +211,7 @@ def complete_summary(group: str, summary: dict) -> bool:
 
 def group_complete(report: dict, group: str, *, recorded_environment: bool = False) -> bool:
     from validation_provenance import complete_group_row, group_evidence_current
-    from validation_coverage import policy_findings
+    from validation_coverage import guide_findings
 
     row = complete_group_row(report.get("groups", {}).get(group, {}))
     inputs = (
@@ -227,7 +227,7 @@ def group_complete(report: dict, group: str, *, recorded_environment: bool = Fal
         and group_evidence_current(group, row)
         and complete_environment(group, row.get("environment", {}))
         and complete_summary(group, row.get("summary", {}))
-        and not policy_findings(report, group)
+        and not guide_findings(report, group)
         and (
             group not in PERFORMANCE_GROUPS
             or not result_bundle_findings(
@@ -238,14 +238,14 @@ def group_complete(report: dict, group: str, *, recorded_environment: bool = Fal
 
 
 def release_findings(report: dict, digest: str, *, recorded_environment: bool = False) -> list[str]:
-    from validation_coverage import policy_findings
+    from validation_coverage import guide_findings
     from validation_provenance import group_evidence_current
 
     errors = result_bundle_findings(report, recorded_environment=recorded_environment)
     if report.get("sourceDigest") != digest:
         errors.append("验证源码摘要与当前仓库内容存在差异。")
     for name in sorted(RELEASE_GROUPS):
-        errors.extend(policy_findings(report, name))
+        errors.extend(guide_findings(report, name))
         from validation_provenance import complete_group_row
 
         row = complete_group_row(report.get("groups", {}).get(name, {}))
@@ -281,13 +281,13 @@ def release_findings(report: dict, digest: str, *, recorded_environment: bool = 
     observation = checks.get("distribution-signing", {})
     from validation_manual import (
         distribution_matches_archive,
-        baseline_matches_distribution,
+        anchor_matches_distribution,
         catalyst_matches_runtime,
     )
 
     if not distribution_matches_archive(observation, groups.get("build-archive", {})):
         errors.append("最终分发签名需要对应已验证归档的源码摘要、运行标识与可执行文件 UUID。")
-    if not baseline_matches_distribution(checks.get("minimum-platforms", {}), observation):
+    if not anchor_matches_distribution(checks.get("minimum-platforms", {}), observation):
         errors.append("最低系统安装验收需要对应最终分发包的版本、build、摘要与可执行文件 UUID。")
     if not catalyst_matches_runtime(checks.get("catalyst-desktop", {}), groups.get("catalyst", {})):
         errors.append(
@@ -358,15 +358,15 @@ def record(group: str, status: int, scope: str, started_digest: str) -> int:
         status = record_test_summary(group, status, row, started_digest, run_id)
     elif group in NETWORK_GROUPS | {"icloud", "icloud-cleanup"}:
         row["report"] = (
-            ".build/icloud-cross-device-smoke/report.json"
+            ".build/icloud-cross-device-drill/report.json"
             if group.startswith("icloud")
-            else ".build/release-network-smoke/report/release-network-smoke.json"
+            else ".build/release-network-drill/report/release-network-drill.json"
         )
         row["summary"] = {
             "passed": False,
             "runID": run_id,
             "inputDigest": started_digest,
-            "diagnostics": {"failures": ["当前运行缺少对应的 Smoke 报告"]},
+            "diagnostics": {"failures": ["当前运行缺少对应的 Drill 报告"]},
         }
         if (ROOT / row["report"]).is_file():
             try:
@@ -377,9 +377,9 @@ def record(group: str, status: int, scope: str, started_digest: str) -> int:
                 result = {}
             if not producing_run_matches(result, started_digest, run_id):
                 status = row["exitCode"] = status or 1
-                print("Smoke 结果需要来自本次验证运行。", file=sys.stderr)
+                print("Drill 结果需要来自本次验证运行。", file=sys.stderr)
             else:
-                row["summary"] = smoke_summary(group, result, full=scope == "full")
+                row["summary"] = drill_summary(group, result, full=scope == "full")
             if group in NETWORK_GROUPS:
                 row["summary"]["inputDigest"] = started_digest
     else:
@@ -463,12 +463,12 @@ def record(group: str, status: int, scope: str, started_digest: str) -> int:
         from validation_coverage import COVERAGE_GROUPS
 
         if group in COVERAGE_GROUPS:
-            from validation_coverage import regressions, policy_floors
+            from validation_coverage import drifts, guide_floors
 
             problems = (
-                regressions(
+                drifts(
                     row.get("summary", {}).get("coverage", {}),
-                    policy_floors(group, report.get("coveragePolicy", {})),
+                    guide_floors(group, report.get("coverageGuide", {})),
                 )
                 if scope == "full"
                 else []
@@ -476,7 +476,7 @@ def record(group: str, status: int, scope: str, started_digest: str) -> int:
             if problems:
                 status = row["exitCode"] = 1
                 row["summary"]["passed"] = False
-                row["summary"]["coverageRegressions"] = problems
+                row["summary"]["coverageDrifts"] = problems
                 print("覆盖率低于门槛：" + "；".join(problems), file=sys.stderr)
         report["groups"][group] = row
         if group in PERFORMANCE_GROUPS and status == 0 and scope == "full":
@@ -499,7 +499,7 @@ def record(group: str, status: int, scope: str, started_digest: str) -> int:
             from validation_provenance import invalidate_failed_evidence
 
             requested = (
-                set(row.get("summary", {}).get("requiredProbes", []))
+                set(row.get("summary", {}).get("requiredPings", []))
                 if group in NETWORK_GROUPS
                 else set(row.get("expectedTests", [])) or test_inventory(group)
             )
@@ -515,14 +515,14 @@ def record(group: str, status: int, scope: str, started_digest: str) -> int:
     return status
 
 
-def recover_community_smoke(
+def recover_community_drill(
     script: Path, directory: Path, run_id: str, original_status: int
 ) -> int:
     names = (
         "build.log",
         "console.log",
-        "report/network-smoke-summary.txt",
-        "report/release-network-smoke.json",
+        "report/network-drill-summary.txt",
+        "report/release-network-drill.json",
     )
     original = {
         name: (directory / name).read_bytes() for name in names if (directory / name).exists()
@@ -531,9 +531,9 @@ def recover_community_smoke(
         [str(script), "community-cleanup"],
         env=dict(
             os.environ,
-            BIT101_NETWORK_SMOKE_CAPTURE="none",
-            BIT101_NETWORK_SMOKE_TERM="",
-            BIT101_NETWORK_SMOKE_FIXTURES="",
+            BIT101_NETWORK_DRILL_CAPTURE="none",
+            BIT101_NETWORK_DRILL_TERM="",
+            BIT101_NETWORK_DRILL_PRESETS="",
         ),
     ).returncode
     report_name = names[-1]
@@ -603,11 +603,11 @@ def main() -> int:
             "manual",
             "manual-schema",
             "verify-defaults",
-            "smoke-suites",
+            "drill-suites",
             "conditions",
             "bind-merge",
             "check-merge",
-            "baseline",
+            "anchor",
         ],
     )
     parser.add_argument("group", nargs="?", default="")
@@ -641,7 +641,7 @@ def main() -> int:
         "manual",
         "bind-merge",
         "check-merge",
-        "baseline",
+        "anchor",
     }:
         from validation_environment import ci_commit_findings
 
@@ -653,12 +653,12 @@ def main() -> int:
                 print("\n".join(errors), file=sys.stderr)
                 return 1
     if args.action == "conditions":
-        from validation_policy import workflow_conditions
+        from validation_guide import workflow_conditions
 
         print(" ".join(workflow_conditions(args.group)))
         return 0
-    if args.action == "smoke-suites":
-        print("\n".join(SMOKE_ONLY_SUITES))
+    if args.action == "drill-suites":
+        print("\n".join(DRILL_ONLY_SUITES))
         return 0
     if args.action == "verify-defaults":
         print("\n".join(DEFAULT_VERIFY_GROUPS))
@@ -758,20 +758,20 @@ def main() -> int:
 
 def inspect_report(args) -> int:
     report = json.loads(REPORT.read_text()) if REPORT.is_file() else {}
-    if args.action == "baseline":
+    if args.action == "anchor":
         if args.group == "":
-            if report.get("coverageBaseCommit") == "" and report.get("coveragePolicy") == {}:
+            if report.get("coverageBaseCommit") == "" and report.get("coverageGuide") == {}:
                 return 0
             print("当前版本覆盖率验收需要清理目标提交基准。", file=sys.stderr)
             return 1
         if report.get("coverageBaseCommit") != args.group:
             print("覆盖率基准需要绑定合并目标分支的当前提交。", file=sys.stderr)
             return 1
-        if set(report.get("coveragePolicy", {})) != {"modules", "all"}:
+        if set(report.get("coverageGuide", {})) != {"modules", "all"}:
             print("覆盖率基准需要 macOS 与 iOS 两组阈值。", file=sys.stderr)
             return 1
         for group in ("modules", "all"):
-            floors = report.get("coveragePolicy", {}).get(group)
+            floors = report.get("coverageGuide", {}).get(group)
             if (
                 not isinstance(floors, dict)
                 or not floors
@@ -782,7 +782,7 @@ def inspect_report(args) -> int:
             ):
                 print("覆盖率基准需要目标提交登记的有效阈值。", file=sys.stderr)
                 return 1
-        if "BIT101-iOS.app" not in report["coveragePolicy"]["all"]:
+        if "BIT101-iOS.app" not in report["coverageGuide"]["all"]:
             print("覆盖率基准需要目标提交的 App 阈值。", file=sys.stderr)
             return 1
         write_report(report)
@@ -837,7 +837,7 @@ def inspect_report(args) -> int:
         "| 验证组 | 范围 | 结果 | 用例 / 采样项 | 覆盖率模块 | 耗时 / 秒 |",
         "| --- | --- | --- | ---: | ---: | ---: |",
     ]
-    from validation_coverage import policy_findings
+    from validation_coverage import guide_findings
     from validation_provenance import group_evidence_current
 
     for name, row in sorted(report.get("groups", {}).items()):
@@ -845,7 +845,7 @@ def inspect_report(args) -> int:
         passed = (
             row.get("exitCode") == 0
             and result.get("passed") is True
-            and not policy_findings(report, name)
+            and not guide_findings(report, name)
         )
         if row.get("scope") == "full":
             passed = group_complete(report, name, recorded_environment=args.recorded_environment)
@@ -856,7 +856,7 @@ def inspect_report(args) -> int:
         count = result.get(
             "passedTests",
             result.get(
-                "executedProbes", sum(stage["passedTests"] for stage in result.get("stages", []))
+                "executedPings", sum(stage["passedTests"] for stage in result.get("stages", []))
             ),
         )
         environment = row.get("environment", {}) if args.recorded_environment else None

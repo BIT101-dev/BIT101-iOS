@@ -13,8 +13,8 @@ BIT101-iOS 由 App 宿主、本地 SwiftPM 模块、Widget、Live Activity 与 W
 | `ScheduleInfrastructure` | 学校 CAS、教学中心、课程中心、乐学及响应映射 |
 | `SchedulePersistence` | 账号日程文件的串行读写、迁移与版本比较 |
 | `ScheduleSync` | 课表云同步状态机、冲突决策、推送与拉取协调 |
-| `ScheduleContracts`、`ScheduleSharedStore` | 扩展共用快照、日程发生时间、持久化与版本范围 |
-| `ScheduleActivityContracts` | ActivityKit 共用属性与状态 |
+| `ScheduleModels`、`ScheduleSharedStore` | 扩展共用快照、日程发生时间、持久化与版本范围 |
+| `ScheduleActivityModels` | ActivityKit 共用属性与状态 |
 | `ScoreDomain`、`ScorePorts` | 成绩模型、比较、筛选及查询与缓存端口 |
 | `ScoreInfrastructure`、`ScoreFeature` | 学校成绩请求、缓存、筛选、统计、可信成绩单与页面 |
 | `CommunityCore` | 社区模型、分页状态、草稿与消息已读端口 |
@@ -28,7 +28,7 @@ BIT101-iOS 由 App 宿主、本地 SwiftPM 模块、Widget、Live Activity 与 W
 | `StorageCore` | 账号存储身份、文件服务、偏好仓库与文件执行器 |
 | `DesignSystemKit`、`MediaKit` | 公共界面令牌和组件、媒体读取、缓存、解码、预览与容量协调 |
 
-Domain 与共享 Contracts 定义业务模型和接口。资源通过端口、基础设施或 App 适配器访问。社区功能复用 Community 接口，地图依赖 ScheduleContracts 的地点规范化逻辑。静态审计核对允许依赖表与实际 import。
+Domain 与共享 Models 定义业务模型和接口。资源通过端口、基础设施或 App 适配器访问。社区功能复用 Community 接口，地图依赖 ScheduleModels 的地点规范化逻辑。静态审计核对允许依赖表与实际 import。
 
 教学中心、普通成绩和可信成绩单共用 bit-login challenge 解码与验证码请求构造。`waiting_captcha` 携带内联图片，通过 `/api/auth/{id}/captcha` 提交区分大小写的验证码；`waiting_sms` 通过同一面板提交短信码。阶段变化清空输入并继续当前业务；明确失败结束当前挑战，原始拒绝原因传给统一错误呈现。短期令牌与验证码图片由当前账号会话的内存持有。
 
@@ -156,7 +156,7 @@ Quick Look 独立以模态展示，由系统管理分页与工具栏；使用明
 
 ## Widget、Watch 与 Live Activity
 
-App 将当前账号日程转换为精简共享快照，包含课程、个人日程与 DDL 的扩展展示字段。DDL 摘要提供空标题显示值，按共享字段的 UTF-8 额度截取文字，身份或日期异常的记录独立过滤。共享身份、修订与时间线规则归 ScheduleContracts，磁盘协调归 ScheduleSharedStore。Widget、Watch App 和 Watch Widget 共用相同的业务接口。
+App 将当前账号日程转换为精简共享快照，包含课程、个人日程与 DDL 的扩展展示字段。DDL 摘要提供空标题显示值，按共享字段的 UTF-8 额度截取文字，身份或日期异常的记录独立过滤。共享身份、修订与时间线规则归 ScheduleModels，磁盘协调归 ScheduleSharedStore。Widget、Watch App 和 Watch Widget 共用相同的业务接口。
 
 个人日程按重复日期展开，与课程按开始时间合并；个人日程独立于学期首日。DDL 时间线复用一次排序，围绕当前可见条目生成刷新节点，窗口推进后继续请求下一批。
 

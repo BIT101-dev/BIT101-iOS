@@ -47,7 +47,7 @@ enum ScheduleCacheStore {
     {
         var cacheToSave = cache
         cacheToSave.updatedAt = ScheduleCacheTimestamp.next(
-            after: max(cache.updatedAt, cache.cloudSyncBaselineAt), now: Date())
+            after: max(cache.updatedAt, cache.cloudSyncAnchorAt), now: Date())
         return await operations.perform(
             isCurrent: { true },
             operation: {
@@ -78,7 +78,7 @@ enum ScheduleCacheStore {
             || source == .rebuild
         {
             cacheToSave.updatedAt = ScheduleCacheTimestamp.next(
-                after: max(cache.updatedAt, cache.cloudSyncBaselineAt),
+                after: max(cache.updatedAt, cache.cloudSyncAnchorAt),
                 now: Date()
             )
             if cacheToSave.iCloudSyncEnabled && source != .rebuild {

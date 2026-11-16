@@ -1,5 +1,5 @@
 import Foundation
-import ScheduleContracts
+import ScheduleModels
 
 extension ScheduleOccurrenceResolver {
     /// 文件读取、解码和学期展开在后台执行，取消由所属刷新任务传递。

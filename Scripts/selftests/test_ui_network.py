@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from network_request_contracts import complete as request_complete
+from network_request_specs import complete as request_complete
 from swift_scope_facts import forward_reachable, is_design_system_token_scope, reverse_reachable
 from swift_source_index import swift_syntax_index_sources
 from ui_consistency import check_spacing_literals
@@ -105,7 +105,7 @@ def _test_ui_inventory_merge() -> None:
     assert not has_action_evidence(dict(merged, visited=3))
 
 
-def _test_request_contracts() -> None:
+def _test_request_specs() -> None:
     assert not request_complete("community.papers", [], None)
     assert is_design_system_token_scope(["AppDesignSystem", "Map"])
     assert not is_design_system_token_scope(["CampusMapScreen"])
@@ -121,4 +121,4 @@ def _test_request_contracts() -> None:
 def run_tests() -> None:
     _test_symbol_resolution_and_markers()
     _test_ui_inventory_merge()
-    _test_request_contracts()
+    _test_request_specs()

@@ -49,21 +49,21 @@ struct LoginLogicTests {
             SchoolLoginHTMLParser.parseSecondFactorPage(html: html + html, baseURL: baseURL) == nil)
     }
 
-    @Test("CAS success gate 401 is a terminal browser landing response")
-    func acceptsCASGateLandingResponse() throws {
-        let gateURL = try #require(URL(string: "https://sso.bit.edu.cn/gate/cas-success"))
+    @Test("CAS success latch 401 is a terminal browser landing response")
+    func acceptsCASLatchLandingResponse() throws {
+        let latchURL = try #require(URL(string: "https://sso.bit.edu.cn/gate/cas-success"))
         let otherURL = try #require(URL(string: "https://sso.bit.edu.cn/cas/login"))
 
-        #expect(BIT101APIClient.acceptsSchoolLoginResult(statusCode: 401, url: gateURL))
-        #expect(BIT101APIClient.isSchoolSuccessLanding(gateURL))
-        let reportedGateURL = try #require(
+        #expect(BIT101APIClient.acceptsSchoolLoginResult(statusCode: 401, url: latchURL))
+        #expect(BIT101APIClient.isSchoolSuccessLanding(latchURL))
+        let reportedLatchURL = try #require(
             URL(string: "https://sso.bit.edu.cn/gate/cas-success/?ticket=test-ticket"))
-        #expect(BIT101APIClient.acceptsSchoolLoginResult(statusCode: 401, url: reportedGateURL))
-        #expect(BIT101APIClient.isSchoolSuccessLanding(reportedGateURL))
+        #expect(BIT101APIClient.acceptsSchoolLoginResult(statusCode: 401, url: reportedLatchURL))
+        #expect(BIT101APIClient.isSchoolSuccessLanding(reportedLatchURL))
         #expect(!BIT101APIClient.acceptsSchoolLoginResult(statusCode: 401, url: otherURL))
         #expect(!BIT101APIClient.isSchoolSuccessLanding(otherURL))
         #expect(!BIT101APIClient.acceptsSchoolLoginResult(statusCode: 204, url: otherURL))
-        #expect(BIT101APIClient.acceptsSchoolLoginResult(statusCode: 204, url: gateURL))
+        #expect(BIT101APIClient.acceptsSchoolLoginResult(statusCode: 204, url: latchURL))
     }
 
     @Test("CAS fields are extracted from either quote style")
@@ -204,12 +204,12 @@ extension LoginLogicTests {
                 body = Data(#"{"datas":{"dqxnxq":{"rows":[{"DM":"2026-2027-1"}]}}}"#.utf8)
             case "cxxszhxqkb.do":
                 let bundle = Bundle(for: SchoolLoginResponses.self)
-                let fixture =
+                let preset =
                     bundle.url(
                         forResource: "schedule-service-response", withExtension: "json",
-                        subdirectory: "Fixtures")
+                        subdirectory: "Presets")
                     ?? bundle.url(forResource: "schedule-service-response", withExtension: "json")
-                body = try Data(contentsOf: #require(fixture))
+                body = try Data(contentsOf: #require(preset))
             case "cxxsksap.do": body = Data(#"{"datas":{"cxxsksap":{"rows":[]}}}"#.utf8)
             case "cxzkbrq.do": body = Data(#"{"data":[{"XQ":1,"RQ":"2026-09-07"}]}"#.utf8)
             case "ggzdpx.do":
@@ -523,7 +523,7 @@ extension LoginLogicTests {
         let pending = Task {
             if sms {
                 return try await code.requestCode(
-                    .init(maskedPhone: "123****4567", purpose: "fixture"))
+                    .init(maskedPhone: "123****4567", purpose: "preset"))
             }
             return try await password.requestPassword(studentID: "A")
         }
@@ -553,7 +553,7 @@ extension LoginLogicTests {
             } catch { #expect(error is CancellationError) }
             #expect(controller.presentedViewController == nil)
             let pasted = Task {
-                try await code.requestCode(.init(maskedPhone: "123****4567", purpose: "fixture"))
+                try await code.requestCode(.init(maskedPhone: "123****4567", purpose: "preset"))
             }
             try await waitForTestEvent { controller.presentedViewController != nil }
             let nextSheet = try #require(controller.presentedViewController)

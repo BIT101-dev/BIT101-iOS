@@ -258,7 +258,7 @@ def capture_command(command: list[str], *, cwd=None, timeout=60) -> subprocess.C
 
 
 def limit_ui_workflow(script_path: str, parameters: list[str]) -> int:
-    from validation_policy import UI_WORKFLOW_TIMEOUT_SECONDS
+    from validation_guide import UI_WORKFLOW_TIMEOUT_SECONDS
 
     timeout = float(os.environ.get("BIT101_WORKFLOW_TIMEOUT_SECONDS", UI_WORKFLOW_TIMEOUT_SECONDS))
     if not math.isfinite(timeout) or timeout <= 0:

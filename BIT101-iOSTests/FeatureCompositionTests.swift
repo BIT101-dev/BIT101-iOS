@@ -199,7 +199,7 @@ struct FeatureCompositionTests {
         var rows = [
             ScoreRow(
                 index: 0, headers: ["课程名称", "成绩", "开课学期", "课程性质"],
-                values: ["composition-score", "90", "fixture", "专业教育"])
+                values: ["composition-score", "90", "preset", "专业教育"])
         ]
         func loadSnapshot(for session: AppStorageSession?) async -> ScoreCacheSnapshot? {
             loads += 1
@@ -268,17 +268,17 @@ struct FeatureCompositionTests {
         let rows = cache.rows
         cache.rows = []
         let course = ScoreCourseSummary(
-            id: "pending", term: "fixture", name: "pending", number: "pending", type: "必修",
+            id: "pending", term: "preset", name: "pending", number: "pending", type: "必修",
             teacher: "", classroom: "", campus: "", description: "", creditText: "3",
             scheduleText: "", weeksText: "", hourText: "")
         let model = ScoreViewModel(
             service: Scores(), cacheStore: cache, preferenceStore: preferences,
             currentScoreCacheSession: { session },
             scheduleCoursesChanges: Empty().eraseToAnyPublisher(),
-            loadScheduleCourses: { _ in ["fixture": [course]] })
+            loadScheduleCourses: { _ in ["preset": [course]] })
         await model.restoreCachedDataIfNeeded()
         model.setSortIndex(.score)
-        #expect(model.selectedTerms == ["fixture"] && model.availableCourseTypes.isEmpty)
+        #expect(model.selectedTerms == ["preset"] && model.availableCourseTypes.isEmpty)
         #expect(model.selectedCourseTypes.isEmpty && preferences.load() == nil)
         cache.rows = rows
         await model.applySyncedScores()
@@ -378,7 +378,7 @@ struct FeatureCompositionTests {
             credentials: {
                 CommunityCredentials(
                     identity: CommunitySessionIdentity(accountIdentifier: "composition-test"),
-                    cookie: "fixture")
+                    cookie: "preset")
             }, refresh: { _ in })
         return CourseDependencies(
             list: list, detail: CourseService(session: session),
@@ -441,7 +441,7 @@ struct FeatureCompositionTests {
             credentials: {
                 CommunityCredentials(
                     identity: CommunitySessionIdentity(accountIdentifier: "composition"),
-                    cookie: "fixture")
+                    cookie: "preset")
             },
             refresh: { _ in })
     }
@@ -903,7 +903,7 @@ struct FeatureCompositionTests {
         try await host(
             MineRootView(
                 dependencies: mine(selected), media: media(), posters: poster, settings: settings,
-                fallbackStudentID: "fixture", onLogout: {}
+                fallbackStudentID: "preset", onLogout: {}
             ).environment(mine(surrounding))
         ) { try await selected.waitForRequest() }
         #expect(surrounding.requests.isEmpty)
@@ -921,7 +921,7 @@ struct FeatureCompositionTests {
         let transport = TraceTransport()
         var following = false
         transport.response = { request in
-            #expect(request.value(forHTTPHeaderField: "fake-cookie") == "fixture")
+            #expect(request.value(forHTTPHeaderField: "fake-cookie") == "preset")
             if request.url?.path == "/user/info/42" {
                 #expect(request.httpMethod == "GET")
                 return Data(

@@ -2,8 +2,8 @@ import ClientCore
 import Combine
 import EventKit
 import Foundation
-import ScheduleActivityContracts
-import ScheduleContracts
+import ScheduleActivityModels
+import ScheduleModels
 import SchedulePorts
 import ScheduleSharedStore
 import StorageCore
@@ -13,7 +13,7 @@ import os
 @testable import BIT101_iOS
 
 @MainActor
-@Suite("Watch and Widget shared runtime contracts")
+@Suite("Watch and Widget shared runtime specs")
 struct ExternalScheduleInfrastructureTests {
     @Test func deadlineTimelineAdvancesWindow() throws {
         let now = try #require(ScheduleSharedDateCodec.parseDate("2026-10-24"))
@@ -380,7 +380,7 @@ struct ExternalScheduleInfrastructureTests {
     }
     #if !targetEnvironment(macCatalyst)
     @Test("Live Activity preserves account and course presentation across encoding")
-    func liveActivityContractRoundTrip() throws {
+    func liveActivitySpecRoundTrip() throws {
         let attributes = CourseReminderActivityAttributes(studentID: "activity-account")
         let state = CourseReminderActivityAttributes.ContentState(
             kindText: "课程", title: "高等数学", classroom: "理教201", teacher: "张老师",
@@ -435,7 +435,7 @@ struct ExternalScheduleWatchStatusTests {
             id: "course", name: "课程", classroom: "", teacher: "",
             weeks: [1], weekday: 1, startSection: 1, endSection: 1)
         let valid = ScheduleExternalSnapshot(
-            revision: 1, isLoggedIn: true, studentID: "watch-semantic",
+            revision: 1, isLoggedIn: true, studentID: "watch-themed",
             firstDayString: "2026-09-07",
             timeTable: [ScheduleExternalTimeSlotSnapshot(id: 1, start: "08:00", end: "09:00")],
             courses: [course])
@@ -560,36 +560,36 @@ struct ExternalScheduleWatchStatusTests {
         #expect(model.refreshState == .syncing)
     }
 
-    @Test(arguments: [UInt64(0), UInt64(10)]) func queuedSnapshotReceptionBoundary(revision: UInt64)
+    @Test(arguments: [UInt64(0), UInt64(10)]) func queuedSnapshotReceptionBorder(revision: UInt64)
         throws
     {
         let received = ContinuousClock.now
         let cleared = received.advanced(by: .seconds(1))
-        #expect(WatchSnapshotReceptionPolicy.accepts(receivedAt: received, afterClearingAt: nil))
+        #expect(WatchSnapshotReceptionGuide.accepts(receivedAt: received, afterClearingAt: nil))
         #expect(
-            WatchSnapshotReceptionPolicy.accepts(receivedAt: received, afterClearingAt: cleared)
+            WatchSnapshotReceptionGuide.accepts(receivedAt: received, afterClearingAt: cleared)
                 == false)
         #expect(
-            WatchSnapshotReceptionPolicy.accepts(receivedAt: cleared, afterClearingAt: cleared)
+            WatchSnapshotReceptionGuide.accepts(receivedAt: cleared, afterClearingAt: cleared)
                 == false)
         #expect(
-            WatchSnapshotReceptionPolicy.accepts(
+            WatchSnapshotReceptionGuide.accepts(
                 receivedAt: cleared.advanced(by: .seconds(1)), afterClearingAt: cleared))
         let snapshot = ScheduleExternalSnapshot(
             generatedAt: Date(timeIntervalSince1970: 100), revision: revision,
             isLoggedIn: true, studentID: "watch-owner", firstDayString: "", timeTable: [],
             courses: [])
-        let boundary = (revision: snapshot.revision, generatedAt: snapshot.generatedAt)
-        #expect(WatchSnapshotReceptionPolicy.accepts(snapshot, afterClearing: nil))
-        #expect(WatchSnapshotReceptionPolicy.accepts(snapshot, afterClearing: boundary) == false)
+        let border = (revision: snapshot.revision, generatedAt: snapshot.generatedAt)
+        #expect(WatchSnapshotReceptionGuide.accepts(snapshot, afterClearing: nil))
+        #expect(WatchSnapshotReceptionGuide.accepts(snapshot, afterClearing: border) == false)
         let fresh = try #require(snapshot.advancingRevision(after: revision))
-        #expect(WatchSnapshotReceptionPolicy.accepts(fresh, afterClearing: boundary))
+        #expect(WatchSnapshotReceptionGuide.accepts(fresh, afterClearing: border))
         let legacy = ScheduleExternalSnapshot(
             generatedAt: snapshot.generatedAt.addingTimeInterval(1),
             isLoggedIn: true, studentID: "watch-owner", firstDayString: "", timeTable: [],
             courses: [])
         #expect(
-            WatchSnapshotReceptionPolicy.accepts(legacy, afterClearing: boundary) == (revision == 0)
+            WatchSnapshotReceptionGuide.accepts(legacy, afterClearing: border) == (revision == 0)
         )
     }
 

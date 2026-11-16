@@ -1,5 +1,5 @@
 import Foundation
-import ScheduleContracts
+import ScheduleModels
 import StorageCore
 
 public enum ScheduleExternalSnapshotStoreError: Error, Equatable {
@@ -11,7 +11,7 @@ public enum ScheduleExternalSnapshotStoreError: Error, Equatable {
 /// 跨 target 共享快照的磁盘仓库。
 ///
 /// iPhone 主 App 与 Watch 接收执行器分别写入所属设备的快照，Widget 从共享目录读取。
-/// 每个设备的生产写者共用串行队列和仓库实例；纯数据模型和时间线规则保留在 `ScheduleContracts`。
+/// 每个设备的生产写者共用串行队列和仓库实例；纯数据模型和时间线规则保留在 `ScheduleModels`。
 public nonisolated struct ScheduleExternalSnapshotStore: Sendable {
     private let synchronization = NSRecursiveLock()
     private let files: any AppFileService
@@ -100,11 +100,11 @@ public nonisolated struct ScheduleExternalSnapshotStore: Sendable {
                 snapshot.revision == 0 && current.revision == 0
                 ? snapshot.generatedAt > current.generatedAt : snapshot.revision > current.revision
             guard newer else { throw ScheduleExternalSnapshotStoreError.staleSnapshot }
-        case .cleared(let boundary):
+        case .cleared(let border):
             let newer =
-                snapshot.revision == 0 && boundary.revision == 0
-                ? snapshot.generatedAt > boundary.generatedAt
-                : snapshot.revision > boundary.revision
+                snapshot.revision == 0 && border.revision == 0
+                ? snapshot.generatedAt > border.generatedAt
+                : snapshot.revision > border.revision
             guard newer else { throw ScheduleExternalSnapshotStoreError.staleSnapshot }
         case .missing: break
         }
@@ -125,7 +125,7 @@ public nonisolated struct ScheduleExternalSnapshotStore: Sendable {
     public var latestRevision: UInt64 {
         switch try? readState() {
         case .snapshot(let snapshot): snapshot.revision
-        case .cleared(let boundary): boundary.revision
+        case .cleared(let border): border.revision
         default: 0
         }
     }
@@ -148,8 +148,8 @@ public nonisolated struct ScheduleExternalSnapshotStore: Sendable {
         { throw ScheduleExternalSnapshotStoreError.invalidSnapshot }
         let snapshot: ScheduleExternalSnapshot
         do { snapshot = try ScheduleExternalSnapshotCodec.decode(data) } catch {
-            if let boundary = try? JSONDecoder().decode(ClearedSnapshot.self, from: data) {
-                return .cleared(boundary)
+            if let border = try? JSONDecoder().decode(ClearedSnapshot.self, from: data) {
+                return .cleared(border)
             }
             throw ScheduleExternalSnapshotStoreError.invalidSnapshot
         }
@@ -165,10 +165,10 @@ public nonisolated struct ScheduleExternalSnapshotStore: Sendable {
         do {
             switch try readState() {
             case .snapshot(let snapshot):
-                let boundary = ClearedSnapshot(
+                let border = ClearedSnapshot(
                     kind: .cleared, revision: snapshot.revision, generatedAt: snapshot.generatedAt)
                 try files.writeData(
-                    JSONEncoder().encode(boundary), to: fileURL,
+                    JSONEncoder().encode(border), to: fileURL,
                     options: AppFileSystem.protectedDataWritingOptions)
                 Task { @MainActor in
                     notificationCenter.post(name: .scheduleExternalSnapshotDidChange, object: nil)

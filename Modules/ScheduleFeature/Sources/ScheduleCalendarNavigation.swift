@@ -1,6 +1,6 @@
 import Foundation
-import ScheduleContracts
 import ScheduleDomain
+import ScheduleModels
 import SchedulePorts
 
 nonisolated struct ScheduleSystemCalendarNavigationRequest: Equatable {

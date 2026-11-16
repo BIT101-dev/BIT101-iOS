@@ -33,7 +33,7 @@ struct TeachingCenterAvailabilityTests {
                     status = 202
                     text =
                         #"""
-                        {"detail":{"challenge_id":"fixture","access_token":"fixture","status":\#
+                        {"detail":{"challenge_id":"preset","access_token":"preset","status":\#
                         "failed","error":"认证信息无效。 [status=401, risk=ustc-token, flow=replaced]\#
                         "}}
                         """#
@@ -126,7 +126,7 @@ struct TeachingCenterAvailabilityTests {
     }
     private struct Crypto: SchoolServiceCryptoProviding {
         let schoolURLCryptoPublicKey = "key"
-        let browserUserAgent = "fixture"
+        let browserUserAgent = "preset"
         func schoolProtectedHeaders() -> [String: String] { [:] }
         func encryptSchoolBody(object: [String: String], publicKeyPEM: String) throws -> (
             body: String, encryptedKey: String, aesKey: Data
@@ -463,7 +463,7 @@ struct TeachingCenterAvailabilityTests {
             if sync {
                 _ = try await service.syncDDLEventsForPreflight(existingEvents: [], storedURL: "")
             } else {
-                _ = try await service.probeLexueCalendarURL()
+                _ = try await service.pingLexueCalendarURL()
             }
             Issue.record("短信探测应返回待验证状态。")
         } catch ScheduleServiceError.schoolSecondFactorRequired {

@@ -169,11 +169,11 @@ struct GalleryRecommendationPrefetchTests {
             completedRequests.insert("comments")
             return comments
         }
-        var likeGate: (@MainActor () async -> Void)?
+        var likeLatch: (@MainActor () async -> Void)?
         func like(objectID: String) async throws -> CommunityLikeResult {
             likeCalls += 1
             if let likeError { throw likeError }
-            await likeGate?()
+            await likeLatch?()
             return CommunityLikeResult(like: true, likeNum: 17)
         }
         func likePaper(id: Int) async throws -> CommunityLikeResult {
@@ -214,7 +214,7 @@ struct GalleryRecommendationPrefetchTests {
         service.pausesDetail = false
         let user = CommunityUser.placeholder(id: 7, nickname: "用户")
         let original = CommunityComment(
-            id: 1, obj: "fixture", images: [], user: user, anonymous: false,
+            id: 1, obj: "preset", images: [], user: user, anonymous: false,
             createTime: "", updateTime: "", like: false, likeNum: 0, commentNum: 0, own: true,
             rate: 0, replyUser: user, replyObj: "", text: "评论", sub: [])
         service.commentHandler = { _ in [original] }
@@ -538,7 +538,7 @@ struct GalleryRecommendationPrefetchTests {
             if readFails { throw URLError(.timedOut) }
             return [parent]
         }
-        service.likeGate = { await withCheckedContinuation { pendingLike = $0 } }
+        service.likeLatch = { await withCheckedContinuation { pendingLike = $0 } }
         let reading = Task { await refresh() }
         try await waitForTestEvent { pendingRead != nil }
         let liking = Task {
@@ -631,7 +631,7 @@ struct GalleryRecommendationPrefetchTests {
         if paper { await article.refreshAll() } else { await gallery.refreshAll() }
         service.pausesDetail = true
         var pendingLike: CheckedContinuation<Void, Never>?
-        service.likeGate = {
+        service.likeLatch = {
             if likeStartsFirst { await withCheckedContinuation { pendingLike = $0 } }
         }
         func like() async {

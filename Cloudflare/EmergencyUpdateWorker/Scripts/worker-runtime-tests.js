@@ -30,14 +30,14 @@ async function runRuntimeTests() {
       migration.new_sqlite_classes.includes("ReportEmailDelivery"),
     ),
   );
-  const fixtureDay = "2026-01-01";
+  const presetDay = "2026-01-01";
   const workerSource = fs.readFileSync("../ErrorReportWorker/worker.js", "utf8");
   const dayExpression = "new Date().toISOString().slice(0, 10)";
   assert(workerSource.includes(dayExpression));
-  const fixture =
-    workerSource.replace(dayExpression, JSON.stringify(fixtureDay)) +
+  const preset =
+    workerSource.replace(dayExpression, JSON.stringify(presetDay)) +
     `
-export class QuotaFixture extends ReportQuota {
+export class QuotaPreset extends ReportQuota {
   async fetch(request) {
     if (new URL(request.url).pathname === "/seed") {
       this.ctx.storage.kv.put(
@@ -53,13 +53,13 @@ export class QuotaFixture extends ReportQuota {
 }`;
   const mf = new Miniflare(
     convertV4MiniflareOptions({
-      name: "worker-fixture",
+      name: "worker-preset",
       modules: true,
-      script: fixture,
+      script: preset,
       compatibilityDate: config.compatibility_date,
       kvNamespaces: ["ERROR_REPORTS"],
       durableObjects: {
-        REPORT_QUOTA: { className: "QuotaFixture", useSQLite: true },
+        REPORT_QUOTA: { className: "QuotaPreset", useSQLite: true },
         REPORT_EMAIL_DELIVERY: { className: "ReportEmailDelivery", useSQLite: true },
       },
       log: new Log(LogLevel.NONE),
@@ -93,7 +93,7 @@ export class QuotaFixture extends ReportQuota {
     );
     const namespace = await mf.getDurableObjectNamespace("REPORT_QUOTA");
     const quota = namespace.get(namespace.idFromName("daily"));
-    const today = fixtureDay;
+    const today = presetDay;
     const seed = (value, kind = "daily") =>
       quota.fetch(`https://quota/seed?kind=${kind}`, {
         method: "POST",
@@ -104,7 +104,7 @@ export class QuotaFixture extends ReportQuota {
     const send = (value, ip = "192.0.2.1") =>
       mf.dispatchFetch("https://feedback.invalid/api/error-reports", {
         method: "POST",
-        headers: { "CF-Connecting-IP": ip, "x-bit101-network-smoke": "1" },
+        headers: { "CF-Connecting-IP": ip, "x-bit101-network-drill": "1" },
         body: JSON.stringify(value),
       });
     await checkRejectedReports(mf, today, seed, send);
@@ -118,27 +118,27 @@ export class QuotaFixture extends ReportQuota {
   for (const limit of ["150", "0", "invalid"]) {
     const configured = new Miniflare(
       convertV4MiniflareOptions({
-        name: "worker-fixture",
+        name: "worker-preset",
         modules: true,
-        script: fixture,
+        script: preset,
         compatibilityDate: config.compatibility_date,
         bindings: { REPORT_SOURCE_DAILY_LIMIT: limit },
-        durableObjects: { REPORT_QUOTA: { className: "QuotaFixture", useSQLite: true } },
+        durableObjects: { REPORT_QUOTA: { className: "QuotaPreset", useSQLite: true } },
         log: new Log(LogLevel.NONE),
       }),
     );
     try {
       const namespace = await configured.getDurableObjectNamespace("REPORT_QUOTA");
       const quota = namespace.get(namespace.idFromName("daily"));
-      const day = fixtureDay;
+      const day = presetDay;
       await quota.fetch("https://quota/seed", {
         method: "POST",
-        body: JSON.stringify({ day, count: 149, sources: { fixture: 149 } }),
+        body: JSON.stringify({ day, count: 149, sources: { preset: 149 } }),
       });
       const reserve = () =>
         quota.fetch("https://quota/reserve", {
           method: "POST",
-          body: JSON.stringify({ source: "fixture", smoke: false }),
+          body: JSON.stringify({ source: "preset", drill: false }),
         });
       const first = await reserve();
       if (limit === "150") {
@@ -168,11 +168,11 @@ async function checkRejectedReports(mf, today, seed, send) {
     { mode: "unknown" },
     { mode: "sanitized" },
     { mode: "suggestion", comment: " " },
-    { mode: "network-smoke", runID: "" },
-    { mode: "network-smoke", runID: "wrong/value" },
+    { mode: "network-drill", runID: "" },
+    { mode: "network-drill", runID: "wrong/value" },
     ...[{}, [null], [1], [[]]].map((diagnostics) => ({
       mode: "suggestion",
-      comment: "fixture",
+      comment: "preset",
       diagnostics,
     })),
   ]) {
@@ -226,7 +226,7 @@ async function checkRejectedReports(mf, today, seed, send) {
       (
         await send({
           mode: "suggestion",
-          comment: "fixture",
+          comment: "preset",
           attachments: [{ data: "QQ==", contentType }],
         })
       ).status,
@@ -239,7 +239,7 @@ async function checkReportSizeLimits(mf, inspect, send) {
   const deep = await mf.dispatchFetch("https://feedback.invalid/api/error-reports", {
     method: "POST",
     body:
-      '{"mode":"suggestion","comment":"fixture","extra":' +
+      '{"mode":"suggestion","comment":"preset","extra":' +
       "[".repeat(5000) +
       "null" +
       "]".repeat(5000) +
@@ -257,7 +257,7 @@ async function checkReportSizeLimits(mf, inspect, send) {
   ]) {
     const response = await send({
       mode: "suggestion",
-      comment: "fixture",
+      comment: "preset",
       attachments: [{ data: "AAAA", ...fields }],
     });
     assert.equal(response.status, 413);
@@ -265,7 +265,7 @@ async function checkReportSizeLimits(mf, inspect, send) {
   }
   const combinedMetadata = await send({
     mode: "suggestion",
-    comment: "fixture",
+    comment: "preset",
     attachments: [
       { data: "AAAA", name: "x".repeat(600 * 1024) },
       { data: "AAAA", name: "x".repeat(600 * 1024) },
@@ -276,7 +276,7 @@ async function checkReportSizeLimits(mf, inspect, send) {
   assert.equal((await inspect()).count, 0);
   for (const data of ["", "==", "AB==", "AAAA=", "AA A", "AAAA!", "A==="]) {
     assert.equal(
-      (await send({ mode: "network-smoke", runID: "invalid-base64", attachments: [{ data }] }))
+      (await send({ mode: "network-drill", runID: "invalid-base64", attachments: [{ data }] }))
         .status,
       400,
     );
@@ -284,7 +284,7 @@ async function checkReportSizeLimits(mf, inspect, send) {
   assert.equal(
     (
       await send({
-        mode: "network-smoke",
+        mode: "network-drill",
         runID: "maximum",
         attachments: Array.from({ length: 6 }, () => ({
           data: Buffer.alloc(2 * 1024 * 1024).toString("base64"),
@@ -300,7 +300,7 @@ async function checkStoredAttachments(mf, send) {
   const binary = "ApwdAA==";
   const attachmentResponse = await send({
     mode: "suggestion",
-    comment: "password=fixture-secret",
+    comment: "password=preset-secret",
     attachments: [
       { data: binary, name: "password=attachment-secret", contentType: "application/octet-stream" },
     ],
@@ -314,14 +314,14 @@ async function checkStoredAttachments(mf, send) {
     Buffer.from(savedAttachment.attachments[0].data, "base64"),
     Buffer.from(binary, "base64"),
   );
-  assert(!savedAttachment.comment.includes("fixture-secret"));
+  assert(!savedAttachment.comment.includes("preset-secret"));
   assert(!savedAttachment.attachments[0].name.includes("attachment-secret"));
   assert.equal(
     (
       await send({
         mode: "sanitized",
-        errorTitle: "fixture",
-        errorMessage: "fixture",
+        errorTitle: "preset",
+        errorMessage: "preset",
         build: { toString: null },
       })
     ).status,
@@ -331,7 +331,7 @@ async function checkStoredAttachments(mf, send) {
     const response = await send({
       mode: "sanitized",
       errorTitle: title,
-      errorMessage: "fixture",
+      errorMessage: "preset",
       appVersion: "\u0000".repeat(1100),
       build: "1",
     });
@@ -368,7 +368,7 @@ async function checkConcurrentQuotas(today, seed, inspect, send, kv) {
   assert(/^[a-f0-9]{64}$/.test(source));
   await seed({ day: today, count: 99, sources: { [source]: 99 } });
   const concurrent = () =>
-    Promise.all(Array.from({ length: 5 }, () => send({ mode: "suggestion", comment: "fixture" })));
+    Promise.all(Array.from({ length: 5 }, () => send({ mode: "suggestion", comment: "preset" })));
   const sourceResponses = await concurrent();
   assert.equal(sourceResponses.filter((response) => response.status === 201).length, 1);
   assert.equal(sourceResponses.filter((response) => response.status === 429).length, 4);
@@ -376,13 +376,13 @@ async function checkConcurrentQuotas(today, seed, inspect, send, kv) {
     (await sourceResponses.find((response) => response.status === 429).json()).error,
     "source_limit_reached",
   );
-  assert.equal((await send({ mode: "suggestion", comment: "fixture" }, "192.0.2.2")).status, 201);
+  assert.equal((await send({ mode: "suggestion", comment: "preset" }, "192.0.2.2")).status, 201);
   await seed({ day: today, count: 999 });
   const responses = await concurrent();
   assert.equal(responses.filter((response) => response.status === 201).length, 1);
   assert.equal(responses.filter((response) => response.status === 429).length, 4);
   assert.equal((await inspect()).count, 1000);
-  const nextDay = await send({ mode: "network-smoke", runID: "fixture" });
+  const nextDay = await send({ mode: "network-drill", runID: "preset" });
   assert.equal(nextDay.status, 201);
   assert.deepEqual(await nextDay.json(), {
     ok: true,
@@ -390,14 +390,14 @@ async function checkConcurrentQuotas(today, seed, inspect, send, kv) {
     temporaryRecordRemoved: true,
     quotaReserved: true,
   });
-  await seed({ day: today, count: 1000 }, "smoke");
-  assert.equal((await send({ mode: "network-smoke", runID: "fixture" })).status, 429);
+  await seed({ day: today, count: 1000 }, "drill");
+  assert.equal((await send({ mode: "network-drill", runID: "preset" })).status, 429);
   await seed({ day: "2000-01-01", count: 1000 });
-  assert.equal((await send({ mode: "suggestion", comment: "fixture" })).status, 201);
+  assert.equal((await send({ mode: "suggestion", comment: "preset" })).status, 201);
   assert.equal((await inspect()).count, 1);
   assert((await kv.list()).keys.every((key) => key.name.startsWith("report:")));
   await seed({ day: today, count: 2000 }, "admission");
-  assert.equal((await send({ mode: "suggestion", comment: "quota fixture" })).status, 429);
+  assert.equal((await send({ mode: "suggestion", comment: "quota preset" })).status, 429);
 }
 
 async function checkReportDeletion(mf, today, seed, send, kv, attachmentKey) {
@@ -450,7 +450,7 @@ async function checkReportDeletion(mf, today, seed, send, kv, attachmentKey) {
   assert.equal(await kv.get(attachmentKey), null);
   assert.equal(await kv.get(grantKey), null);
   assert.equal((await remove()).status, 403);
-  assert.equal((await send({ mode: "suggestion", comment: "quota fixture" })).status, 429);
+  assert.equal((await send({ mode: "suggestion", comment: "quota preset" })).status, 429);
   await seed({ day: today, count: 2000 }, "deletion-admission");
   assert.equal((await remove()).status, 429);
   await seed({ day: today, count: 0 }, "admission");
@@ -458,10 +458,10 @@ async function checkReportDeletion(mf, today, seed, send, kv, attachmentKey) {
 }
 
 async function checkMailRuntime(config) {
-  const mailFixture =
+  const mailPreset =
     fs.readFileSync("../ErrorReportWorker/worker.js", "utf8") +
     `
-export class DeliveryFixture extends ReportEmailDelivery {
+export class DeliveryPreset extends ReportEmailDelivery {
   async fetch(request) {
     if (new URL(request.url).pathname === "/inspect") {
       return Response.json({
@@ -480,18 +480,18 @@ export class DeliveryFixture extends ReportEmailDelivery {
         {
           name: "email-acceptance",
           modules: true,
-          script: mailFixture,
+          script: mailPreset,
           compatibilityDate: config.compatibility_date,
           kvNamespaces: ["ERROR_REPORTS"],
           bindings: config.vars,
-          serviceBindings: { REPORT_EMAIL: "mail-fixture" },
+          serviceBindings: { REPORT_EMAIL: "mail-preset" },
           durableObjects: {
             REPORT_QUOTA: { className: "ReportQuota", useSQLite: true },
-            REPORT_EMAIL_DELIVERY: { className: "DeliveryFixture", useSQLite: true },
+            REPORT_EMAIL_DELIVERY: { className: "DeliveryPreset", useSQLite: true },
           },
         },
         {
-          name: "mail-fixture",
+          name: "mail-preset",
           modules: true,
           compatibilityDate: config.compatibility_date,
           kvNamespaces: ["MAIL_STATUS"],
@@ -501,7 +501,7 @@ export default class extends WorkerEntrypoint {
   async send(message) {
     const count = Number(await this.env.MAIL_STATUS.get("attempts") || 0) + 1;
     await this.env.MAIL_STATUS.put("attempts", String(count));
-    if (await this.env.MAIL_STATUS.get("offline") === "1") throw new Error("fixture offline");
+    if (await this.env.MAIL_STATUS.get("offline") === "1") throw new Error("preset offline");
     await this.env.MAIL_STATUS.put(
       "delivered", String(Number(await this.env.MAIL_STATUS.get("delivered") || 0) + 1));
     return { messageId: "runtime-receipt" };
@@ -513,11 +513,11 @@ export default class extends WorkerEntrypoint {
     }),
   );
   try {
-    const status = await mail.getKVNamespace("MAIL_STATUS", "mail-fixture");
+    const status = await mail.getKVNamespace("MAIL_STATUS", "mail-preset");
     await status.put("offline", "1");
     const runtimeReport = {
       mode: "suggestion",
-      comment: "runtime fixture",
+      comment: "runtime preset",
       requestID: crypto.randomUUID(),
     };
     const accept = (value) =>
@@ -552,7 +552,7 @@ export default class extends WorkerEntrypoint {
     };
     await until(async () => Number(await status.get("attempts")) > 0);
     await until(async () => (await inspect()).job.delivery.attempts > 0);
-    await mail.unsafeEvictDurableObject("email-acceptance", "DeliveryFixture", {
+    await mail.unsafeEvictDurableObject("email-acceptance", "DeliveryPreset", {
       id: identifier.toString(),
     });
     assert.equal((await inspect()).job.delivery.status, "pending");
@@ -566,7 +566,7 @@ export default class extends WorkerEntrypoint {
     await until(
       async () => JSON.parse(await reports.get(record.key)).emailDelivery.status === "sent",
     );
-    await mail.unsafeEvictDurableObject("email-acceptance", "DeliveryFixture", {
+    await mail.unsafeEvictDurableObject("email-acceptance", "DeliveryPreset", {
       id: identifier.toString(),
     });
     assert.equal((await inspect()).job.delivery.status, "sent");
@@ -582,7 +582,7 @@ export default class extends WorkerEntrypoint {
       ).status,
       200,
     );
-    await mail.unsafeEvictDurableObject("email-acceptance", "DeliveryFixture", {
+    await mail.unsafeEvictDurableObject("email-acceptance", "DeliveryPreset", {
       id: identifier.toString(),
     });
     assert.equal((await inspect()).job.deleted, true);

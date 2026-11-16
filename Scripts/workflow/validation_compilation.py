@@ -8,7 +8,7 @@ import re
 import subprocess
 from functools import cache
 from validation_environment import environment_context
-from validation_policy import workflow_conditions
+from validation_guide import workflow_conditions
 from swift_source_index import swift_code as mask_literals_and_comments
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -250,7 +250,7 @@ def compilation_condition(
 ) -> bool:
     condition = condition.strip()
     group = group.removeprefix("build-")
-    group = {"network-smoke": "network", "icloud-smoke": "icloud"}.get(group, group)
+    group = {"network-drill": "network", "icloud-drill": "icloud"}.get(group, group)
     if any(character in condition for character in "\n\r#;{}"):
         raise ValueError(f"编译条件需要单行 Swift 表达式：{condition}")
     catalyst = platform == "macCatalyst" or group == "catalyst"

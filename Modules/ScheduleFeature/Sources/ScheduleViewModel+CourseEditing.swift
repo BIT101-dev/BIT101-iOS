@@ -1,6 +1,6 @@
 import Foundation
-import ScheduleContracts
 import ScheduleDomain
+import ScheduleModels
 
 extension ScheduleViewModel {
     /// 生成新增课程用的默认草稿。

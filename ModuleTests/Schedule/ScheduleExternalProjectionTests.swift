@@ -1,6 +1,6 @@
 import Foundation
-import ScheduleContracts
 import ScheduleDomain
+import ScheduleModels
 import SchedulePorts
 import Testing
 
@@ -67,7 +67,7 @@ struct ScheduleExternalProjectionTests {
     @Test(arguments: [
         "duplicate-date", "invalid-date", "invalid-time", "oversized-title", "duplicate-id",
     ])
-    func invalidPersonalSchedulesBoundary(damage: String) {
+    func invalidPersonalSchedulesBorder(damage: String) {
         let item =
             damage == "oversized-title"
             ? ScheduleExternalCustomScheduleSnapshot(

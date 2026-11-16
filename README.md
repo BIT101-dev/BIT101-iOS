@@ -22,7 +22,7 @@ BIT101 的原生 iOS 客户端，已上架 App Store。项目对齐 Android 端�
 | `BIT101ScheduleWidgets/` | iOS Widget、锁屏组件与 Live Activity |
 | `BIT101Watch/`、`BIT101WatchWidgets/` | Watch App 与 Smart Stack |
 | `ModuleTests/` | macOS 原生包级测试 |
-| `BIT101-iOSTests/`、`BIT101-iOSUITests/` | App 行为测试、固定 fixture 与真机 UI 测试 |
+| `BIT101-iOSTests/`、`BIT101-iOSUITests/` | App 行为测试、固定 preset 与真机 UI 测试 |
 | `Scripts/` | 构建、装机、测试与维护入口 |
 | `Cloudflare/` | 自有域名的隐私 Pages、链接跳转、紧急更新与反馈资源 |
 

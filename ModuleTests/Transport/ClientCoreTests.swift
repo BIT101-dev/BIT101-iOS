@@ -22,13 +22,13 @@ nonisolated enum ModuleCommunityError: Error, Equatable, CommunityAPIServiceErro
 struct ScheduleInfrastructureTests {
     nonisolated struct SuspendedJSONResponse: Decodable, Sendable {
         static let state = OSAllocatedUnfairLock(
-            initialState: (entered: false, gate: DispatchSemaphore(value: 0)))
+            initialState: (entered: false, latch: DispatchSemaphore(value: 0)))
         init(from decoder: any Decoder) throws {
-            let gate = Self.state.withLock { state in
+            let latch = Self.state.withLock { state in
                 state.entered = true
-                return state.gate
+                return state.latch
             }
-            guard gate.wait(timeout: .now() + 10) == .success else { throw URLError(.timedOut) }
+            guard latch.wait(timeout: .now() + 10) == .success else { throw URLError(.timedOut) }
         }
     }
 
@@ -51,7 +51,7 @@ struct ScheduleInfrastructureTests {
         }
         defer {
             task.cancel()
-            _ = SuspendedJSONResponse.state.withLock { $0.gate.signal() }
+            _ = SuspendedJSONResponse.state.withLock { $0.latch.signal() }
         }
         try await waitForTestEvent { SuspendedJSONResponse.state.withLock { $0.entered } }
         if sameAccount {
@@ -59,7 +59,7 @@ struct ScheduleInfrastructureTests {
         } else {
             credentials.currentStudentID = "school-b"
         }
-        _ = SuspendedJSONResponse.state.withLock { $0.gate.signal() }
+        _ = SuspendedJSONResponse.state.withLock { $0.latch.signal() }
         await #expect(throws: CancellationError.self) { try await task.value }
     }
 
@@ -98,7 +98,7 @@ struct ScheduleInfrastructureTests {
                 "Authorization", "Proxy-Authorization", "Cookie", "fake-cookie",
                 "x-challenge-token",
             ] {
-                request.setValue("fixture-token", forHTTPHeaderField: header)
+                request.setValue("preset-token", forHTTPHeaderField: header)
             }
             var result: URLRequest?
             delegate.urlSession(
@@ -111,7 +111,7 @@ struct ScheduleInfrastructureTests {
             ] {
                 #expect(
                     redirected.value(forHTTPHeaderField: header)
-                        == (sameOrigin ? "fixture-token" : nil))
+                        == (sameOrigin ? "preset-token" : nil))
             }
         }
     }
@@ -154,11 +154,11 @@ struct ScheduleInfrastructureTests {
         )
     }
 
-    @Test func schoolFixtureParsingRunsInThePackageHost() throws {
-        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    @Test func schoolPresetParsingRunsInThePackageHost() throws {
+        let preset = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-            .appending(path: "BIT101-iOSTests/Fixtures/schedule-service-response.json")
-        let data = try Data(contentsOf: fixture)
+            .appending(path: "BIT101-iOSTests/Presets/schedule-service-response.json")
+        let data = try Data(contentsOf: preset)
         let response = try JSONDecoder().decode(CourseResponse.self, from: data)
         #expect(response.datas.cxxszhxqkb.extParams?.code == 1)
         #expect(response.datas.cxxszhxqkb.rows.count == 14)
@@ -182,8 +182,8 @@ struct ScheduleInfrastructureTests {
             (#"{"KCM":"课程","SKXQ":1,"KSJC":1,"JSJC":2}"#, false),
             (#"{"KCM":"课程","ZCMC":"1周"}"#, false),
         ])
-    func schoolCoursePlacementContractPreservesRows(fixture: (String, Bool)) async throws {
-        let (row, valid) = fixture
+    func schoolCoursePlacementSpecPreservesRows(preset: (String, Bool)) async throws {
+        let (row, valid) = preset
         let data = Data((#"{"datas":{"cxxszhxqkb":{"rows":["# + row + #"]}}}"#).utf8)
         let transport = SequenceTransport([(200, data)])
         if valid {
@@ -215,7 +215,7 @@ struct ScheduleInfrastructureTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func schoolTransportPreservesCertificate() async throws {
-        let request = URLRequest(url: AppURL.required("https://example.invalid/probe"))
+        let request = URLRequest(url: AppURL.required("https://example.invalid/ping"))
         let certificate = service(
             transport: StubTransport(result: .failure(URLError(.serverCertificateUntrusted))))
         do {
@@ -237,7 +237,7 @@ struct ScheduleInfrastructureTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func schoolTransportRecordsResponses() async throws {
-        let request = URLRequest(url: AppURL.required("http://example.invalid/diagnostic-probe"))
+        let request = URLRequest(url: AppURL.required("http://example.invalid/diagnostic-ping"))
         let observer = RecordingObserver()
         let transport = SequenceTransport([(200, Data("school response".utf8))])
         _ = try await service(transport: transport, observer: observer).sendRequest(request)
@@ -302,8 +302,8 @@ struct CommunityTransportTests {
         let transport = StubTransport(result: .success((Data("[]".utf8), response)))
         let client = CommunityAPIClient<ModuleCommunityError>(
             httpClient: HTTPClient(transport: transport, observer: nil),
-            baseURL: AppURL.required("https://example.invalid"), errorDomain: "fixture",
-            credentials: { .init(identity: .init(accountIdentifier: "fixture"), cookie: "fixture") }
+            baseURL: AppURL.required("https://example.invalid"), errorDomain: "preset",
+            credentials: { .init(identity: .init(accountIdentifier: "preset"), cookie: "preset") }
         )
         await #expect(throws: ModuleCommunityError.invalidResponse) {
             let _: [Int] = try await client.request(
@@ -572,7 +572,7 @@ struct ClientCoreTests {
     @Test(.timeLimit(.minutes(1)), arguments: [200, 401], [0, 1, 2])
     func requestEvidenceFollowsRestoresScopeScope(status: Int, layers: Int) async throws {
         let endpoint = AppURL.required(
-            "https://student:password@example.invalid/probe?token=secret#private")
+            "https://student:password@example.invalid/ping?token=secret#private")
         let response = try #require(
             HTTPURLResponse(url: endpoint, statusCode: status, httpVersion: nil, headerFields: nil))
         var transport: any HTTPTransport = StubTransport(result: .success((Data(), response)))
@@ -597,10 +597,10 @@ struct ClientCoreTests {
         }
         let recorded = try #require(evidence.first)
         #expect(evidence.count == 1)
-        #expect(recorded.endpoint == "https://example.invalid/probe")
+        #expect(recorded.endpoint == "https://example.invalid/ping")
         #expect(
             recorded.endpointDigest
-                == "47bf43ee094b876be76639e73537bd54006ded21813ba5265ff3950a96f68d95")
+                == "1f5a3deb701084fa2a6bbbdfe1bbd0dd346b96fab71ff14b6a56e841f65a7bea")
         #expect(recorded.method == "POST" && recorded.statusCode == status)
         #expect(HTTPRequestEvidenceContext.didReceive == nil)
         let decoded = try JSONDecoder().decode(
@@ -687,7 +687,7 @@ struct ClientCoreTests {
         withExtendedLifetime(transports) {}
     }
 
-    @Test(.timeLimit(.minutes(1))) func remoteReadPolicyPreservesFailures() async throws {
+    @Test(.timeLimit(.minutes(1))) func remoteReadGuidePreservesFailures() async throws {
         let base = StubTransport(result: .failure(URLError(.networkConnectionLost)))
         let request = URLRequest(url: url, cachePolicy: .returnCacheDataDontLoad)
         do {
@@ -717,7 +717,7 @@ struct ClientCoreTests {
         }
     }
 
-    @Test(.timeLimit(.minutes(1))) func schoolAuthContractsDecode() async throws {
+    @Test(.timeLimit(.minutes(1))) func schoolAuthSpecsDecode() async throws {
         let data = Data(
             #"""
             {"challenge_id":"school-challenge","access_token":"token","status":"waiting_sms","\#
@@ -765,7 +765,7 @@ struct ClientCoreTests {
         do {
             _ = try await HTTPClient(transport: transport, observer: observer).send(
                 URLRequest(url: url))
-            Issue.record("Admission policy should throw its configured error")
+            Issue.record("Admission guide should throw its configured error")
         } catch let error as URLError {
             #expect(error.code == .notConnectedToInternet)
         } catch {
@@ -797,7 +797,7 @@ extension ScheduleInfrastructureTests {
 
     final class MutableSchoolCredentials: SchoolCredentialsProviding {
         var currentStudentID = "school-a"
-        let currentPassword = "fixture-password"
+        let currentPassword = "preset-password"
         var generation = 0
         var schoolSessionIdentity: SchoolSessionIdentity {
             .init(accountIdentifier: currentStudentID, generation: generation)

@@ -95,13 +95,13 @@ private nonisolated final class DelayedSchoolCookieServer: Sendable {
 
 @MainActor
 struct SchoolCookieIsolationTests {
-    @Test func smokeAuthStartsWithCookieContainers() throws {
+    @Test func drillAuthStartsWithCookieContainers() throws {
         let first = AppSchoolSession.isolatedState()
         let second = AppSchoolSession.isolatedState()
         let cookie = try #require(
             HTTPCookie(properties: [
                 .domain: "sso.bit.edu.cn", .path: "/",
-                .name: "smoke-fixture", .value: "first",
+                .name: "drill-preset", .value: "first",
             ]))
         first.cookieStorage.setCookie(cookie)
         #expect(first.cookieStorage !== second.cookieStorage)

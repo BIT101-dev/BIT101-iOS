@@ -1,6 +1,6 @@
 import Foundation
-import ScheduleContracts
 import ScheduleDomain
+import ScheduleModels
 import StorageCore
 import Testing
 
@@ -15,10 +15,10 @@ struct AppExternalDisplayTests {
         defer { _ = storage.clearAllLocalData() }
         if communityExpired {
             try storage.saveLoginState(
-                studentID: "external-school", password: "fixture", fakeCookie: "fixture")
+                studentID: "external-school", password: "preset", fakeCookie: "preset")
             storage.requireCommunityAuth()
         } else {
-            try storage.saveSchoolLoginState(studentID: "external-school", password: "fixture")
+            try storage.saveSchoolLoginState(studentID: "external-school", password: "preset")
         }
         var cache = ScheduleCache()
         cache.ddlEvents = [
@@ -118,7 +118,7 @@ struct AppExternalDisplayTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func suspendedRefreshChecksAccount() async throws {
-        for boundary in ["cancel", "account", "pending"] {
+        for border in ["cancel", "account", "pending"] {
             let context = Context()
             var resume: CheckedContinuation<Void, Never>?
             context.exportAction = {
@@ -132,11 +132,11 @@ struct AppExternalDisplayTests {
                 await adapter.refresh(trigger: "refresh", syncWidgetSnapshot: true, session: owner)
             }
             try await waitForTestEvent { resume != nil }
-            if boundary == "cancel" { task.cancel() }
-            if boundary == "account" {
+            if border == "cancel" { task.cancel() }
+            if border == "account" {
                 context.session = AppStorageSession(accountIdentifier: "changed")
             }
-            if boundary == "pending" { context.resolved = false }
+            if border == "pending" { context.resolved = false }
             resume?.resume()
             await task.value
             #expect(context.events == ["widget"])

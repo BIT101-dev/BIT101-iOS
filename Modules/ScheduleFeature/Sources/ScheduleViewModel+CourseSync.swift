@@ -110,13 +110,13 @@ extension ScheduleViewModel {
         let generation = accountGeneration
         let incomingCourses = payload.courses
         let now = Date()
-        let existingBaseline = courseState.data.schoolCourses(for: payload.term)
+        let existingAnchor = courseState.data.schoolCourses(for: payload.term)
         let rules = courseState.manualCourseRulesByTerm[payload.term] ?? []
         let reconciliation = ScheduleCourseEditor.reconcile(
             rules: rules,
             with: incomingCourses
         )
-        let coursesAreIdentical = courseSourcesEqual(existingBaseline, incomingCourses)
+        let coursesAreIdentical = courseSourcesEqual(existingAnchor, incomingCourses)
 
         let snapshot = makeTermSnapshot(from: payload, now: now)
         var candidate = persistenceSnapshot

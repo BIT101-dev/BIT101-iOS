@@ -116,7 +116,7 @@ def compilation_unit(path: str) -> str:
     from validation_inputs import NATIVE_PRODUCT_ROOTS, NATIVE_TEST_ROOTS
 
     roots = set(NATIVE_PRODUCT_ROOTS + NATIVE_TEST_ROOTS)
-    return next((part for part in reversed(parts) if part in roots), "fixture")
+    return next((part for part in reversed(parts) if part in roots), "preset")
 
 
 def canonical_type_scope(names: list[str]) -> tuple[str, ...]:

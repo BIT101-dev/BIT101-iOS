@@ -239,18 +239,18 @@ def branch_value(facts: dict, branch: dict, expression: str):
         return literal == "true"
     if not constant_folding_allowed(facts):
         return None
-    bound_scope = facts.get("smokeScope")
-    scope_bindings = facts.get("smokeScopeBindings", {})
-    smoke_context = bound_scope is not None or "smokeScopeBindings" in facts
+    bound_scope = facts.get("drillScope")
+    scope_bindings = facts.get("drillScopeBindings", {})
+    drill_context = bound_scope is not None or "drillScopeBindings" in facts
 
     def enum_literals(value):
         return (
             re.sub(
-                r"(?<![\w.])(?:NetworkSmokeScope)?\.(all|communityWrites|communityCleanup)\b",
+                r"(?<![\w.])(?:NetworkDrillScope)?\.(all|communityWrites|communityCleanup)\b",
                 lambda match: '"' + match[1] + '"',
                 value,
             )
-            if smoke_context
+            if drill_context
             else value
         )
 
@@ -272,7 +272,7 @@ def branch_value(facts: dict, branch: dict, expression: str):
         function = min(functions, key=lambda item: item["end"] - item["start"])
         root_scope = (
             bound_scope
-            if function.get("scope") == ["ReleaseNetworkSmokeRunner"]
+            if function.get("scope") == ["ReleaseNetworkDrillRunner"]
             and function["name"] == "run"
             and name == "scope"
             else None
@@ -304,7 +304,7 @@ def branch_value(facts: dict, branch: dict, expression: str):
             location,
             name,
         )
-        if smoke_context and not bindings and not variables:
+        if drill_context and not bindings and not variables:
             return parameter_value(name, location)
         if candidates := bindings + variables:
             node = max(
@@ -317,7 +317,7 @@ def branch_value(facts: dict, branch: dict, expression: str):
             )
             initializer = node.get("constantInitializer")
             annotation = node.get("bindingType")
-            if smoke_context and not initializer:
+            if drill_context and not initializer:
                 return parameter_value(name, location, node)
             if (
                 not initializer
@@ -325,7 +325,7 @@ def branch_value(facts: dict, branch: dict, expression: str):
                 or annotation
                 and not re.fullmatch(
                     r"(?:Swift\.)?(?:Bool|String|U?Int(?:8|16|32|64)?|Double)"
-                    + (r"|NetworkSmokeScope" if smoke_context else ""),
+                    + (r"|NetworkDrillScope" if drill_context else ""),
                     annotation,
                 )
             ):

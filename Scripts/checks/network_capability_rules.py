@@ -122,7 +122,7 @@ class _BusinessMethodDiscovery:
         self.test_roots = {"ModuleTests", *NATIVE_TEST_ROOTS}
         from swift_scope_facts import is_test_source_path, forward_reachable
         from validation_compilation import active_network_source, active_swift_source
-        from validation_policy import EXPLICIT_CAPABILITY_METHODS, SERVICE_CAPABILITY_RULES
+        from validation_guide import EXPLICIT_CAPABILITY_METHODS, SERVICE_CAPABILITY_RULES
 
         self.is_test_source_path = is_test_source_path
         self.forward_reachable = forward_reachable

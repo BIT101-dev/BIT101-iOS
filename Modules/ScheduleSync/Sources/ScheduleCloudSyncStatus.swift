@@ -11,14 +11,14 @@ public nonisolated enum ScheduleCloudSyncStatus: Equatable, Sendable {
     case failed(String)
 }
 
-/// User edits and known server baselines determine cloud reconciliation.
+/// User edits and known server anchors determine cloud reconciliation.
 public nonisolated enum ScheduleCacheReconciliationDecision: Equatable {
     case applyRemote
     case uploadLocal
     case noChange
 }
 
-public nonisolated enum ScheduleCacheReconciliationPolicy {
+public nonisolated enum ScheduleCacheReconciliationGuide {
     public static func decision(
         localHasUnpushedChanges: Bool,
         localUpdatedAt: Date,
@@ -36,14 +36,14 @@ public nonisolated enum ScheduleCacheReconciliationPolicy {
 
     public static func hasConcurrentChanges(
         localHasUnpushedChanges: Bool,
-        localBaselineRecordTag: String,
+        localAnchorRecordTag: String,
         remoteRecordTag: String
     ) -> Bool {
         guard localHasUnpushedChanges else { return false }
-        guard !localBaselineRecordTag.isEmpty, !remoteRecordTag.isEmpty else {
+        guard !localAnchorRecordTag.isEmpty, !remoteRecordTag.isEmpty else {
             return true
         }
-        return localBaselineRecordTag != remoteRecordTag
+        return localAnchorRecordTag != remoteRecordTag
     }
 }
 

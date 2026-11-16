@@ -16,7 +16,7 @@ nonisolated struct GalleryCustomTagDraft: Identifiable, Sendable {
 @MainActor
 @Observable final class GalleryComposerViewModel {
     private static let logger = Logger(subsystem: "BIT101", category: "GalleryComposer")
-    static let maximumImageCount = ComposerDraftImagePolicy.maximumImageCount
+    static let maximumImageCount = ComposerDraftImageGuide.maximumImageCount
     var title: String
     var text: String
     var selectedTags: [String]

@@ -14,5 +14,5 @@ TODO.md
 
 BIT101-iOS.xcodeproj/xcuserdata/
 BIT101-iOS.xcodeproj/project.xcworkspace/xcuserdata/
-BIT101-iOSTests/Fixtures/campus-map-locations.lock
-BIT101-iOSTests/Fixtures/campus-map-locations.incoming
+BIT101-iOSTests/Presets/campus-map-locations.lock
+BIT101-iOSTests/Presets/campus-map-locations.incoming

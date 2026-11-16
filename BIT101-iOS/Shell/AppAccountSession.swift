@@ -7,7 +7,7 @@ enum AppAccountSession {
     static let storage: LoginStorage = {
         #if DEBUG
         if AppFileDirectories.isRunningIsolatedUnitTest
-            || AppFileDirectories.isRunningIsolatedNetworkSmoke
+            || AppFileDirectories.isRunningIsolatedNetworkDrill
         {
             return LoginStorage(
                 defaults: AppFileDirectories.defaults,
@@ -47,9 +47,9 @@ enum AppAccountSession {
                 accountIdentifier:
                     "__ui_tests__.\(AppFileDirectories.uiTestRunIdentifier).\(account)")
         }
-        if AppFileDirectories.isRunningIsolatedNetworkSmoke {
+        if AppFileDirectories.isRunningIsolatedNetworkDrill {
             let account = studentID.isEmpty ? "guest" : studentID
-            return AppStorageSession(accountIdentifier: "__network_smoke__.\(account)")
+            return AppStorageSession(accountIdentifier: "__network_drill__.\(account)")
         }
         #endif
         return AppStorageSession(accountIdentifier: studentID)

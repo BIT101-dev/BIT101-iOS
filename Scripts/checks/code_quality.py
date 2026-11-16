@@ -60,7 +60,7 @@ DIRECT_STDOUT_LOG = re.compile(r"\b(?:print|debugPrint|NSLog)\s*\(")
 
 DIRECT_VIEW_REQUEST = re.compile(r"\bURLRequest\s*\(")
 
-STDOUT_EXCEPTIONS = frozenset({"BIT101-iOS/Shared/Client/ReleaseNetworkSmoke.swift"})
+STDOUT_EXCEPTIONS = frozenset({"BIT101-iOS/Shared/Client/ReleaseNetworkDrill.swift"})
 
 CACHE_WRITE_EXCEPTIONS = frozenset(
     {
@@ -588,7 +588,7 @@ def asynchronous_test_wait_findings(path: Path, source: str, facts: dict) -> lis
             )
         ):
             continue
-        if name == "ModuleTests/Support/FileServiceContract.swift" and any(
+        if name == "ModuleTests/Support/FileServiceSpec.swift" and any(
             owner["start"] <= row["start"] < owner["start"] + len(owner["value"].encode())
             for owner in helper
         ):
@@ -686,7 +686,7 @@ def source_findings(
 
     large_files: list[str] = []
     from swift_type_index import SwiftTypeIndex
-    from validation_media import fixture_resource_findings
+    from validation_media import preset_resource_findings
 
     types = shared_types or SwiftTypeIndex(syntax_index or {})
     has_lexical_alias = any(
@@ -755,7 +755,7 @@ def source_findings(
             "Swift 并发访问请声明真实隔离或使用锁/Actor",
         )
         if facts:
-            errors.extend(fixture_resource_findings(path, facts))
+            errors.extend(preset_resource_findings(path, facts))
             errors.extend(asynchronous_test_wait_findings(path, source, facts))
             errors.extend(discarded_file_write_findings(path, source, facts, writes))
         for clause in (facts or {}).get("emptyCatchClauses", []):

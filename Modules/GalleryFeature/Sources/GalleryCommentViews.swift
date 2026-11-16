@@ -248,7 +248,7 @@ struct GalleryCommentComposerSheet: View {
     }
 
     private var imagePickerTitle: String {
-        imageCount >= ComposerDraftImagePolicy.maximumImageCount
+        imageCount >= ComposerDraftImageGuide.maximumImageCount
             ? "已达到图片上限"
             : "添加图片"
     }
@@ -289,14 +289,14 @@ struct GalleryCommentComposerSheet: View {
             PhotosPicker(
                 selection: $selectedPhotoItems,
                 maxSelectionCount: max(
-                    1, ComposerDraftImagePolicy.maximumImageCount - imageCount),
+                    1, ComposerDraftImageGuide.maximumImageCount - imageCount),
                 matching: .images
             ) {
                 Text(pickerTitle)
             }
             .disabled(
                 isSubmitting || isUploadingImages
-                    || imageCount >= ComposerDraftImagePolicy.maximumImageCount
+                    || imageCount >= ComposerDraftImageGuide.maximumImageCount
             )
             .accessibilityLabel("添加评论图片")
             .accessibilityValue("\(imageCount) 张")

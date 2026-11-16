@@ -18,7 +18,7 @@ bit101_set_workflow_budget() {
   if [[ -z "${BIT101_WORKFLOW_TIMEOUT_SECONDS:-}" ]]; then
     export BIT101_WORKFLOW_TIMEOUT_SECONDS="$(python3 - "$@" <<'PYBUDGET'
 import sys
-from validation_policy import workflow_timeout_seconds
+from validation_guide import workflow_timeout_seconds
 
 print(workflow_timeout_seconds(tuple(sys.argv[1:])))
 PYBUDGET

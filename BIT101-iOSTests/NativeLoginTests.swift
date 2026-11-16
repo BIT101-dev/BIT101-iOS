@@ -72,7 +72,7 @@ struct NativeLoginTests {
             case "/user/webvpn_verify_init":
                 text =
                     #"""
-                    {"captcha":"","cookie":"fixture","execution":"fixture","salt":"MTIzNDU2Nzg\#
+                    {"captcha":"","cookie":"preset","execution":"preset","salt":"MTIzNDU2Nzg\#
                     5MDEyMzQ1Ng=="}
                     """#
             case "/user/webvpn_verify":
@@ -123,7 +123,7 @@ struct NativeLoginTests {
                     {
                         status = 302
                         headers["Location"] =
-                            "https://webvpn.bit.edu.cn/login?cas_login=true&ticket=fixture"
+                            "https://webvpn.bit.edu.cn/login?cas_login=true&ticket=preset"
                         text = ""
                     } else {
                         text = "cas-success"
@@ -160,7 +160,7 @@ struct NativeLoginTests {
         }
     }
 
-    private func fixture(
+    private func preset(
         _ action: (LoginStorage, Transport, LoginService, Credentials, () -> Int) async throws ->
             Void
     ) async throws {
@@ -192,7 +192,7 @@ struct NativeLoginTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func directLoginKeepsSeparateSchoolPassword() async throws {
-        try await fixture { storage, transport, service, _, prompts in
+        try await preset { storage, transport, service, _, prompts in
             try storage.saveLoginState(
                 studentID: "owner", password: "school-B", fakeCookie: "old-cookie")
             #expect(try await service.login(studentID: "owner", password: "community-A") == "owner")
@@ -203,7 +203,7 @@ struct NativeLoginTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func matchingPasswordsAuthenticatePrompting() async throws {
-        try await fixture { storage, transport, service, _, prompts in
+        try await preset { storage, transport, service, _, prompts in
             _ = try await service.login(studentID: "owner", password: "community-A")
             #expect(
                 storage.hasCachedSession && storage.currentPassword == "community-A"
@@ -219,7 +219,7 @@ struct NativeLoginTests {
 
     @Test(.timeLimit(.minutes(1)), arguments: [200, 401, 403])
     func differentPasswordsAskSchoolPassword(status: Int) async throws {
-        try await fixture { storage, transport, service, _, prompts in
+        try await preset { storage, transport, service, _, prompts in
             _ = try await service.login(studentID: "owner", password: "community-A")
             transport.schoolPasswordRejections = 1
             transport.rejectedSchoolStatus = status
@@ -235,7 +235,7 @@ struct NativeLoginTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func mergedCredentialFailureUsesIdentityProof() async throws {
-        try await fixture { storage, transport, service, _, prompts in
+        try await preset { storage, transport, service, _, prompts in
             transport.loginRejections = 2
             #expect(try await service.login(studentID: "owner", password: "community-A") == "owner")
             #expect(
@@ -253,7 +253,7 @@ struct NativeLoginTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func newAccountStoresValidatedCommunityDigest() async throws {
-        try await fixture { storage, transport, service, _, prompts in
+        try await preset { storage, transport, service, _, prompts in
             transport.loginRejections = 1
             _ = try await service.login(studentID: "owner", password: "community-A")
             #expect(
@@ -264,7 +264,7 @@ struct NativeLoginTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func communityServerFailurePreservesAccount() async throws {
-        try await fixture { storage, transport, service, _, prompts in
+        try await preset { storage, transport, service, _, prompts in
             try storage.saveLoginState(
                 studentID: "owner", password: "school-B", fakeCookie: "cached-cookie")
             transport.serverFailure = true
@@ -279,7 +279,7 @@ struct NativeLoginTests {
 
     @Test(.timeLimit(.minutes(1)), arguments: [false, true])
     func loginUsesSchoolIdentityOutage(registrationOnly: Bool) async throws {
-        try await fixture { storage, transport, service, backend, prompts in
+        try await preset { storage, transport, service, backend, prompts in
             transport.serverFailure = !registrationOnly
             transport.serviceTicket = true
             if registrationOnly {
@@ -330,7 +330,7 @@ struct NativeLoginTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func failedSchoolProofKeepsAccountSignedOut() async throws {
-        try await fixture { storage, transport, service, _, prompts in
+        try await preset { storage, transport, service, _, prompts in
             transport.serverFailure = true
             transport.schoolPasswordRejections = 2
             await #expect(throws: LoginServiceError.self) {
@@ -344,7 +344,7 @@ struct NativeLoginTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func loginRejectsUnexpectedSchoolResponseOrigin() async throws {
-        try await fixture { storage, transport, service, _, prompts in
+        try await preset { storage, transport, service, _, prompts in
             transport.serverFailure = true
             transport.serviceTicket = true
             transport.unexpectedCASResponseURL = true
@@ -358,7 +358,7 @@ struct NativeLoginTests {
 
     @Test(.timeLimit(.minutes(1)), arguments: ["native", "community", "registration-outage"])
     func schoolPasswordPromptFollowsOneRejection(route: String) async throws {
-        try await fixture { storage, transport, service, _, prompts in
+        try await preset { storage, transport, service, _, prompts in
             let native = route == "native"
             if native {
                 transport.serverFailure = true
@@ -385,7 +385,7 @@ struct NativeLoginTests {
                 if native {
                     encrypted =
                         URLComponents(
-                            string: "https://fixture.invalid?"
+                            string: "https://preset.invalid?"
                                 + String(decoding: data, as: UTF8.self))?
                         .queryItems?.first { $0.name == "password" }?.value
                 } else {
@@ -405,7 +405,7 @@ struct NativeLoginTests {
                     })
                 let body = String(decoding: try #require(nativePost.httpBody), as: UTF8.self)
                 let fields =
-                    URLComponents(string: "https://fixture.invalid?" + body)?.queryItems ?? []
+                    URLComponents(string: "https://preset.invalid?" + body)?.queryItems ?? []
                 #expect(
                     fields.first { $0.name == "password" }?.value
                         == (try LoginCrypto.encryptPassword(
@@ -416,7 +416,7 @@ struct NativeLoginTests {
 
     @Test(.timeLimit(.minutes(1)), arguments: [200, 403, 503])
     func loginPreservesKnownSchoolAttribution(status: Int) async throws {
-        try await fixture { storage, transport, service, _, prompts in
+        try await preset { storage, transport, service, _, prompts in
             transport.serverFailure = true
             transport.schoolFailureStatus = status
             do {
@@ -434,7 +434,7 @@ struct NativeLoginTests {
 
     @Test(.timeLimit(.minutes(1)), arguments: [200, 401])
     func schoolAccountLockKeepsMeaning(status: Int) async throws {
-        try await fixture { storage, transport, service, _, prompts in
+        try await preset { storage, transport, service, _, prompts in
             transport.serverFailure = true
             transport.schoolFailureStatus = status
             transport.schoolFailureBody = "<span id='login-error-code'>1030028</span><p>账号已被锁定</p>"
@@ -455,7 +455,7 @@ struct NativeLoginTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func accountChangeCancelsIndependentSchoolProof() async throws {
-        try await fixture { storage, transport, service, _, _ in
+        try await preset { storage, transport, service, _, _ in
             transport.serverFailure = true
             transport.serviceTicket = true
             transport.holdCAS = true
@@ -477,7 +477,7 @@ struct NativeLoginTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func legacyKeychainSessionLogin() async throws {
-        try await fixture { storage, transport, service, _, prompts in
+        try await preset { storage, transport, service, _, prompts in
             try storage.saveLoginState(
                 studentID: "owner", password: "legacy-password", fakeCookie: "old-cookie")
             #expect(try await service.checkLogin() == "owner")
@@ -489,7 +489,7 @@ struct NativeLoginTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func schoolPasswordRejectionRequestsReplacement() async throws {
-        try await fixture { storage, transport, service, _, prompts in
+        try await preset { storage, transport, service, _, prompts in
             try storage.saveLoginState(
                 studentID: "owner", password: "old-B", fakeCookie: "community-cookie",
                 communityPasswordDigest: LoginCrypto.md5Hex("community-A"))
@@ -504,7 +504,7 @@ struct NativeLoginTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func casServiceSubmissionUsesSchoolPassword() async throws {
-        try await fixture { storage, transport, _, _, prompts in
+        try await preset { storage, transport, _, _, prompts in
             try storage.saveLoginState(
                 studentID: "owner", password: "school-B", fakeCookie: "community-cookie",
                 communityPasswordDigest: LoginCrypto.md5Hex("community-A"))
@@ -518,7 +518,7 @@ struct NativeLoginTests {
                 """#
             let cookies = try #require(URLSessionConfiguration.ephemeral.httpCookieStorage)
             let next = try await api.submitSchoolServiceLogin(
-                url: AppURL.required("https://sso.bit.edu.cn/cas/login?service=fixture"),
+                url: AppURL.required("https://sso.bit.edu.cn/cas/login?service=preset"),
                 html: html, credentials: storage, cookieStorage: { cookies })
             #expect(next.host == "webvpn.bit.edu.cn" && prompts() == 0)
             #expect(
@@ -526,9 +526,9 @@ struct NativeLoginTests {
                     "/ustc-rba-front/fp", "/cas/login",
                 ])
             let post = try #require(transport.requests.last)
-            #expect(post.url?.query == "service=fixture")
+            #expect(post.url?.query == "service=preset")
             let body = String(decoding: try #require(post.httpBody), as: UTF8.self)
-            let fields = URLComponents(string: "https://fixture.invalid?" + body)?.queryItems ?? []
+            let fields = URLComponents(string: "https://preset.invalid?" + body)?.queryItems ?? []
             #expect(
                 fields.first { $0.name == "password" }?.value
                     == (try LoginCrypto.encryptPassword(
@@ -541,7 +541,7 @@ struct NativeLoginTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func localCasServiceService() async throws {
-        try await fixture { storage, transport, _, _, prompts in
+        try await preset { storage, transport, _, _, prompts in
             try storage.saveLoginState(
                 studentID: "owner", password: "school-B", fakeCookie: "community-cookie")
             transport.serviceTicket = true
@@ -555,12 +555,12 @@ struct NativeLoginTests {
                 """#
             let cookies = try #require(URLSessionConfiguration.ephemeral.httpCookieStorage)
             let next = try await api.submitSchoolServiceLogin(
-                url: AppURL.required("https://sso.bit.edu.cn/cas/login?service=fixture"),
+                url: AppURL.required("https://sso.bit.edu.cn/cas/login?service=preset"),
                 html: html, credentials: storage, cookieStorage: { cookies })
             #expect(next.host == "webvpn.bit.edu.cn" && prompts() == 0)
             let post = try #require(transport.requests.last)
             let body = String(decoding: try #require(post.httpBody), as: UTF8.self)
-            let fields = URLComponents(string: "https://fixture.invalid?" + body)?.queryItems ?? []
+            let fields = URLComponents(string: "https://preset.invalid?" + body)?.queryItems ?? []
             #expect(
                 fields.first { $0.name == "risk_payload" }?.value
                     == (try LoginCrypto.encryptPassword(
@@ -621,7 +621,7 @@ struct NativeLoginTests {
         state.selectOwner(storage.schoolSessionIdentity)
         try await state.authenticationRecovery.refresh(identity: storage.schoolSessionIdentity) {
             next = try await api.submitSchoolServiceLogin(
-                url: AppURL.required("https://sso.bit.edu.cn/cas/login?service=fixture"),
+                url: AppURL.required("https://sso.bit.edu.cn/cas/login?service=preset"),
                 html: html, credentials: storage, cookieStorage: { state.cookieStorage },
                 updateCredentials: { try await storage.updateSchoolCredentials() })
         }
@@ -644,7 +644,7 @@ struct NativeLoginTests {
             $0.url?.path == "/cas/login" && $0.httpMethod == "POST"
         }.map {
             URLComponents(
-                string: "https://fixture.invalid?"
+                string: "https://preset.invalid?"
                     + String(decoding: try #require($0.httpBody), as: UTF8.self))?.queryItems ?? []
         }
         #expect(posts.count == 2)
@@ -696,7 +696,7 @@ struct NativeLoginTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func initialCasgetsmsContinuesRealRestorer() async throws {
-        try await fixture { storage, transport, service, _, prompts in
+        try await preset { storage, transport, service, _, prompts in
             try storage.saveLoginState(
                 studentID: "owner", password: "school-B", fakeCookie: "community-cookie")
             transport.initialSchoolSMS = true
@@ -723,7 +723,7 @@ struct NativeLoginTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func ordinaryCasRestoreUsesRiskForm() async throws {
-        try await fixture { storage, transport, _, _, prompts in
+        try await preset { storage, transport, _, _, prompts in
             try storage.saveLoginState(
                 studentID: "owner", password: "school-B", fakeCookie: "community-cookie")
             transport.schoolRisk = true
@@ -732,7 +732,7 @@ struct NativeLoginTests {
                 try #require(
                     HTTPCookie(properties: [
                         .domain: "sso.bit.edu.cn", .path: "/",
-                        .name: "riskSystemGroupId", .value: "group-fixture", .secure: "TRUE",
+                        .name: "riskSystemGroupId", .value: "group-preset", .secure: "TRUE",
                     ])))
             let client = HTTPClient(transport: transport, observer: nil)
             let state = AppSchoolSession.isolatedState()
@@ -752,13 +752,13 @@ struct NativeLoginTests {
             let profileBody = try #require(profileRequest.httpBody)
             let profile = try #require(
                 JSONSerialization.jsonObject(with: profileBody) as? [String: String])
-            #expect(profile["localgroupId"] == "group-fixture")
+            #expect(profile["localgroupId"] == "group-preset")
             let post = try #require(transport.requests.last)
             #expect(post.value(forHTTPHeaderField: "Origin") == "https://sso.bit.edu.cn")
             #expect(post.value(forHTTPHeaderField: "Referer") == "https://sso.bit.edu.cn/cas/login")
             let fields =
                 URLComponents(
-                    string: "https://fixture.invalid?"
+                    string: "https://preset.invalid?"
                         + String(decoding: try #require(post.httpBody), as: UTF8.self))?.queryItems
                 ?? []
             #expect(fields.first { $0.name == "riskEngine" }?.value == "true")
@@ -768,7 +768,7 @@ struct NativeLoginTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func initialCasgetRejectsForeignDocument() async throws {
-        try await fixture { storage, transport, service, _, prompts in
+        try await preset { storage, transport, service, _, prompts in
             try storage.saveLoginState(
                 studentID: "owner", password: "school-B", fakeCookie: "community-cookie")
             transport.unexpectedCASPageURL = true
@@ -781,7 +781,7 @@ struct NativeLoginTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func casPost401SecondFactorAndRestricted() async throws {
-        try await fixture { storage, transport, _, _, _ in
+        try await preset { storage, transport, _, _, _ in
             try storage.saveLoginState(
                 studentID: "owner", password: "school-B", fakeCookie: "community-cookie")
             let client = HTTPClient(transport: transport, observer: nil)
@@ -833,7 +833,7 @@ struct NativeLoginTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func webvpnVerifyConflictProvidesGuidance() async throws {
-        try await fixture { _, transport, _, _, _ in
+        try await preset { _, transport, _, _, _ in
             transport.webVPNConflict = true
             let client = HTTPClient(transport: transport, observer: nil)
             let api = BIT101APIClient(httpClient: client, noRedirectHTTPClient: client)

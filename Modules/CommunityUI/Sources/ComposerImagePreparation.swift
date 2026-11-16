@@ -15,7 +15,7 @@ public actor ComposerImagePreparer {
 }
 
 public enum ComposerDraftImageCompressor {
-    public nonisolated static let maximumBytes = ComposerDraftImagePolicy.maximumBytes
+    public nonisolated static let maximumBytes = ComposerDraftImageGuide.maximumBytes
 
     public nonisolated static func compress(_ data: Data) throws -> Data {
         try ImageDataCompressor.compress(data, maximumBytes: maximumBytes)

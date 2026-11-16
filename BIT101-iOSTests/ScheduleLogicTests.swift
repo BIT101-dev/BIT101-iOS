@@ -1,6 +1,6 @@
 import EventKit
 import Foundation
-import ScheduleContracts
+import ScheduleModels
 import SchedulePorts
 import Testing
 
@@ -25,12 +25,12 @@ private func shanghaiDate(_ year: Int, _ month: Int, _ day: Int) -> Date {
 @Suite("System calendar schedule export")
 struct ScheduleSystemCalendarEventBuilderTests {
     @Test("Calendar export applies the shared week bounds before date arithmetic")
-    func calendarExportKeepsValidWeekBoundaries() throws {
+    func calendarExportKeepsValidWeekBorders() throws {
         let original = try #require(
             ScheduleCourseEditor.adding(
                 CourseDraft(
                     title: "周次界限", weekday: 1, startSection: 1, endSection: 1, weeksText: "1"),
-                to: [], term: "2026-2027-1", id: "boundary"
+                to: [], term: "2026-2027-1", id: "border"
             ).first)
         let course = original.replacingWeeks([Int.min, -54, -53, -1, 0, 1, 53, 54, Int.max])
         let drafts = ScheduleSystemCalendarEventBuilder.makeDrafts(
@@ -38,7 +38,7 @@ struct ScheduleSystemCalendarEventBuilderTests {
         )
         #expect(
             drafts.map(\.markerID) == [
-                "boundary-w-53", "boundary-w-1", "boundary-w1", "boundary-w53",
+                "border-w-53", "border-w-1", "border-w1", "border-w53",
             ])
         #expect(
             drafts.map { ScheduleDateCodec.formatDate($0.startDate) } == [
@@ -505,8 +505,8 @@ struct CourseScheduleRowParserTests {
         ("1-16周 双周", [2, 4, 6, 8, 10, 12, 14, 16]),
         ("1-8周(单),10-16周(双)", [1, 3, 5, 7, 10, 12, 14, 16]),
     ])
-    func schoolRowsAndDescriptionsPreserveOdd(fixture: (String, [Int])) throws {
-        let (text, expected) = fixture
+    func schoolRowsAndDescriptionsPreserveOdd(preset: (String, [Int])) throws {
+        let (text, expected) = preset
         let row: [String: Any] = [
             "XNXQDM": "term", "KCM": "单双周课程", "KCH": "parity",
             "JASMC": "文萃楼M227", "SKXQ": 4, "KSJC": 6, "JSJC": 9,

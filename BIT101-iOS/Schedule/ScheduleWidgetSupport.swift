@@ -1,12 +1,12 @@
 import DesignSystemKit
 import Foundation
-import ScheduleContracts
 import ScheduleDomain
+import ScheduleModels
 import ScheduleSharedStore
 import StorageCore
 import WidgetKit
 
-nonisolated enum ScheduleSnapshotExportPolicy {
+nonisolated enum ScheduleSnapshotExportGuide {
     static func isCurrent(
         capturedSession: AppStorageSession,
         currentSession: AppStorageSession,
@@ -57,7 +57,7 @@ enum ScheduleWidgetExporter {
         let storedSnapshot = await loadSnapshot()
         guard isCurrent(session: session, generation: generation) else { return }
         let isLoggedIn = AppAccountSession.storage.hasCachedSession
-        if ScheduleSnapshotExportPolicy.requiresAccountReset(
+        if ScheduleSnapshotExportGuide.requiresAccountReset(
             snapshot: storedSnapshot, session: session, isLoggedIn: isLoggedIn)
         {
             lastPublishedContent = nil
@@ -286,7 +286,7 @@ enum ScheduleWidgetExporter {
 
     private static func isCurrent(session: AppStorageSession, generation: UInt64) -> Bool {
         AppAccountSession.storage.hasResolvedSession
-            && ScheduleSnapshotExportPolicy.isCurrent(
+            && ScheduleSnapshotExportGuide.isCurrent(
                 capturedSession: session,
                 currentSession: AppFileDirectories.currentSession,
                 generation: generation,
@@ -317,7 +317,7 @@ actor ScheduleExternalSnapshotWriteQueue {
         -> ScheduleExternalSnapshot?
     {
         guard
-            ScheduleSnapshotExportPolicy.acceptsWrite(
+            ScheduleSnapshotExportGuide.acceptsWrite(
                 generation: generation,
                 latestGeneration: latestGeneration
             )
@@ -334,7 +334,7 @@ actor ScheduleExternalSnapshotWriteQueue {
         didClear: Bool, snapshot: ScheduleExternalSnapshot?
     ) {
         guard
-            ScheduleSnapshotExportPolicy.acceptsWrite(
+            ScheduleSnapshotExportGuide.acceptsWrite(
                 generation: generation,
                 latestGeneration: latestGeneration
             )

@@ -2,8 +2,8 @@ import ClientCore
 import EventKit
 import Foundation
 import MapFeature
-import ScheduleContracts
 import ScheduleDomain
+import ScheduleModels
 import SchedulePorts
 import StorageCore
 import TransportCore

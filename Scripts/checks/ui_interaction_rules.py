@@ -12,7 +12,7 @@ from ui_source_facts import (
     image_only_label_facts,
     view_scopes,
 )
-from ui_design_contracts import (
+from ui_design_specs import (
     SWIFTUI_INTERACTION_KINDS as INTERACTION_KINDS,
     SWIFTUI_CONTROL_ACTIONS,
     SWIFTUI_MODIFIER_ACTIONS,
@@ -27,7 +27,7 @@ IDENTITY_SCOPE = "testCaseNavigationPresentationAndOccurrence"
 
 
 def has_action_evidence(inventory: dict) -> bool:
-    """Mounted instances bind real actions; source contracts define interaction coverage."""
+    """Mounted instances bind real actions; source specs define interaction coverage."""
     if (
         not isinstance(inventory, dict)
         or inventory.get("scope") != "mounted-controls"
@@ -347,7 +347,7 @@ def source_runtime_interaction_findings(
     )
     errors = []
     selectors = Counter()
-    contracts = {}
+    specs = {}
     expressions = {}
     carriers = {}
     native = native_runtime_controls(syntax, types=types)
@@ -409,7 +409,7 @@ def source_runtime_interaction_findings(
             for action in required:
                 key = (source, kind, names, action)
                 selectors[key] += 1
-                contracts[key] = tests
+                specs[key] = tests
                 expressions.setdefault(key, set()).add(control["expression"])
                 carriers.setdefault(key, set()).add((path, control["start"]))
 
@@ -440,7 +440,7 @@ def source_runtime_interaction_findings(
             other != key
             and other[1:3] == (kind, names)
             and not shares_carrier(key, other)
-            and contracts[other] & contracts[(source, kind, names, action)]
+            and specs[other] & specs[(source, kind, names, action)]
             for other in selectors
         )
         if count > 1 or overlaps:
@@ -456,7 +456,7 @@ def source_runtime_interaction_findings(
                     re.search(r"(?<!\w)" + re.escape(part) + r"(?!\w)", row.get("scope", ""))
                     for part in journey.split("/")
                 )
-                for journey in contracts[(source, kind, names, action)]
+                for journey in specs[(source, kind, names, action)]
             )
             value = row.get(kind, "").strip()
             accepted_actions = (

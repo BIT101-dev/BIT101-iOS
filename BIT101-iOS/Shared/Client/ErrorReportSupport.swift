@@ -111,15 +111,15 @@ nonisolated enum ErrorReportRedactor {
                 continue
             }
             let escaped = NSRegularExpression.escapedPattern(for: name)
-            let boundaries = try? NSRegularExpression(
+            let borders = try? NSRegularExpression(
                 pattern: "</?" + escaped + #"\b(?:[^>"']|"[^"]*"|'[^']*')*>"#,
                 options: .caseInsensitive)
             var depth = 1
             var closing: Range<String.Index>?
-            for boundary in boundaries?.matches(in: value, range: NSRange(cursor..., in: value))
+            for border in borders?.matches(in: value, range: NSRange(cursor..., in: value))
                 ?? []
             {
-                guard let candidate = Range(boundary.range, in: value) else { continue }
+                guard let candidate = Range(border.range, in: value) else { continue }
                 let token = value[candidate]
                 if token.hasPrefix("</") {
                     depth -= 1
@@ -691,12 +691,12 @@ private enum FeedbackSubmissionError: LocalizedError {
 }
 
 #if DEBUG
-private struct NetworkSmokePayload: Encodable {
-    let mode = "network-smoke"
+private struct NetworkDrillPayload: Encodable {
+    let mode = "network-drill"
     let runID: String
 }
 
-private struct NetworkSmokeResponse: Decodable {
+private struct NetworkDrillResponse: Decodable {
     let ok: Bool
     let recordVerified: Bool
     let temporaryRecordRemoved: Bool
@@ -750,14 +750,14 @@ struct FeedbackSubmissionClient {
     }
 
     #if DEBUG
-    static func submitNetworkSmoke(runID: String) async throws {
+    static func submitNetworkDrill(runID: String) async throws {
         var request = URLRequest(
             url: AppEndpoints.feedbackReports)
         request.httpMethod = "POST"
         request.timeoutInterval = 60 + 20
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("1", forHTTPHeaderField: "X-BIT101-Network-Smoke")
-        request.httpBody = try JSONEncoder().encode(NetworkSmokePayload(runID: runID))
+        request.setValue("1", forHTTPHeaderField: "X-BIT101-Network-Drill")
+        request.httpBody = try JSONEncoder().encode(NetworkDrillPayload(runID: runID))
 
         let response = try await HTTPClient.shared.send(request, accepting: 100..<600)
         let data = response.data
@@ -769,13 +769,13 @@ struct FeedbackSubmissionClient {
             )
         }
         try validateResponseOwnership(response, request: request)
-        try validateSmokeResponse(data)
+        try validateDrillResponse(data)
     }
 
-    static func validateSmokeResponse(_ data: Data) throws {
-        let result: NetworkSmokeResponse
+    static func validateDrillResponse(_ data: Data) throws {
+        let result: NetworkDrillResponse
         do {
-            result = try JSONDecoder().decode(NetworkSmokeResponse.self, from: data)
+            result = try JSONDecoder().decode(NetworkDrillResponse.self, from: data)
         } catch DecodingError.keyNotFound(let key, _) {
             throw URLError(
                 .cannotParseResponse,

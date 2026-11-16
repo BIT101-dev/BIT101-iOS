@@ -1,8 +1,8 @@
 import BIT101TestSupport
 import ClientCore
 import Foundation
-import ScheduleContracts
 import ScheduleDomain
+import ScheduleModels
 import SchedulePersistence
 import SchedulePorts
 import Testing
@@ -198,9 +198,9 @@ struct ScheduleSchemaAndEditingTests {
         expected.ddlEvents = [ddl]
         expected.lexueDDLCompletionByID = ["lexue": true]
         expected.sharedSchedules = [shared]
-        expected.cloudSyncBaselineAt = Date(timeIntervalSince1970: 80)
-        expected.cloudSyncBaselineRecordTag = "baseline"
-        if !legacy { expected.syncData.cloudSyncBaselineUserState = Data("baseline state".utf8) }
+        expected.cloudSyncAnchorAt = Date(timeIntervalSince1970: 80)
+        expected.cloudSyncAnchorRecordTag = "anchor"
+        if !legacy { expected.syncData.cloudSyncAnchorUserState = Data("anchor state".utf8) }
         expected.updatedAt = Date(timeIntervalSince1970: 300)
         var old = expected
         old.courseData.schedulesByTerm[original.term] = snapshot([original, other, original])
@@ -306,7 +306,7 @@ struct ScheduleSchemaAndEditingTests {
             "schoolCoursesByTerm": try json([original.term: [original]]),
             "termSchedulesByTerm": try json([original.term: snapshot([obsolete])]),
             "primaryScheduleTitle": "  标题  ", "ddlBeforeDay": 12, "selectedBuildingID": "building",
-            "courseLiveActivityLeadMinutes": 100, "cloudSyncBaselineRecordTag": "tag",
+            "courseLiveActivityLeadMinutes": 100, "cloudSyncAnchorRecordTag": "tag",
         ]
         let cache = try JSONDecoder().decode(
             ScheduleCache.self, from: JSONSerialization.data(withJSONObject: object))
@@ -317,7 +317,7 @@ struct ScheduleSchemaAndEditingTests {
         #expect(cache.ddlData.ddlBeforeDay == 12)
         #expect(cache.classroomData.selectedBuildingID == "building")
         #expect(cache.presentation.courseLiveActivityLeadMinutes == 60)
-        #expect(cache.syncData.cloudSyncBaselineRecordTag == "tag")
+        #expect(cache.syncData.cloudSyncAnchorRecordTag == "tag")
         let roundTrip = try JSONDecoder().decode(
             ScheduleCache.self, from: JSONEncoder().encode(cache))
         #expect(roundTrip.courseData == cache.courseData)
@@ -488,7 +488,7 @@ struct ScheduleSchemaAndEditingTests {
                 == deleted)
     }
 
-    @Test func editingValidationAndConflictBoundaries() throws {
+    @Test func editingValidationAndConflictBorders() throws {
         let resolved = try ScheduleCourseEditor.resolve(
             CourseDraft(
                 title: "  标题  ", buildingName: "文萃楼", roomNumber: "I203",
@@ -534,11 +534,11 @@ struct ScheduleSchemaAndEditingTests {
                 })
         }
         #expect(generatedIDs == 0)
-        for boundary in [-53, 53] {
+        for border in [-53, 53] {
             let moved = try ScheduleCourseEditor.transferring(
                 courses: [original], fromWeek: 1, fromWeekday: 1,
-                toWeek: boundary, toWeekday: 4, makeID: { "moved" })
-            #expect(moved.last?.weeks == [boundary])
+                toWeek: border, toWeekday: 4, makeID: { "moved" })
+            #expect(moved.last?.weeks == [border])
         }
     }
 }

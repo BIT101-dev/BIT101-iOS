@@ -1,5 +1,5 @@
 import DesignSystemKit
-import ScheduleContracts
+import ScheduleModels
 import ScheduleSharedStore
 import StorageCore
 import SwiftUI

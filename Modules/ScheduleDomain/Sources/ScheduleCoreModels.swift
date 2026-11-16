@@ -1,5 +1,5 @@
 import Foundation
-import ScheduleContracts
+import ScheduleModels
 
 /// 课程在周视图中的排布方式。
 ///
@@ -466,7 +466,7 @@ public nonisolated struct ExamRecord: Codable, Identifiable, Hashable, Sendable 
     }
 }
 
-public nonisolated enum DDLImagePolicy {
+public nonisolated enum DDLImageGuide {
     public static let maximumImageCount = 9
     public static let maximumImageBytes = 1_024 * 1_024
     public static let maximumTotalBytes = 16 * 1_024 * 1_024
@@ -510,7 +510,7 @@ public nonisolated struct DDLEventRecord: Codable, Identifiable, Hashable, Senda
     public var hasValidRecord: Bool {
         guard !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             dueAt.timeIntervalSince1970.isFinite,
-            DDLImagePolicy.isValid(images ?? [])
+            DDLImageGuide.isValid(images ?? [])
         else { return false }
         return isSchoolSynced
             || !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

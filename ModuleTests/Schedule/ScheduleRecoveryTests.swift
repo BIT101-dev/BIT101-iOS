@@ -197,7 +197,7 @@ struct ScheduleRecoveryTests {
         course["manualFirstDayStringsByTerm"] = 7
         root["courseData"] = course
         var sync = try #require(root["syncData"] as? [String: Any])
-        sync["cloudSyncBaselineAt"] = "damaged date"
+        sync["cloudSyncAnchorAt"] = "damaged date"
         root["syncData"] = wholeSyncBlock ? 7 : sync
         let bytes = try JSONSerialization.data(withJSONObject: root)
         let url = store.cacheFileURL(for: account.accountStorageIdentifier)
@@ -211,7 +211,7 @@ struct ScheduleRecoveryTests {
                 legacyAccountIdentifier: account.legacyAccountDirectoryNameForMigration,
                 source: .cloud, expectedUpdatedAt: nil) == nil)
         #expect(files.storedData[url] == bytes)
-        for source in [ScheduleCacheSaveSource.local, .localWithoutCloudPush, .cloudBaseline] {
+        for source in [ScheduleCacheSaveSource.local, .localWithoutCloudPush, .cloudAnchor] {
             #expect(
                 await store.write(
                     recovered, accountIdentifier: account.accountStorageIdentifier,

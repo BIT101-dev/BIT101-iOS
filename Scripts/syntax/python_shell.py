@@ -26,10 +26,10 @@ def command_words(prefix, *, first=False):
         words = list(lexer)
     except ValueError:
         return []
-    boundaries = [index for index, word in enumerate(words) if set(word) <= set(";|&()")]
+    borders = [index for index, word in enumerate(words) if set(word) <= set(";|&()")]
     if first:
-        return words[: boundaries[0]] if boundaries else words
-    return words[boundaries[-1] + 1 :] if boundaries else words
+        return words[: borders[0]] if borders else words
+    return words[borders[-1] + 1 :] if borders else words
 
 
 def consume_env_options(words):

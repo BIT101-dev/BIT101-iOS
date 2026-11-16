@@ -13,7 +13,7 @@ import Testing
 import UserNotifications
 
 @MainActor
-private final class ReminderNotificationCenterFixture: ScheduleReminderNotificationCenter {
+private final class ReminderNotificationCenterPreset: ScheduleReminderNotificationCenter {
     var authorization: UNAuthorizationStatus = .authorized
     var pending: [String: UNNotificationRequest] = [:]
     var delivered: [String] = []
@@ -40,7 +40,7 @@ private final class ReminderNotificationCenterFixture: ScheduleReminderNotificat
 
 extension ReminderContextTests {
     @Test(.timeLimit(.minutes(1))) func credentialsPreserveNoticesUntilResolves() async {
-        let (center, session, _) = notificationFixture()
+        let (center, session, _) = notificationPreset()
         let original = center.pending.mapValues(\.content.title)
         var resolved = false
         let signedOut = ScheduleReminderSession(
@@ -60,7 +60,7 @@ extension ReminderContextTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func unreadableCachePreservesNotices() async {
-        let (center, session, _) = notificationFixture()
+        let (center, session, _) = notificationPreset()
         let original = center.pending.mapValues(\.content.title)
         let delivered = center.delivered
         var result = ScheduleCacheLoadResult.unreadable
@@ -98,10 +98,10 @@ extension ReminderContextTests {
         #expect(Set(center.pending.keys) == ["other"] && center.delivered == ["other"])
     }
 
-    private func notificationFixture() -> (
-        ReminderNotificationCenterFixture, ScheduleReminderSession, [CourseReminderOccurrence]
+    private func notificationPreset() -> (
+        ReminderNotificationCenterPreset, ScheduleReminderSession, [CourseReminderOccurrence]
     ) {
-        let center = ReminderNotificationCenterFixture()
+        let center = ReminderNotificationCenterPreset()
         for identifier in [
             "BIT101.ScheduleReminder.A.0", "BIT101.ScheduleReminder.A.1",
             "BIT101.ScheduleReminder.A.9", "other",
@@ -127,7 +127,7 @@ extension ReminderContextTests {
 
     @Test(.timeLimit(.minutes(1)), arguments: [1, 2, 3])
     func failedNoticeReplacementRestoresEven(failedAdd: Int) async throws {
-        let (center, session, occurrences) = notificationFixture()
+        let (center, session, occurrences) = notificationPreset()
         let original = center.pending.mapValues(\.content.title)
         center.failedAdds = [failedAdd]
         await #expect(throws: CocoaError.self) {
@@ -140,7 +140,7 @@ extension ReminderContextTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func acceptedNoticeReplacementReportsCount() async throws {
-        let (center, session, occurrences) = notificationFixture()
+        let (center, session, occurrences) = notificationPreset()
         let count = try await ScheduleReminderNotifications(center: center).synchronize(
             for: occurrences, leadMinutes: 10,
             session: session, isCurrent: { true })
@@ -152,27 +152,27 @@ extension ReminderContextTests {
     }
 
     @Test(.timeLimit(.minutes(1)), arguments: ["empty", "denied"])
-    func emptyOrUnauthorizedRequests(boundary: String) async throws {
-        let (center, session, occurrences) = notificationFixture()
-        if boundary == "denied" { center.authorization = .denied }
+    func emptyOrUnauthorizedRequests(border: String) async throws {
+        let (center, session, occurrences) = notificationPreset()
+        if border == "denied" { center.authorization = .denied }
         let count = try await ScheduleReminderNotifications(center: center).synchronize(
-            for: boundary == "empty" ? [] : occurrences, leadMinutes: 10, session: session,
+            for: border == "empty" ? [] : occurrences, leadMinutes: 10, session: session,
             isCurrent: { true })
         #expect(count == 0 && center.additions == 0)
         #expect(Set(center.pending.keys) == ["other"] && center.delivered == ["other"])
     }
 
     @Test(.timeLimit(.minutes(1)), arguments: ["cancel", "account"])
-    func interruptedNoticeReplacementKeepsOwner(boundary: String) async throws {
-        let (center, session, occurrences) = notificationFixture()
+    func interruptedNoticeReplacementKeepsOwner(border: String) async throws {
+        let (center, session, occurrences) = notificationPreset()
         let original = center.pending.mapValues(\.content.title)
         var current = true
-        let gate = AsyncStream<Void>.makeStream()
+        let latch = AsyncStream<Void>.makeStream()
         var entered = false
         center.beforeAdd = { _ in
             center.beforeAdd = nil
             entered = true
-            var events = gate.stream.makeAsyncIterator()
+            var events = latch.stream.makeAsyncIterator()
             _ = await events.next()
         }
         let task = Task {
@@ -182,14 +182,14 @@ extension ReminderContextTests {
         }
         defer {
             task.cancel()
-            gate.continuation.finish()
+            latch.continuation.finish()
         }
         try await waitForTestEvent { entered }
-        if boundary == "cancel" { task.cancel() } else { current = false }
-        gate.continuation.yield(())
-        gate.continuation.finish()
+        if border == "cancel" { task.cancel() } else { current = false }
+        latch.continuation.yield(())
+        latch.continuation.finish()
         await #expect(throws: CancellationError.self) { _ = try await task.value }
-        if boundary == "cancel" {
+        if border == "cancel" {
             #expect(center.pending.mapValues(\.content.title) == original)
         } else {
             #expect(center.pending["BIT101.ScheduleReminder.A.0"] == nil)
@@ -198,7 +198,7 @@ extension ReminderContextTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func noticeRollbackFailureReachesCaller() async {
-        let (center, session, occurrences) = notificationFixture()
+        let (center, session, occurrences) = notificationPreset()
         center.failedAdds = [2, 3]
         do {
             _ = try await ScheduleReminderNotifications(center: center).synchronize(
@@ -292,9 +292,9 @@ struct ReminderContextTests {
     }
 
     @Test(.timeLimit(.minutes(1)), arguments: ["current", "cancelled", "account"])
-    func backgroundRefreshRespectsOwner(boundary: String) async throws {
+    func backgroundRefreshRespectsOwner(border: String) async throws {
         var current = true
-        let gate = AsyncStream<Date>.makeStream()
+        let latch = AsyncStream<Date>.makeStream()
         var readStarted = false
         var scheduled: [Date?] = []
         var refreshed = 0
@@ -304,7 +304,7 @@ struct ReminderContextTests {
                 isCurrent: { current },
                 nextBeginDate: {
                     readStarted = true
-                    var events = gate.stream.makeAsyncIterator()
+                    var events = latch.stream.makeAsyncIterator()
                     return await events.next()
                 },
                 schedule: {
@@ -314,18 +314,18 @@ struct ReminderContextTests {
         }
         defer {
             task.cancel()
-            gate.continuation.finish()
+            latch.continuation.finish()
         }
         try await waitForTestEvent { readStarted }
-        if boundary == "cancelled" { task.cancel() }
-        if boundary == "account" { current = false }
-        gate.continuation.yield(target)
-        gate.continuation.finish()
+        if border == "cancelled" { task.cancel() }
+        if border == "account" { current = false }
+        latch.continuation.yield(target)
+        latch.continuation.finish()
         let completed = await task.value
-        #expect(completed == (boundary == "current"))
+        #expect(completed == (border == "current"))
         #expect(
-            scheduled == (boundary == "current" ? [target] : [])
-                && refreshed == (boundary == "current" ? 1 : 0))
+            scheduled == (border == "current" ? [target] : [])
+                && refreshed == (border == "current" ? 1 : 0))
     }
 
     @Test(.timeLimit(.minutes(1))) func failedReschedulingKeepsRefresh() async {
@@ -359,26 +359,26 @@ struct ReminderContextTests {
         var current = ScheduleReminderSession(
             studentID: "A", storage: AppStorageSession(accountIdentifier: "A"), generation: 1,
             signedIn: true)
-        let gate = AsyncStream<ScheduleCache>.makeStream()
+        let latch = AsyncStream<ScheduleCache>.makeStream()
         var entered = false
         let context = ScheduleReminderContext(
             currentSession: { current }, isSessionResolved: { true },
             loadCache: { captured in
                 #expect(captured.accountIdentifier == "A")
                 entered = true
-                var events = gate.stream.makeAsyncIterator()
+                var events = latch.stream.makeAsyncIterator()
                 return .loaded(await events.next() ?? ScheduleCache())
             })
         let task = Task { try? await context.loadCurrentCache() }
         defer {
             task.cancel()
-            gate.continuation.finish()
+            latch.continuation.finish()
         }
         try await waitForTestEvent { entered }
         current = ScheduleReminderSession(
             studentID: "A", storage: current.storage, generation: 3, signedIn: true)
-        gate.continuation.yield(ScheduleCache())
-        gate.continuation.finish()
+        latch.continuation.yield(ScheduleCache())
+        latch.continuation.finish()
         #expect(await task.value == nil)
     }
 

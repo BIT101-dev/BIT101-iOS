@@ -10,7 +10,7 @@ from swift_source_index import swift_code, expected_argument_types, scope_contai
 from swift_type_index import call_can_execute, execution_index
 
 from ui_helpers import mask_comments, static_symbol_values
-from ui_design_contracts import (
+from ui_design_specs import (
     COMPONENT_INHERITANCE,
     DERIVED_DESIGN_TOKEN,
     DIRECT_ACCENT_COLOR,
@@ -36,7 +36,7 @@ from ui_design_contracts import (
     DIRECT_OPACITY_LITERAL,
     DIRECT_PLAIN_LIST_STYLE,
     DIRECT_ROUNDED_RECTANGLE,
-    DIRECT_SEMANTIC_COLOR_RULES,
+    DIRECT_THEMED_COLOR_RULES,
     DIRECT_STROKE_GEOMETRY,
     DIRECT_SYSTEM_COLOR,
     DIRECT_TOUCH_TARGET,
@@ -347,7 +347,7 @@ def resolve_called_function(
 def rendered_scope_facts(
     facts: dict, scope: list[str], syntax: dict[str, dict] | None = None
 ) -> dict:
-    """Limit a View's contract search to rendered expressions and reachable View helpers."""
+    """Limit a View's spec search to rendered expressions and reachable View helpers."""
     memo = facts.get("renderedScopeFacts")
     key = (tuple(scope), id(syntax))
     if memo is not None and key in memo:
@@ -368,7 +368,7 @@ def rendered_scope_facts(
     ]
     inputs = dict(syntax or {})
     if not any(part is facts for part in inputs.values()):
-        inputs["ui-fixture.swift"] = facts
+        inputs["ui-preset.swift"] = facts
     execution = (
         syntax.execution
         if isinstance(syntax, UIAuditContext) and len(inputs) == len(syntax)
@@ -558,7 +558,7 @@ CALL_RULE_NAMES = {
 MEMBER_RULES = {
     DIRECT_ACCENT_COLOR,
     DIRECT_HIERARCHICAL_COLOR,
-    *(pattern for pattern, _ in DIRECT_SEMANTIC_COLOR_RULES),
+    *(pattern for pattern, _ in DIRECT_THEMED_COLOR_RULES),
 }
 
 
@@ -602,7 +602,7 @@ def pattern_line_number(source: str, node: dict, local_position: int) -> int:
     return prior_lines + local_lines + 1
 
 
-def is_semantic_color_member(path: str, node: dict, context) -> bool:
+def is_themed_color_member(path: str, node: dict, context) -> bool:
     """Apply palette rules to color members in their declared or SwiftUI argument context."""
     value = mask_literals_and_comments(node["value"]).strip()
     if not re.fullmatch(r"(?:[A-Za-z_]\w*\s*\.)*\s*\.?[A-Za-z_]\w*", value):

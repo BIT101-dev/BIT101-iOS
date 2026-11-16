@@ -416,7 +416,7 @@ final class PaperComposerViewModel {
 
     var draftSnapshot: PaperComposerDraftSnapshot {
         .init(
-            paperID: editingPaper?.id, baselineUpdatedAt: expectedUpdatedAt, title: title,
+            paperID: editingPaper?.id, anchorUpdatedAt: expectedUpdatedAt, title: title,
             intro: intro, content: content, anonymous: anonymous)
     }
 
@@ -426,7 +426,7 @@ final class PaperComposerViewModel {
         intro = draft.intro
         content = draft.content
         anonymous = draft.anonymous
-        expectedUpdatedAt = draft.baselineUpdatedAt
+        expectedUpdatedAt = draft.anchorUpdatedAt
         restoredDraft = draft
     }
 

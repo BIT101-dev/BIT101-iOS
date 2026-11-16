@@ -125,18 +125,18 @@ struct UITestLoginService: LoginServicing, AccountRegistrationServicing {
                         term: cache.currentTerm, firstDayString: firstDayString,
                         courses: courses, exams: [], updatedAt: seedDate))
             }
-            if let fixture = AppUITestBootstrap.environment["BIT101_UI_TEST_DDL_FIXTURE"] {
+            if let preset = AppUITestBootstrap.environment["BIT101_UI_TEST_DDL_PRESET"] {
                 let now = Date()
-                if fixture == "overdue" { cache.ddlAfterDay = 0 }
+                if preset == "overdue" { cache.ddlAfterDay = 0 }
                 cache.ddlEvents = [
                     DDLEventRecord(
                         id: "eclass:23", group: "eclass", title: "课程中心测试作业",
                         text: "测试课程",
                         dueAt: now.addingTimeInterval(
-                            fixture == "overdue" ? -24 * 3600 : 24 * 3600), done: false,
+                            preset == "overdue" ? -24 * 3600 : 24 * 3600), done: false,
                         sourceCourseIDs: [42])
                 ]
-                if fixture == "sources" {
+                if preset == "sources" {
                     cache.ddlEvents.append(
                         DDLEventRecord(
                             id: "lexue-ui", group: "lexue", title: "乐学测试日程",
