@@ -40,7 +40,7 @@ extension EclassDDLTests {
         let model = ScheduleDDLViewModel(service: service(transport), repository: repository)
         #expect(await model.syncDDL() == !corrupt)
         #expect(saved?.ddlEvents == (corrupt ? [original] : []))
-        #expect(model.notice?.title == (corrupt ? "DDL 部分更新" : "DDL 同步成功"))
+        #expect(model.notice?.title == (corrupt ? "DDL 部分更新" : nil))
     }
 
     @Test(arguments: ["material", "MATERIAL"])

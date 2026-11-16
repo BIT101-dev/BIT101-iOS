@@ -160,12 +160,22 @@ extension ScoreFeatureTests {
             cache.pendingSave = nil
         }
         try await waitForTestEvent { cache.pendingSave != nil }
-        if resetAccount { model.resetForCurrentAccount() } else { refresh.cancel() }
+        if resetAccount {
+            model.resetForCurrentAccount()
+        } else {
+            refresh.cancel()
+        }
         cache.pendingSave?.resume()
         cache.pendingSave = nil
         await refresh.value
-        #expect(cache.cancelledSave && cache.snapshot.rows == old)
-        if resetAccount { #expect(model.rows.isEmpty) }
+        if resetAccount {
+            #expect(cache.cancelledSave && cache.snapshot.rows == old)
+            #expect(model.rows.isEmpty)
+        } else {
+            #expect(
+                !cache.cancelledSave
+                    && ScoreRowComparison.rowsMatch(cache.snapshot.rows ?? [], fresh))
+        }
     }
 
     @Test(.timeLimit(.minutes(1)), arguments: [false, true])
@@ -267,12 +277,13 @@ extension ScoreFeatureTests {
         defer { clearPreferences() }
         let refresh = Task { await model.refresh() }
         try await service.waitUntilStarted()
-        if resetAccount {
-            account.session = AppStorageSession(accountIdentifier: "cancel-account-b")
-            model.resetForCurrentAccount()
-        } else {
+        if !resetAccount {
             refresh.cancel()
+            await Task.yield()
+            #expect(!service.cancelled.withLock { $0 } && model.isSyncing)
         }
+        account.session = AppStorageSession(accountIdentifier: "cancel-account-b")
+        model.resetForCurrentAccount()
         #expect(service.cancelled.withLock { $0 })
         await refresh.value
         #expect(try await cache.loadSnapshot(for: oldSession) == nil)

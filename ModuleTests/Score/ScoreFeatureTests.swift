@@ -187,6 +187,9 @@ struct ScoreFeatureTests {
         #expect(model.rows.first?.averageScore == "82.5" && model.rows.first?.classRank == "1/20")
         #expect(model.rows.count == 2)
         loading.cancel()
+        await Task.yield()
+        #expect(model.isSyncing)
+        service.abortWithCancellation()
         await loading.value
         #expect(model.rows == [original] && model.alert == nil && model.refreshPhase == .idle)
         #expect(try await cache.loadSnapshot()?.rows == [original])
@@ -865,19 +868,27 @@ struct ScoreFeatureTests {
         var briefRows: [ScoreRow] = []
         let cancelled = OSAllocatedUnfairLock(initialState: false)
         private var started = false
+        private var continuation: CheckedContinuation<Void, Error>?
         let challenge = BITLoginAuthenticationChallenge(
             challengeID: "cancel-test", accessToken: "test-token",
             status: "authenticated", maskedPhone: nil, expiresIn: 300)
         init(stage: String) { self.stage = stage }
         func waitUntilStarted() async throws {
-            try await waitForTestEvent { started }
+            try await waitForTestEvent { started && continuation != nil }
+        }
+        func abortWithCancellation() {
+            continuation?.resume(throwing: CancellationError())
+            continuation = nil
         }
         private func suspend() async throws {
             try await withTaskCancellationHandler {
                 started = true
-                try await Task.sleep(for: .seconds(2))
-            } onCancel: { [cancelled] in
+                try await withCheckedThrowingContinuation { continuation = $0 }
+            } onCancel: { [weak self, cancelled] in
                 cancelled.withLock { $0 = true }
+                Task { @MainActor in
+                    self?.abortWithCancellation()
+                }
             }
         }
         func startScoreChallenge() async throws -> BITLoginAuthenticationChallenge {

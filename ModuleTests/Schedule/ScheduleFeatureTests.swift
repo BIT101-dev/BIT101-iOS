@@ -700,6 +700,9 @@ struct ScheduleFeatureTests {
         let request = Task { await model.syncCourses() }
         try await pending.waitUntilStarted()
         request.cancel()
+        await Task.yield()
+        #expect(!pending.wasCancelled && model.isSyncingCourses)
+        model.resetForCurrentAccount()
         pending.response?.resume(throwing: CancellationError())
         await request.value
         #expect(pending.wasCancelled)

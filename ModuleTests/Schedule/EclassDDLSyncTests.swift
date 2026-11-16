@@ -63,7 +63,7 @@ struct EclassDDLSyncTests {
             service: Service(payload: .init(url: "", events: events, syncedGroups: ["eclass"])),
             repository: repository)
         #expect(await model.syncDDL())
-        #expect(model.notice?.title == "DDL 同步成功")
+        #expect(model.notice == nil)
     }
 
     @Test func manualDDLPhotosPersistAndRemainEditable() throws {
@@ -145,10 +145,9 @@ struct EclassDDLSyncTests {
         let service = Service(
             payload: DDLSyncPayload(url: "", events: [event("late", group: "eclass")]))
         let model = ScheduleDDLViewModel(service: service, repository: repository)
-        var operation: Task<Bool, Never>?
-        service.beforeReturn = { operation?.cancel() }
-        operation = Task { await model.syncDDL() }
-        #expect(await operation?.value == false)
+        service.beforeReturn = { model.reset() }
+        let operation = Task { await model.syncDDL() }
+        #expect(await operation.value == false)
         #expect(
             model.cache.ddlEvents.map(\.id) == ["existing"] && saves == 0 && model.notice == nil)
     }
