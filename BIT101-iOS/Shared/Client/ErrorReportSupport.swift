@@ -692,7 +692,7 @@ private enum FeedbackSubmissionError: LocalizedError {
 
 #if DEBUG
 private struct NetworkDrillPayload: Encodable {
-    let mode = "network-drill"
+    var mode = "network-drill"
     let runID: String
 }
 

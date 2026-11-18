@@ -230,6 +230,12 @@ public struct CommunityAPIClient<Failure: CommunityAPIServiceError> {
                 isTrackingRequest: { !CommunityCredentialRefreshContext.isRestoring },
                 operation: operation)
         } catch let error as HTTPMutationOutcomeUnknown {
+            let underlying = error.underlying as NSError
+            if kind == .creation, underlying.domain == errorDomain, underlying.code == 500,
+                underlying.localizedDescription == "不能重复评价Orz"
+            {
+                throw error.underlying
+            }
             switch kind {
             case .toggle: throw CommunityToggleOutcomeUnknown(underlying: error.underlying)
             case .creation: throw CommunityCreateOutcomeUnknown(underlying: error.underlying)

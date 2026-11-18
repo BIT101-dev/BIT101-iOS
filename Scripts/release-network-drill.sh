@@ -112,16 +112,28 @@ if [[ "$DRILL_CAPTURE" == scheduleCache || "$DRILL_CAPTURE" == rawCourseResponse
   [[ "$DRILL_SCOPE" == all || "$DRILL_SCOPE" == school || "$DRILL_SCOPE" == schedule ]] \
     || { echo "课表采样使用 all、school 或 schedule 范围。" >&2; exit 64; }
 fi
-if ! $PREPARE_ONLY && [[ -z "$DRILL_ACCOUNT" && -f "$COMMUNITY_CONFIGURATION" ]]; then
-  DRILL_ACCOUNT="$(python3 -c 'import json, sys
+if ! $PREPARE_ONLY && [[ -f "$COMMUNITY_CONFIGURATION" ]]; then
+  if [[ -z "$DRILL_ACCOUNT" ]]; then
+    DRILL_ACCOUNT="$(python3 -c 'import json, sys
 
 d = json.load(open(sys.argv[1]))
-print(d.get("account", ""))' "$COMMUNITY_CONFIGURATION")"
+c = d.get("communityConfiguration", d)
+print(c.get("accountID", c.get("account", "")))' "$COMMUNITY_CONFIGURATION")"
+  fi
+  if [[ -z "$DRILL_PRESETS" ]]; then
+    DRILL_PRESETS="$(python3 -c 'import json, sys
+
+d = json.load(open(sys.argv[1]))
+c = d.get("communityConfiguration", d)
+p = c.get("presets")
+print(json.dumps(p, ensure_ascii=False) if p else "")' "$COMMUNITY_CONFIGURATION")"
+  fi
   if [[ -z "${BIT101_COMMUNITY_FOLLOW_TARGET:-}" ]]; then
     BIT101_COMMUNITY_FOLLOW_TARGET="$(python3 -c 'import json, sys
 
 d = json.load(open(sys.argv[1]))
-print(d.get("followTarget", ""))' "$COMMUNITY_CONFIGURATION")"
+c = d.get("communityConfiguration", d)
+print(c.get("followTarget", ""))' "$COMMUNITY_CONFIGURATION")"
   fi
 fi
 if [[ "$DRILL_SCOPE" == community-writes ]]; then
@@ -229,7 +241,6 @@ if [[ $BUILD_STATUS -ne 0 ]]; then
 fi
 
 DRILL_APP_PATH="$DERIVED_ROOT/Build/Products/Debug-$DRILL_PLATFORM/BIT101-iOS.app"
-bit101_invalidate_restore
 if [[ -n "$SIMULATOR_DEVICE" ]]; then
   xcrun simctl install "$SIMULATOR_DEVICE" "$DRILL_APP_PATH"
   SIMULATOR_DATA="$(xcrun simctl get_app_container "$SIMULATOR_DEVICE" "$APP_BUNDLE_ID" data)"
@@ -291,7 +302,9 @@ with open(path, "w", encoding="utf-8") as stream:
             "interactiveSMS": sms_mode == "sms",
             "communityFollowTarget": int(follow_target) if scope == "community-writes" else None,
             "communityExpectedAccount": int(drill_account)
-            if capture != "communityPresets" and scope in {"all", "bit101", "community-writes"}
+            if drill_account
+            and capture != "communityPresets"
+            and scope in {"all", "bit101", "community-writes"}
             else None,
             "communityRecoveryConfirmation": json.loads(confirmation) if confirmation else None,
             "presets": json.loads(presets) if presets else None,
@@ -400,8 +413,18 @@ if [[ "$DRILL_CAPTURE" == "rawCourseResponse" ]]; then
 fi
 
 if $PREPARE_ONLY; then
-  cp "$LOCAL_REPORT_PATH" "$COMMUNITY_CONFIGURATION"
-  echo "社区配置已保存：$COMMUNITY_CONFIGURATION"
+  python3 - "$LOCAL_REPORT_PATH" "$COMMUNITY_CONFIGURATION" <<'PYPREPARE'
+import json
+import sys
+
+report = json.load(open(sys.argv[1], encoding="utf-8"))
+config = report.get("communityConfiguration")
+if report.get("passed") is not True or not isinstance(config, dict):
+    raise SystemExit("\n".join(report.get("failures", [])) or "社区验收配置采样失败。")
+with open(sys.argv[2], "w", encoding="utf-8") as stream:
+    json.dump(config, stream, ensure_ascii=False)
+print(f"社区配置已保存：账号 {config.get('accountID')} · {sys.argv[2]}")
+PYPREPARE
   exit 0
 fi
 

@@ -427,7 +427,7 @@ nonisolated struct AppSettingsSyncPayload: Codable, Equatable, Sendable {
 
     private func syncScopedViewPreferences() {
         let current = session()
-        if let previous = loadedSession, previous != current {
+        if let previous = loadedSession {
             for baseKey in Self.scopedViewPreferenceKeys {
                 let previousKey = previous.key(
                     baseKey, guestIdentifier: Self.defaultAccountIdentifier)

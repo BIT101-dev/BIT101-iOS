@@ -373,7 +373,6 @@ PYINVENTORY
       ENABLE_CODE_COVERAGE=YES \
     SWIFT_TREAT_WARNINGS_AS_ERRORS=YES GCC_TREAT_WARNINGS_AS_ERRORS=YES CODE_SIGN_IDENTITY=-
   if [[ "$operation" == preview ]]; then
-    bit101_invalidate_restore
     bit101_run_logged "$DERIVED_ROOT/ui.log" "界面预览安装" xcrun simctl install "$SIMULATOR_DEVICE" \
       "$DERIVED_ROOT/Build/Products/Debug-iphonesimulator/BIT101-iOS.app"
     SIMCTL_CHILD_BIT101_UI_TESTING=1 SIMCTL_CHILD_BIT101_UI_TEST_RUN_ID=ui \

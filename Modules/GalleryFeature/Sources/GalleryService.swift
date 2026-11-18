@@ -337,10 +337,14 @@ public struct GalleryService {
         while canLoadMore && collected.count < 12 && scanned < maxScanCount {
             try Task.checkCancellation()
             let rawPosters: [CommunityPoster]
+            let requestPage =
+                sourcePage >= 10
+                ? (sourcePage == 10 ? nil : sourcePage - 10)
+                : (sourcePage == 0 ? nil : sourcePage)
             do {
                 rawPosters = try await fetchRawPosters(
-                    mode: "search", order: "new", search: nil, uid: -1,
-                    page: sourcePage == 0 ? nil : sourcePage, hideBot: false
+                    mode: "search", order: "new", search: sourcePage >= 10 ? "bot" : nil, uid: -1,
+                    page: requestPage, hideBot: false
                 )
             } catch {
                 guard !Task.isCancelled, !TaskCancellation.matches(error), !collected.isEmpty else {

@@ -849,10 +849,7 @@ nonisolated final class LandscapeLayoutUITests: UIAutomationTestCase {
     }
 
     @MainActor func layoutScreenshot() -> XCUIScreenshot {
-        let screenshots = XCUIScreen.screens.map { $0.screenshot() }
-        var selected = screenshots[0]
-        var hasContent = false
-        for screenshot in screenshots {
+        func hasVisiblePixels(_ screenshot: XCUIScreenshot) -> Bool {
             var pixels = [UInt8](repeating: 0, count: 32 * 32 * 4)
             pixels.withUnsafeMutableBytes { bytes in
                 if let context = CGContext(
@@ -864,16 +861,23 @@ nonisolated final class LandscapeLayoutUITests: UIAutomationTestCase {
                     context.draw(image, in: CGRect(x: 0, y: 0, width: 32, height: 32))
                 }
             }
-            hasContent = stride(from: 0, to: pixels.count, by: 4).contains {
+            return stride(from: 0, to: pixels.count, by: 4).contains {
                 pixels[$0] > 0 || pixels[$0 + 1] > 0 || pixels[$0 + 2] > 0
             }
-            if hasContent {
-                selected = screenshot
-                break
+        }
+        let main = XCUIScreen.main.screenshot()
+        if hasVisiblePixels(main) {
+            return main
+        }
+        let screens = XCUIScreen.screens
+        for screen in screens where screen != XCUIScreen.main {
+            let screenshot = screen.screenshot()
+            if hasVisiblePixels(screenshot) {
+                return screenshot
             }
         }
-        assertUI(hasContent, "布局截图应包含活跃屏幕的可见内容，活跃屏幕数 \(screenshots.count)。")
-        return selected
+        assertUI(false, "布局截图应包含活跃屏幕的可见内容，活跃屏幕数 \(screens.count)。")
+        return main
     }
 
 }

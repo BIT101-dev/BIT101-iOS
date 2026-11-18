@@ -362,7 +362,8 @@ final class CommunityWriteDrill {
         }
         let failure = error as NSError
         return ["BIT101.Gallery", "BIT101.Paper", "BIT101.Course"].contains(failure.domain)
-            && (400..<500).contains(failure.code)
+            && ((400..<500).contains(failure.code)
+                || (failure.code == 500 && failure.localizedDescription == "不能重复评价Orz"))
     }
 
     private func createComment(

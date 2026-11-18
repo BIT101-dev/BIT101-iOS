@@ -57,20 +57,30 @@ enum NetworkDrillProductionSession {
                 throw configurationError("帖子验收需要带图片和评论排序差异的对象")
             }
             let courses = dependencies.makeCourses()
-            stage = .courseList
-            let courseRows = try await courses.fetchCourses(search: "", page: 0)
             var selectedCourse: (id: Int, number: String)?
-            for row in courseRows.sorted(by: { $0.commentNum > $1.commentNum })
-            where row.id > 0 && !row.number.isEmpty {
-                stage = .courseHistory
-                if try await courses.fetchCourseHistories(number: row.number).isEmpty {
-                    continue
+            for coursePage in 0..<5 where selectedCourse == nil {
+                stage = .courseList
+                let courseRows = try await courses.fetchCourses(search: "", page: coursePage)
+                if courseRows.isEmpty { break }
+                for row in courseRows.sorted(by: { $0.commentNum > $1.commentNum })
+                where row.id > 0 && !row.number.isEmpty && row.commentNum > 1 {
+                    stage = .courseHistory
+                    let grades = try await courses.fetchCourseHistories(number: row.number)
+                    guard (try? NetworkDrillPaging.checkCourseHistories(grades)) != nil else {
+                        continue
+                    }
+                    stage = .courseComments
+                    guard
+                        try await Self.verifyCourseCandidate(
+                            courses: courses, courseID: row.id,
+                            identity: dependencies.communityIdentity)
+                    else { continue }
+                    selectedCourse = (row.id, row.number)
+                    break
                 }
-                selectedCourse = (row.id, row.number)
-                break
             }
             guard let course = selectedCourse else {
-                throw configurationError("课程验收需要带历史成绩的对象")
+                throw configurationError("课程验收需要带历史成绩且当前账号尚未评价的对象")
             }
             let papers = dependencies.makePapers()
             stage = .paperList
@@ -178,6 +188,37 @@ enum NetworkDrillProductionSession {
                 )
             }
         }
+    }
+
+    private static func verifyCourseCandidate(
+        courses: any NetworkDrillCourseServicing,
+        courseID: Int,
+        identity: @escaping () -> CommunitySessionIdentity
+    ) async throws -> Bool {
+        let sampled: [CommunityComment]
+        do {
+            sampled = try await NetworkDrillPaging.commentPage(
+                for: "course\(courseID)", order: .newest,
+                currentIdentity: identity
+            ) {
+                try await courses.fetchComments(courseID: courseID, page: $0 == 0 ? nil : $0)
+            }
+        } catch is NetworkDrillPaging.SamplingError {
+            return false
+        }
+        if sampled.contains(where: \.own) { return false }
+        var page = 1
+        var seen = Set(sampled.map(\.id))
+        while page < NetworkDrillPaging.maximumSamplePages {
+            let rows = try await courses.fetchComments(courseID: courseID, page: page)
+            if rows.isEmpty { return true }
+            if rows.contains(where: \.own) { return false }
+            let added = Set(rows.map(\.id)).subtracting(seen)
+            if added.isEmpty { return true }
+            seen.formUnion(added)
+            page += 1
+        }
+        return false
     }
 }
 #endif
