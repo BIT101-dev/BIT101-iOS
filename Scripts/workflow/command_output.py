@@ -36,6 +36,13 @@ def ui_authorization_failure(line):
         "Canceled by user" in line or "认证已取消" in line
     ):
         return "[测试未开始] 手机返回 XCTest 认证已取消；请在手机上完成验证后重试。\n"
+    if (
+        "Run Destination Preflight: The destination is not ready." in line
+        or "Run Destination Preflight: Waiting for the destination to become ready." in line
+    ):
+        return (
+            "[设备断开] 测试或构建期间设备连接中断，已终止当前任务；请重新连接并解锁设备后重试。\n"
+        )
     return None
 
 
@@ -379,6 +386,12 @@ def run_command(arguments: list[str]) -> int:
             for line in process.stdout:
                 startup.observe(line)
                 collector.process_line(line, build_command, report)
+                if (
+                    collector.authorization_failure
+                    and "[设备断开]" in collector.authorization_failure
+                ):
+                    stop_process_tree(process.pid)
+                    break
             if startup.expired:
                 report.write("UI 自动化授权启动超时；测试用例尚未开始。\n")
         exit_code = process.wait()
