@@ -20,7 +20,7 @@ EMOJI = regex.compile(r"\p{Extended_Pictographic}|\p{Emoji_Presentation}|[#*0-9]
 
 def _load_banned_words() -> tuple[list[str], frozenset[str]]:
     agents = ROOT / "AGENTS.md"
-    zh = "口径 回归 合同 语义 夹具 边界 治理 落盘 根因 门禁 基线 冒烟 探针 预算 组装 归集 收口 台账 政策".split()
+    zh = "口径 回归 合同 语义 夹具 边界 治理 落盘 根因 门禁 基线 冒烟 探针 预算 组装 归集 收口 台账 政策 宣言".split()
     en = {
         "smoke",
         "smokes",

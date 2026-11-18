@@ -349,12 +349,13 @@ private struct AppInteractiveLabeledContentStyle: LabeledContentStyle {
 }
 
 private struct AppSelectableRowBackground: View {
+    @Environment(\.appContentColumn) private var column
     let isSelected: Bool
     var color = AppDesignSystem.Palette.Background.secondaryGrouped
     var body: some View {
         ZStack {
             color
-            if isSelected { AppSelectionHighlight() }
+            if isSelected && column == .leading { AppSelectionHighlight() }
         }
     }
 }
@@ -423,7 +424,7 @@ extension View {
 
     public func appCommentSectionStyle() -> some View {
         background(
-            AppDesignSystem.Palette.Background.secondaryGrouped,
+            AppDesignSystem.Palette.Background.system,
             in: AppDesignSystem.roundedRectangle(AppDesignSystem.Radius.grouped)
         )
         .overlay {

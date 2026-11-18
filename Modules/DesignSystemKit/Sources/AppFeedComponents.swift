@@ -11,6 +11,7 @@ public struct AppSelectionHighlight: View {
 
 /// AppFeedRow 为信息流提供零间距行容器，并为非末行显示缩进分割线。
 public struct AppFeedRow<Content: View>: View {
+    @Environment(\.appContentColumn) private var column
     let isLast: Bool
     let isSelected: Bool
     private let content: Content
@@ -31,7 +32,7 @@ public struct AppFeedRow<Content: View>: View {
                     .accessibilityHidden(true)
             }
         }
-        .environment(\.appFeedRowIsSelected, isSelected)
+        .environment(\.appFeedRowIsSelected, isSelected && column == .leading)
     }
 }
 

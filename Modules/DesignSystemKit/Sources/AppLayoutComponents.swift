@@ -356,6 +356,7 @@ public struct AppBrowserLayout<
 }
 
 public struct AppBrowserListRow<Content: View>: View {
+    @Environment(\.appContentColumn) private var column
     private let isSelected: Bool
     private let action: () -> Void
     private let content: Content
@@ -367,6 +368,7 @@ public struct AppBrowserListRow<Content: View>: View {
         self.content = content()
     }
     public var body: some View {
+        let showsSelection = isSelected && column == .leading
         Button(action: action) {
             content.frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.trailing, AppDesignSystem.Spacing.section)
@@ -380,9 +382,9 @@ public struct AppBrowserListRow<Content: View>: View {
                 .allowsHitTesting(false)
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityAddTraits(showsSelection ? .isSelected : [])
         .accessibilityIdentifier("ui.app-browser-list-row.action")
-        .appInteractiveListRow(isSelected: isSelected)
+        .appInteractiveListRow(isSelected: showsSelection)
     }
 }
 

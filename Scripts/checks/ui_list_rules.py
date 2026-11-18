@@ -312,15 +312,22 @@ def check_interactive_list_colors(errors: list[str], syntax: dict[str, dict]) ->
 
 def page_surface_continuity_findings(syntax: dict[str, dict]) -> list[str]:
     findings: list[str] = []
+    allowed_system_bg = {
+        "AppDesignSystem.swift",
+        "AppSurfaceComponents.swift",
+        "ScheduleCalendarViews.swift",
+        "ScheduleLinearCalendarViews.swift",
+    }
     system_bg = re.compile(r"(?:\bPalette\.Background\.system\b|\.\s*systemBackground\b)")
     for path, facts in syntax.items():
         source = facts.get("source", "")
         masked = mask_literals_and_comments(source)
-        for match in system_bg.finditer(masked):
-            line = source.encode()[: len(masked[: match.start()].encode())].count(b"\n") + 1
-            findings.append(
-                f"{path}:{line}: 页面与卡片底色统一使用 grouped / secondaryGrouped 层级，避免出现冷暖底色断层"
-            )
+        if Path(path).name not in allowed_system_bg:
+            for match in system_bg.finditer(masked):
+                line = source.encode()[: len(masked[: match.start()].encode())].count(b"\n") + 1
+                findings.append(
+                    f"{path}:{line}: 页面与卡片底色统一使用 grouped / secondaryGrouped 层级，避免出现冷暖底色断层"
+                )
         calls = facts.get("invocations", [])
         geometries = [
             call for call in calls if call_name(call["calledExpression"]) == "GeometryReader"

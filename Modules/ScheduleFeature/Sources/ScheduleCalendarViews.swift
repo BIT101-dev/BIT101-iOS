@@ -243,7 +243,7 @@ struct CourseScheduleCalendarView: View {
 
             }
             .clipped()
-            .background(AppDesignSystem.Palette.Background.secondaryGrouped)
+            .background(AppDesignSystem.Palette.Background.system)
             // 课表主体沿用 List 分组内容的圆角；其它卡片使用各自样式。
             .clipShape(AppDesignSystem.roundedRectangle(AppDesignSystem.Radius.grouped))
             .appImpactFeedback(trigger: contextMenuFeedbackToken)
