@@ -187,7 +187,7 @@ for device in devices:
     identifier = device.get("identifier", "")
     udid = hardware.get("udid", "")
     transport = connection.get("transportType")
-    if hardware.get("reality") != "physical" or hardware.get("deviceType") not in {
+    if hardware.get("reality") not in {None, "physical"} or hardware.get("deviceType") not in {
         "iPhone",
         "iPad",
     }:
@@ -204,7 +204,11 @@ for device in devices:
         or (sys.argv[1] and udid != sys.argv[1])
     ):
         continue
-    name = hardware.get("marketingName") or hardware.get("deviceType", "iPhone")
+    name = (
+        hardware.get(("marketingName"))
+        or props.get(("name"))
+        or hardware.get(("deviceType"), ("iPhone"))
+    )
     os_ver = props.get("osVersionNumber") or ""
     os_build = props.get("osBuildUpdate") or ""
     model = hardware.get("productType") or ""
@@ -229,7 +233,7 @@ else:
     phones = [
         device
         for device in devices
-        if device.get("hardwareProperties", {}).get("reality") == "physical"
+        if device.get("hardwareProperties", {}).get("reality") in {None, "physical"}
         and device.get("hardwareProperties", {}).get("deviceType") in {"iPhone", "iPad"}
         and (not sys.argv[1] or device.get("hardwareProperties", {}).get("udid") == sys.argv[1])
     ]
