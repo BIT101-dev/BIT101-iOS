@@ -111,14 +111,24 @@ public struct CalendarSettingsPage<PreferenceSyncControls: View>: View {
                 Button {
                     isShowingSemesterStartDatePicker = true
                 } label: {
-                    LabeledContent("学期起始日期", value: viewModel.settingsSnapshot.firstDayString)
+                    LabeledContent("第一周起始日期", value: viewModel.settingsSnapshot.firstDayString)
                 }
                 .disabled(
                     viewModel.settingsSnapshot.currentTerm.isEmpty || !viewModel.isCacheWritable
                 )
                 .appInteractiveListRow()
-                .accessibilityIdentifier("ui.calendar-settings-page.学期起始日期")
+                .accessibilityIdentifier("ui.calendar-settings-page.第一周起始日期")
             }
+            Toggle(
+                "小学期设为负周次",
+                isOn: Binding(
+                    get: { viewModel.settingsSnapshot.useNegativeSmallTermWeeks },
+                    set: viewModel.setUseNegativeSmallTermWeeks
+                )
+            )
+            .disabled(!viewModel.isCacheWritable)
+            .appSelectionFeedback(trigger: viewModel.settingsSnapshot.useNegativeSmallTermWeeks)
+            .appInteractiveListRow()
             Button("时间表") {
                 timeTableText = viewModel.settingsSnapshot.timeTableText
                 isShowingTimeTableEditor = true

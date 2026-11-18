@@ -4,6 +4,7 @@ import ScheduleModels
 public nonisolated struct ScheduleCourseData: Codable, Equatable, Sendable {
     public var primaryScheduleTitle: String = "课表"
     public var currentTerm: String = ""
+    public var useNegativeSmallTermWeeks: Bool = true
     public var manualFirstDayStringsByTerm: [String: String] = [:]
     public var manualCourseRulesByTerm: [String: [ScheduleCourseRule]] = [:]
     public var customSchedules: [CustomScheduleRecord] = []
@@ -23,20 +24,40 @@ public nonisolated struct ScheduleCourseData: Codable, Equatable, Sendable {
     public func schoolCourses(for term: String) -> [CourseRecord] {
         schedulesByTerm[term]?.courses ?? []
     }
+    public func smallTermWeekShift(for term: String) -> Int {
+        guard !useNegativeSmallTermWeeks else { return 0 }
+        let hasSmallTerm =
+            schedulesByTerm[term]?.hasSmallTerm
+            ?? TermScheduleSnapshot.defaultHasSmallTerm(for: term)
+        return hasSmallTerm ? SmallTermWeekNormalizer.correctionOffset : 0
+    }
+    public var smallTermWeekShift: Int {
+        smallTermWeekShift(for: currentTerm)
+    }
     private var selectedSchedule: TermScheduleSnapshot? {
         archivedTerms.contains(currentTerm) ? nil : schedulesByTerm[currentTerm]
     }
+    public var schoolFirstDay: Date? {
+        guard let selectedSchedule else { return nil }
+        let shifted = SmallTermWeekNormalizer.shiftingFirstDayString(
+            selectedSchedule.firstDayString, byWeeks: -smallTermWeekShift)
+        return ScheduleCache.parseScheduleFirstDay(shifted)
+    }
     public var firstDayString: String {
-        manualFirstDayStringsByTerm[currentTerm] ?? selectedSchedule?.firstDayString ?? ""
+        let base =
+            manualFirstDayStringsByTerm[currentTerm] ?? selectedSchedule?.firstDayString ?? ""
+        guard !base.isEmpty else { return "" }
+        return SmallTermWeekNormalizer.shiftingFirstDayString(base, byWeeks: -smallTermWeekShift)
     }
     public var firstDay: Date? { ScheduleCache.parseScheduleFirstDay(firstDayString) }
     public var coursesUpdatedAt: Date { selectedSchedule?.updatedAt ?? .distantPast }
     public var exams: [ExamRecord] { selectedSchedule?.exams ?? [] }
     public var courses: [CourseRecord] {
-        ScheduleCourseEditor.reconcile(
+        let reconciled = ScheduleCourseEditor.reconcile(
             rules: manualCourseRulesByTerm[currentTerm] ?? [],
             with: selectedSchedule?.courses ?? []
         ).courses
+        return SmallTermWeekNormalizer.shiftingCourses(reconciled, byWeekOffset: smallTermWeekShift)
     }
 
     public mutating func store(_ snapshot: TermScheduleSnapshot) {
@@ -52,7 +73,7 @@ public nonisolated struct ScheduleCourseData: Codable, Equatable, Sendable {
         guard let snapshot = schedulesByTerm[term] else { return }
         schedulesByTerm[term] = TermScheduleSnapshot(
             term: term, firstDayString: "", courses: snapshot.courses,
-            exams: [], updatedAt: snapshot.updatedAt
+            exams: [], updatedAt: snapshot.updatedAt, hasSmallTerm: snapshot.hasSmallTerm
         )
         archivedTerms.insert(term)
     }
@@ -62,6 +83,32 @@ public nonisolated struct ScheduleCourseData: Codable, Equatable, Sendable {
     }
 
     public init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case primaryScheduleTitle, currentTerm, useNegativeSmallTermWeeks
+        case manualFirstDayStringsByTerm, manualCourseRulesByTerm, customSchedules
+        case timeTable, sharedSchedules, schedulesByTerm, archivedTerms
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        primaryScheduleTitle = try container.decode(String.self, forKey: .primaryScheduleTitle)
+        currentTerm = try container.decode(String.self, forKey: .currentTerm)
+        useNegativeSmallTermWeeks =
+            try container.decodeIfPresent(Bool.self, forKey: .useNegativeSmallTermWeeks) ?? true
+        manualFirstDayStringsByTerm = try container.decode(
+            [String: String].self, forKey: .manualFirstDayStringsByTerm)
+        manualCourseRulesByTerm = try container.decode(
+            [String: [ScheduleCourseRule]].self, forKey: .manualCourseRulesByTerm)
+        customSchedules = try container.decode(
+            [CustomScheduleRecord].self, forKey: .customSchedules)
+        timeTable = try container.decode([TimeSlot].self, forKey: .timeTable)
+        sharedSchedules = try container.decode(
+            [SharedScheduleRecord].self, forKey: .sharedSchedules)
+        schedulesByTerm = try container.decode(
+            [String: TermScheduleSnapshot].self, forKey: .schedulesByTerm)
+        archivedTerms = try container.decode(Set<String>.self, forKey: .archivedTerms)
+    }
 }
 
 public nonisolated struct ScheduleDDLData: Codable, Equatable, Sendable {
@@ -602,6 +649,11 @@ public nonisolated struct TermScheduleSnapshot: Codable, Equatable, Sendable {
     public let courses: [CourseRecord]
     public let exams: [ExamRecord]
     public let updatedAt: Date
+    public let hasSmallTerm: Bool
+
+    public static func defaultHasSmallTerm(for term: String) -> Bool {
+        term.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("-1")
+    }
 
     public var firstDay: Date? {
         ScheduleCache.parseScheduleFirstDay(firstDayString)
@@ -612,13 +664,30 @@ public nonisolated struct TermScheduleSnapshot: Codable, Equatable, Sendable {
     }
     public init(
         term: String, firstDayString: String, courses: [CourseRecord], exams: [ExamRecord],
-        updatedAt: Date
+        updatedAt: Date, hasSmallTerm: Bool? = nil
     ) {
         self.term = term
         self.firstDayString = firstDayString
         self.courses = courses
         self.exams = exams
         self.updatedAt = updatedAt
+        self.hasSmallTerm = hasSmallTerm ?? Self.defaultHasSmallTerm(for: term)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case term, firstDayString, courses, exams, updatedAt, hasSmallTerm
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        term = try container.decode(String.self, forKey: .term)
+        firstDayString = try container.decode(String.self, forKey: .firstDayString)
+        courses = try container.decode([CourseRecord].self, forKey: .courses)
+        exams = try container.decode([ExamRecord].self, forKey: .exams)
+        updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+        hasSmallTerm =
+            try container.decodeIfPresent(Bool.self, forKey: .hasSmallTerm)
+            ?? Self.defaultHasSmallTerm(for: term)
     }
 }
 

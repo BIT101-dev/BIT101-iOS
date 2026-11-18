@@ -158,12 +158,16 @@ extension ScheduleViewModel {
     private func makeTermSnapshot(from payload: CourseSyncPayload, now: Date)
         -> TermScheduleSnapshot
     {
-        TermScheduleSnapshot(
+        let hasSmallTerm =
+            payload.normalizationOffset == SmallTermWeekNormalizer.correctionOffset
+            || payload.courses.contains { $0.weeks.contains { $0 < 0 } }
+        return TermScheduleSnapshot(
             term: payload.term,
             firstDayString: payload.firstDayString,
             courses: payload.courses,
             exams: payload.exams ?? courseState.data.schedulesByTerm[payload.term]?.exams ?? [],
-            updatedAt: now
+            updatedAt: now,
+            hasSmallTerm: hasSmallTerm
         )
     }
 

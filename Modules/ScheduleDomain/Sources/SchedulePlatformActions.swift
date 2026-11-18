@@ -66,7 +66,7 @@ public nonisolated enum ScheduleSystemCalendarError: LocalizedError {
         case .noWritableCalendarSource:
             return "未找到可以写入的系统日历账户。请先在“日历”App 中启用 iCloud 或本地日历。"
         case .missingSchedule:
-            return "当前学期还没有可导入的课程，或尚未取得学期起始日期。"
+            return "当前学期还没有可导入的课程，或尚未取得第一周起始日期。"
         case .noImportedEvents:
             return "没有找到由 BIT101 导入的日历事件。"
         case .importHistoryUnreadable:

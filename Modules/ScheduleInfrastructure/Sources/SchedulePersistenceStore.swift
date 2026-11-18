@@ -446,10 +446,11 @@ public actor SchedulePersistenceStore {
         let fields: Set<String> = [
             "schemaVersion", "courseData", "ddlData", "classroomData", "presentation", "syncData",
             "updatedAt",
-            "primaryScheduleTitle", "currentTerm", "manualFirstDayStringsByTerm",
+            "primaryScheduleTitle", "currentTerm", "useNegativeSmallTermWeeks",
+            "manualFirstDayStringsByTerm",
             "manualCourseRulesByTerm", "customSchedules",
             "timeTable", "sharedSchedules", "schedulesByTerm", "archivedTerms", "firstDayString",
-            "courses", "exams", "term",
+            "courses", "exams", "term", "hasSmallTerm",
             "id", "name", "teacher", "classroom", "description", "weeks", "weekday", "startSection",
             "endSection", "campus",
             "number", "credit", "hour", "type", "category", "department", "sourceIdentity",

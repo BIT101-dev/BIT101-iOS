@@ -13,8 +13,8 @@ nonisolated enum ScheduleAutomaticWeekGuide {
     static let minimumWeek = -12
     static let maximumWeek = 20
 
-    static func clamped(_ week: Int) -> Int {
-        min(max(week, minimumWeek), maximumWeek)
+    static func clamped(_ week: Int, extraWeeks: Int = 0) -> Int {
+        min(max(week, minimumWeek), maximumWeek + max(extraWeeks, 0))
     }
 }
 
@@ -368,11 +368,12 @@ extension Int {
 
     /// 根据首周日期推导当前周次。
     func resolvedAutomaticWeek() -> Int {
-        resolvedAutomaticWeek(for: courseState.firstDay)
+        resolvedAutomaticWeek(
+            for: courseState.firstDay, extraWeeks: courseState.smallTermWeekShift)
     }
 
     /// 根据指定首周日期推导当前周次。
-    func resolvedAutomaticWeek(for firstDay: Date?) -> Int {
+    func resolvedAutomaticWeek(for firstDay: Date?, extraWeeks: Int = 0) -> Int {
         guard let firstDay else { return 1 }
 
         let start = ScheduleDateCodec.calendar.startOfDay(for: firstDay)
@@ -380,7 +381,8 @@ extension Int {
         let diff =
             ScheduleDateCodec.calendar.dateComponents([.day], from: start, to: today).day ?? 0
         return ScheduleAutomaticWeekGuide.clamped(
-            ScheduleWeekCodec.weekNumber(forDayOffset: diff)
+            ScheduleWeekCodec.weekNumber(forDayOffset: diff),
+            extraWeeks: extraWeeks
         )
     }
 

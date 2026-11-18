@@ -83,15 +83,30 @@ extension ScheduleViewModel {
         let term = courseState.currentTerm
         guard isCacheWritable, !term.isEmpty else { return }
         if let date {
-            let firstDayString = ScheduleDateCodec.formatDate(
+            let mondayString = ScheduleDateCodec.formatDate(
                 ScheduleDateCodec.monday(containing: date))
-            courseState.manualFirstDayStringsByTerm[term] = firstDayString
+            courseState.manualFirstDayStringsByTerm[term] =
+                SmallTermWeekNormalizer.shiftingFirstDayString(
+                    mondayString, byWeeks: courseState.smallTermWeekShift)
         } else {
             guard courseState.termSchedulesByTerm[term] != nil else { return }
             courseState.manualFirstDayStringsByTerm.removeValue(forKey: term)
         }
         selectedWeek = resolvedAutomaticWeek()
         persist(source: .localWithoutCloudPush)
+    }
+
+    /// 设置小学期负周次显示方式；关闭后小学期从第 1 周计数。
+    public func setUseNegativeSmallTermWeeks(_ value: Bool) {
+        guard courseState.useNegativeSmallTermWeeks != value else { return }
+        let previousShift = courseState.smallTermWeekShift
+        courseState.useNegativeSmallTermWeeks = value
+        let nextShift = courseState.smallTermWeekShift
+        if activeCourseSchedule.isPrimary, nextShift != previousShift {
+            selectedWeek = SmallTermWeekNormalizer.shiftingWeek(
+                selectedWeek, byWeekOffset: nextShift - previousShift)
+        }
+        persist()
     }
 
     private func validatedScheduleTitle(_ title: String) throws -> String {

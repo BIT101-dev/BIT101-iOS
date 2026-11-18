@@ -15,6 +15,7 @@ public nonisolated struct ScheduleCloudSyncState: Codable, Sendable {
     }
 
     var primaryScheduleTitle: String
+    var useNegativeSmallTermWeeks: Bool
     var manualCourseRulesByTerm: [String: [ScheduleCourseRule]]
     package var manualDDLEvents: [DDLEventRecord]
     var lexueDDLCompletionByID: [String: Bool]
@@ -44,6 +45,7 @@ public nonisolated struct ScheduleCloudSyncState: Codable, Sendable {
 
     public init(cache: ScheduleCache) {
         primaryScheduleTitle = cache.primaryScheduleTitle
+        useNegativeSmallTermWeeks = cache.useNegativeSmallTermWeeks
         manualCourseRulesByTerm = cache.manualCourseRulesByTerm.filter { !$0.value.isEmpty }
         manualDDLEvents = cache.ddlEvents.filter { !$0.isSchoolSynced }
         var completionByID = cache.lexueDDLCompletionByID
@@ -74,6 +76,7 @@ public nonisolated struct ScheduleCloudSyncState: Codable, Sendable {
 
     public func apply(to cache: inout ScheduleCache) {
         cache.primaryScheduleTitle = primaryScheduleTitle
+        cache.useNegativeSmallTermWeeks = useNegativeSmallTermWeeks
         cache.manualCourseRulesByTerm = manualCourseRulesByTerm
         let localLexueEvents = cache.ddlEvents
             .filter { $0.isSchoolSynced }
@@ -105,6 +108,55 @@ public nonisolated struct ScheduleCloudSyncState: Codable, Sendable {
         cache.courseLiveActivityLeadMinutes = courseLiveActivityLeadMinutes
         cache.timeTable = timeTable
         cache.sharedSchedules = sharedSchedules
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case primaryScheduleTitle, useNegativeSmallTermWeeks, manualCourseRulesByTerm
+        case manualDDLEvents, lexueDDLCompletionByID, schoolDDLCompletionRetiredAtByID
+        case customSchedules, ddlBeforeDay, ddlAfterDay, selectedCampusName, selectedCampusCode
+        case selectedBuildingID, selectedClassroomSectionIDs, isClassroomSectionFilterCustomized
+        case showSaturday, showSunday, showExamInfo, scheduleDisplayMode, scheduleCardContentMode
+        case showCourseLiveActivityReminder, courseLiveActivityLeadMinutes, timeTable
+        case sharedSchedules
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        primaryScheduleTitle = try container.decode(String.self, forKey: .primaryScheduleTitle)
+        useNegativeSmallTermWeeks =
+            try container.decodeIfPresent(Bool.self, forKey: .useNegativeSmallTermWeeks) ?? true
+        manualCourseRulesByTerm = try container.decode(
+            [String: [ScheduleCourseRule]].self, forKey: .manualCourseRulesByTerm)
+        manualDDLEvents = try container.decode([DDLEventRecord].self, forKey: .manualDDLEvents)
+        lexueDDLCompletionByID = try container.decode(
+            [String: Bool].self, forKey: .lexueDDLCompletionByID)
+        schoolDDLCompletionRetiredAtByID = try container.decodeIfPresent(
+            [String: Date].self, forKey: .schoolDDLCompletionRetiredAtByID)
+        customSchedules = try container.decode(
+            [CustomScheduleRecord].self, forKey: .customSchedules)
+        ddlBeforeDay = try container.decode(Int.self, forKey: .ddlBeforeDay)
+        ddlAfterDay = try container.decode(Int.self, forKey: .ddlAfterDay)
+        selectedCampusName = try container.decode(String.self, forKey: .selectedCampusName)
+        selectedCampusCode = try container.decode(String.self, forKey: .selectedCampusCode)
+        selectedBuildingID = try container.decode(String.self, forKey: .selectedBuildingID)
+        selectedClassroomSectionIDs = try container.decode(
+            [Int].self, forKey: .selectedClassroomSectionIDs)
+        isClassroomSectionFilterCustomized = try container.decode(
+            Bool.self, forKey: .isClassroomSectionFilterCustomized)
+        showSaturday = try container.decode(Bool.self, forKey: .showSaturday)
+        showSunday = try container.decode(Bool.self, forKey: .showSunday)
+        showExamInfo = try container.decode(Bool.self, forKey: .showExamInfo)
+        scheduleDisplayMode = try container.decode(
+            ScheduleDisplayMode.self, forKey: .scheduleDisplayMode)
+        scheduleCardContentMode = try container.decode(
+            ScheduleCardContentMode.self, forKey: .scheduleCardContentMode)
+        showCourseLiveActivityReminder = try container.decode(
+            Bool.self, forKey: .showCourseLiveActivityReminder)
+        courseLiveActivityLeadMinutes = try container.decode(
+            Int.self, forKey: .courseLiveActivityLeadMinutes)
+        timeTable = try container.decode([TimeSlot].self, forKey: .timeTable)
+        sharedSchedules = try container.decode(
+            [SharedScheduleRecord].self, forKey: .sharedSchedules)
     }
 }
 

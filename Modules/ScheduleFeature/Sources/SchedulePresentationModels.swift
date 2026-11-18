@@ -13,6 +13,7 @@ public nonisolated struct ScheduleSettingsSnapshot {
     public let firstDayString: String
     public let firstDay: Date?
     public let schoolFirstDay: Date?
+    public let useNegativeSmallTermWeeks: Bool
     public let timeTableText: String
     public let primaryScheduleTitle: String
     public let sharedSchedules: [SharedSchedule]
@@ -33,7 +34,8 @@ public nonisolated struct ScheduleSettingsSnapshot {
         currentTerm = courses.currentTerm
         firstDayString = courses.firstDayString
         firstDay = courses.firstDay
-        schoolFirstDay = courses.termSchedulesByTerm[courses.currentTerm]?.firstDay
+        schoolFirstDay = courses.schoolFirstDay
+        useNegativeSmallTermWeeks = courses.useNegativeSmallTermWeeks
         timeTableText = courses.timeTable.map { "\($0.start), \($0.end)" }.joined(separator: "\n")
         primaryScheduleTitle = courses.primaryScheduleTitle
         sharedSchedules = courses.sharedSchedules.map { SharedSchedule(id: $0.id, title: $0.title) }

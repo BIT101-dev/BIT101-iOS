@@ -255,7 +255,7 @@ nonisolated final class LoginAndScheduleUITests: UIAutomationTestCase {
             choose("显示内容", option: option)
         }
         let savedSwitches = Dictionary(
-            uniqueKeysWithValues: ["显示周六", "显示周日", "显示考试安排"].map { ($0, toggle($0)) })
+            uniqueKeysWithValues: ["小学期设为负周次", "显示周六", "显示周日", "显示考试安排"].map { ($0, toggle($0)) })
         let nameRow = app.buttons["schedule.settings.primary-name"]
         reveal(nameRow, description: "课表名称")
         nameRow.tapBriefly()
@@ -267,7 +267,7 @@ nonisolated final class LoginAndScheduleUITests: UIAutomationTestCase {
         app = configureApp(resetStorage: false)
         assertUI(app.segmentedControls.buttons["测试课表名称"].exists, "重新装载应保留课表名称。")
         openSettings("calendar")
-        for title in ["显示周六", "显示周日", "显示考试安排"] {
+        for title in ["小学期设为负周次", "显示周六", "显示周日", "显示考试安排"] {
             let control = app.switches.matching(NSPredicate(format: "label CONTAINS %@", title))
                 .firstMatch
             reveal(control, description: title)

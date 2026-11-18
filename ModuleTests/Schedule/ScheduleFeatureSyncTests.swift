@@ -359,6 +359,66 @@ extension ScheduleFeatureTests {
             ).showSaturday == false)
     }
 
+    @Test(.timeLimit(.minutes(1))) func smallTermWeekModeShiftsSchedule() async throws {
+        let smallCourse = CourseRecord(
+            id: "small", term: "2026-2027-1", name: "小学期实训", teacher: "", classroom: "文萃A101",
+            description: "", weeks: [-3, -2, -1], weekday: 1, startSection: 1, endSection: 2,
+            campus: "", number: "S1", credit: 1, hour: 16, type: "", category: "", department: "")
+        let regularCourse = CourseRecord(
+            id: "regular", term: "2026-2027-1", name: "高等数学", teacher: "", classroom: "理学A101",
+            description: "", weeks: [1, 2], weekday: 2, startSection: 1, endSection: 2,
+            campus: "", number: "R1", credit: 4, hour: 64, type: "", category: "", department: "")
+        let springCourse = CourseRecord(
+            id: "spring", term: "2026-2027-2", name: "大学物理", teacher: "", classroom: "理学B101",
+            description: "", weeks: [1, 2], weekday: 3, startSection: 1, endSection: 2,
+            campus: "", number: "P1", credit: 3, hour: 48, type: "", category: "", department: "")
+        var initial = ScheduleCache()
+        initial.currentTerm = "2026-2027-1"
+        initial.courseData.store(
+            TermScheduleSnapshot(
+                term: "2026-2027-1", firstDayString: "2026-09-21",
+                courses: [smallCourse, regularCourse], exams: [], updatedAt: Date()))
+        initial.courseData.store(
+            TermScheduleSnapshot(
+                term: "2026-2027-2", firstDayString: "2027-03-01",
+                courses: [springCourse], exams: [], updatedAt: Date()))
+        let repository = ScheduleRepository(
+            session: { AppStorageSession(accountIdentifier: "small-term-toggle") },
+            load: { _ in .loaded(initial) }, save: { _, _, _ in })
+        let viewModel = makeViewModel(
+            repository: repository, actions: ModuleSchedulePlatformActions())
+        await viewModel.loadIfNeeded()
+        viewModel.selectedWeek = -2
+
+        #expect(viewModel.settingsSnapshot.useNegativeSmallTermWeeks == true)
+        #expect(viewModel.settingsSnapshot.firstDayString == "2026-09-21")
+        #expect(viewModel.courseSnapshot.courses.map(\.weeks) == [[-3, -2, -1], [1, 2]])
+
+        viewModel.setUseNegativeSmallTermWeeks(false)
+        #expect(viewModel.settingsSnapshot.useNegativeSmallTermWeeks == false)
+        #expect(viewModel.settingsSnapshot.firstDayString == "2026-08-31")
+        #expect(
+            ScheduleDateCodec.formatDate(
+                try #require(viewModel.settingsSnapshot.schoolFirstDay)) == "2026-08-31")
+        #expect(viewModel.courseSnapshot.courses.map(\.weeks) == [[1, 2, 3], [4, 5]])
+        #expect(viewModel.selectedWeek == 2)
+
+        try viewModel.addCourse(
+            CourseDraft(
+                title: "补课", weekday: 5, startSection: 1, endSection: 2, weeksText: "1,4"))
+        #expect(viewModel.courseSnapshot.courses.last?.weeks == [1, 4])
+
+        viewModel.setUseNegativeSmallTermWeeks(true)
+        #expect(viewModel.settingsSnapshot.firstDayString == "2026-09-21")
+        #expect(viewModel.selectedWeek == -2)
+        #expect(viewModel.courseSnapshot.courses.last?.weeks == [-3, 1])
+
+        viewModel.setUseNegativeSmallTermWeeks(false)
+        repository.selectCachedCourseTerm("2026-2027-2")
+        #expect(viewModel.settingsSnapshot.firstDayString == "2027-03-01")
+        #expect(viewModel.courseSnapshot.courses.map(\.weeks) == [[1, 2]])
+    }
+
     @Test func networkNoticeUsesInjectedContext() {
         let session = AppStorageSession(accountIdentifier: "feature-notice-test")
         let repository = ScheduleRepository(

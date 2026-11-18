@@ -106,7 +106,7 @@ public struct ScheduleTermPickerPage: View {
     }
 }
 
-/// 学期起始日期的滚轮选择页。
+/// 第一周起始日期的滚轮选择页。
 public struct ScheduleSemesterStartDatePickerPage: View {
     let schoolDate: Date?
     let onSubmit: (Date?) -> Void
@@ -124,7 +124,7 @@ public struct ScheduleSemesterStartDatePickerPage: View {
     public var body: some View {
         VStack(spacing: AppDesignSystem.Spacing.section) {
             DatePicker(
-                "学期起始日期",
+                "第一周起始日期",
                 selection: Binding(
                     get: { draftDate },
                     set: {
@@ -136,11 +136,11 @@ public struct ScheduleSemesterStartDatePickerPage: View {
             )
             .datePickerStyle(.wheel)
             .labelsHidden()
-            .accessibilityLabel("学期起始日期")
+            .accessibilityLabel("第一周起始日期")
             .environment(\.calendar, ScheduleDateCodec.calendar)
             .environment(\.timeZone, ScheduleDateCodec.calendar.timeZone)
             .appSelectionFeedback(trigger: draftDate)
-            .accessibilityIdentifier("ui.schedule-semester-start-date-picker-page.学期起始日期")
+            .accessibilityIdentifier("ui.schedule-semester-start-date-picker-page.第一周起始日期")
 
             if let schoolDate {
                 Button("使用学校日期") {
@@ -149,7 +149,7 @@ public struct ScheduleSemesterStartDatePickerPage: View {
                 }
             }
         }
-        .navigationTitle("学期起始日期")
+        .navigationTitle("第一周起始日期")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {

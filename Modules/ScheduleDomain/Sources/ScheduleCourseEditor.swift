@@ -137,13 +137,16 @@ public nonisolated enum ScheduleCourseEditor {
         currentCourses: [CourseRecord]
     ) {
         let term = cache.currentTerm
+        let shift = cache.courseData.smallTermWeekShift(for: term)
         let anchorCourses = cache.courseData.schoolCourses(for: term)
         cache.courseData.setRules(
             updatingRules(
                 existing: cache.manualCourseRulesByTerm[term] ?? [],
                 anchorCourses: anchorCourses,
-                previousCourses: previousCourses,
-                currentCourses: currentCourses
+                previousCourses: SmallTermWeekNormalizer.shiftingCourses(
+                    previousCourses, byWeekOffset: -shift),
+                currentCourses: SmallTermWeekNormalizer.shiftingCourses(
+                    currentCourses, byWeekOffset: -shift)
             ), for: term)
     }
 

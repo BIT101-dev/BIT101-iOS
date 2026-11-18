@@ -309,7 +309,7 @@ nonisolated final class CalendarInteractionUITests: UIAutomationTestCase {
         tap("ui-test-term-2")
         back()
         assertUI(textElement("ui-test-term-2").appears(timeout: 5), "学期选择应更新当前学期。")
-        tap("学期起始日期")
+        tap("第一周起始日期")
         let wheel = app.pickerWheels.element(boundBy: app.pickerWheels.count - 1)
         let initial = wheel.value as? String
         wheel.swipeUp()
@@ -341,7 +341,7 @@ nonisolated final class CalendarInteractionUITests: UIAutomationTestCase {
         ]
         tap("完成")
         app = configureApp(resetStorage: false, school: true, initialSettings: "calendar")
-        tap("学期起始日期")
+        tap("第一周起始日期")
         let savedWheel = app.pickerWheels.element(boundBy: app.pickerWheels.count - 1)
         let actualValues = (try? app.datePickers.firstMatch.snapshot())?.snapshots(
             matching: .pickerWheel
@@ -350,7 +350,7 @@ nonisolated final class CalendarInteractionUITests: UIAutomationTestCase {
         savedWheel.adjust(toPickerWheelValue: initial ?? "")
         assertUI(savedWheel.value as? String != savedValues.last, "取消前应更改日期草稿。")
         tap("取消")
-        tap("学期起始日期")
+        tap("第一周起始日期")
         let restoredWheel = app.pickerWheels.element(boundBy: app.pickerWheels.count - 1)
         assertUI(restoredWheel.value as? String == savedValues.last, "取消应保留已保存的学期日期。")
         tap("使用学校日期")

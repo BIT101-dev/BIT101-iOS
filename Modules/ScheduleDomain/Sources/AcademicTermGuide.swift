@@ -116,6 +116,35 @@ public nonisolated enum SmallTermWeekNormalizer {
     private static func shiftingWeeks(of course: CourseRecord, by delta: Int) -> CourseRecord {
         course.replacingWeeks(course.weeks.map { $0 < 1 ? $0 : $0 + delta })
     }
+
+    public static func shiftingWeek(_ week: Int, byWeekOffset delta: Int) -> Int {
+        guard delta != 0, week != 0 else { return week }
+        let offset = ScheduleWeekCodec.weekOffset(forWeekNumber: week) + delta
+        return offset >= 0 ? offset + 1 : offset
+    }
+
+    public static func shiftingCourses(_ courses: [CourseRecord], byWeekOffset delta: Int)
+        -> [CourseRecord]
+    {
+        guard delta != 0 else { return courses }
+        return courses.map { course in
+            course.replacingWeeks(
+                course.weeks.compactMap { week in
+                    let shifted = shiftingWeek(week, byWeekOffset: delta)
+                    return ScheduleCourseConstraints.isValidWeek(shifted) ? shifted : nil
+                })
+        }
+    }
+
+    public static func shiftingFirstDayString(_ firstDayString: String, byWeeks delta: Int)
+        -> String
+    {
+        guard delta != 0,
+            let date = ScheduleSharedDateCodec.parseDate(firstDayString),
+            let shifted = calendar.date(byAdding: .day, value: delta * 7, to: date)
+        else { return firstDayString }
+        return ScheduleSharedDateCodec.formatDate(shifted)
+    }
 }
 
 /// 教务接口把同一门课的多个上课安排合并到 `YPSJDD`，每行的 `SKXQ`、节次和教室对应一项安排。
