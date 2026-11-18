@@ -16,7 +16,7 @@ public nonisolated enum AppDesignSystem {
     public enum Radius {
         public static let small: CGFloat = 8
         public static let card: CGFloat = 12
-        public static let grouped: CGFloat = 16
+        public static let grouped: CGFloat = 26
     }
 
     /// 跨模块共享的透明度基础刻度；含义颜色和模块令牌从这里派生。
