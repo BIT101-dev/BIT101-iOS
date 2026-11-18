@@ -539,6 +539,7 @@ private struct AppReadableContentModifier: ViewModifier {
             maxWidth: fillsAvailableWidth ? .infinity : AppDesignSystem.Size.Layout.readingWidth
         )
         .frame(maxWidth: .infinity)
+        .appNavigationSurface()
     }
 }
 
