@@ -154,6 +154,16 @@ private struct LoginFormView: View {
                 .accessibilityIdentifier("login.register")
                 .appInteractiveListRow()
             }
+
+            Section {
+                NavigationLink {
+                    suggestionDestination
+                } label: {
+                    Text("报告问题 / 给开发者提建议")
+                }
+                .accessibilityIdentifier("login.suggestion")
+                .appInteractiveListRow()
+            }
         }
         .navigationTitle("登录")
         .navigationBarTitleDisplayMode(.inline)
@@ -164,6 +174,23 @@ private struct LoginFormView: View {
             await viewModel.login()
         }
         .onDisappear { loginRequested = false }
+    }
+
+    private var suggestionDestination: some View {
+        DeveloperSuggestionPage(
+            dependencies: DeveloperSuggestionDependencies(
+                drafts: AppAccountStores.shared.composerDrafts,
+                submit: { try await FeedbackSubmissionClient.submit($0) },
+                captureSubmissionOwner: Self.captureSessionOwner
+            )
+        )
+        .environment(AppMedia.environment)
+        .appReadableContent()
+    }
+
+    private static func captureSessionOwner() -> () -> Bool {
+        let owner = AppFileDirectories.currentSession
+        return { AppFileDirectories.currentSession == owner }
     }
 
     private func submitLogin() {

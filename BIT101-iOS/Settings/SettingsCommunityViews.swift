@@ -146,6 +146,7 @@ struct GallerySettingsPage: View {
                 .foregroundStyle(AppDesignSystem.Foreground.secondary)
                 .fixedSize()
         }
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
     }
 
     private func runDiagnosis() {
