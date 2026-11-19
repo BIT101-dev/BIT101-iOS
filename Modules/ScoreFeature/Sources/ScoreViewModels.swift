@@ -55,7 +55,7 @@ nonisolated enum ScorePersistenceError: LocalizedError {
     /// 已缓存课表可确认的未出分课程；对应学期课表缺失时返回 nil。
     var pendingCourses: [ScoreCourseSummary]?
     /// 当前等待用户输入图形或短信验证码的短期认证挑战。
-    var verificationChallenge: BITLoginAuthenticationChallenge? {
+    public internal(set) var verificationChallenge: BITLoginAuthenticationChallenge? {
         didSet {
             if verificationChallenge != nil {
                 refreshPhase = .awaitingVerification
@@ -65,8 +65,12 @@ nonisolated enum ScorePersistenceError: LocalizedError {
         }
     }
     /// 验证码提交过程的行内错误提示。
-    var verificationError: String?
-    var isSubmittingVerificationCode = false
+    public internal(set) var verificationError: String?
+    public internal(set) var isSubmittingVerificationCode = false
+    public internal(set) var completedVerificationCount = 0
+    public var hasPendingVerification: Bool {
+        verificationChallenge != nil || isSubmittingVerificationCode
+    }
     var alert: AppAlert?
     var needsStorageRecovery = false
     var isRecoveringStorage = false
@@ -78,7 +82,7 @@ nonisolated enum ScorePersistenceError: LocalizedError {
     let loadScheduleCourses: @MainActor (AppStorageSession) async -> [String: [ScoreCourseSummary]]
     var isRefreshing: Bool { refreshPhase.isSyncing }
     var hasContent: Bool { !rows.isEmpty || (hasCachedSnapshot && state == .loaded) }
-    var needsInitialScoreSync: Bool {
+    public var needsInitialScoreSync: Bool {
         !hasCachedSnapshot && !needsStorageRecovery && verificationChallenge == nil
             && !isRecoveringStorage && attemptedInitialSyncGeneration != accountGeneration
     }
@@ -233,7 +237,7 @@ nonisolated enum ScorePersistenceError: LocalizedError {
     }
 
     /// 进入成绩页时恢复本地缓存；初次登录尚未同步成绩时在可见页面自动查询一次。
-    func restoreCachedDataIfNeeded() async {
+    public func restoreCachedDataIfNeeded() async {
         guard state == .idle || !didRestoreCachedRows,
             !isRefreshing, !isSubmittingVerificationCode, verificationChallenge == nil
         else { return }
@@ -248,7 +252,7 @@ nonisolated enum ScorePersistenceError: LocalizedError {
         if state == .idle { applyRows(rows) }
     }
 
-    func syncInitialScoresIfNeeded() async {
+    public func syncInitialScoresIfNeeded() async {
         guard !Task.isCancelled else { return }
         if let task = initialSyncTask {
             await task.value
@@ -306,6 +310,25 @@ nonisolated enum ScorePersistenceError: LocalizedError {
         }
     }
 
+    public func suspendScoreSyncForAuth() {
+        guard verificationChallenge == nil, !isSubmittingVerificationCode else { return }
+        guard initialSyncTask != nil || isRefreshing else { return }
+        initialSyncTask?.cancel()
+        initialSyncTask = nil
+        initialSyncID = nil
+        refreshTask?.cancel()
+        refreshTask = nil
+        refreshTaskID = nil
+        cancelActiveRequest?()
+        cancelActiveRequest = nil
+        activeRequestID = nil
+        refreshPhase = .idle
+        if !hasCachedSnapshot, rows.isEmpty {
+            attemptedInitialSyncGeneration = nil
+            state = .idle
+        }
+    }
+
     /// 刷新成绩列表。
     ///
     /// 页面已有内容时在原列表上刷新数据。
@@ -321,14 +344,14 @@ nonisolated enum ScorePersistenceError: LocalizedError {
                     self?.refreshTaskID = nil
                 }
             }
-            await self?.performRefresh(showErrors: showErrors)
+            await self?.performRefresh(showErrors: showErrors, taskID: id)
         }
         refreshTaskID = id
         refreshTask = task
         await task.value
     }
 
-    func performRefresh(showErrors: Bool) async {
+    func performRefresh(showErrors: Bool, taskID: UUID) async {
         guard !isRefreshing, !isSubmittingVerificationCode, verificationChallenge == nil,
             !isRecoveringStorage
         else { return }
@@ -349,7 +372,7 @@ nonisolated enum ScorePersistenceError: LocalizedError {
         }
 
         defer {
-            if isCurrent(session, generation: generation) {
+            if isCurrent(session, generation: generation), refreshTaskID == taskID {
                 refreshPhase = verificationChallenge == nil ? .idle : .awaitingVerification
             }
         }
@@ -389,7 +412,9 @@ nonisolated enum ScorePersistenceError: LocalizedError {
                 }
             }
         } catch {
-            guard isCurrent(session, generation: generation) else { return }
+            guard isCurrent(session, generation: generation), refreshTaskID == taskID else {
+                return
+            }
             if TaskCancellation.matches(error) {
                 if !hasCachedSnapshot, rows.isEmpty {
                     attemptedInitialSyncGeneration = nil
@@ -432,7 +457,7 @@ nonisolated enum ScorePersistenceError: LocalizedError {
     }
 
     /// 提交原生验证码输入框中的一次性代码，并在认证成功后完成成绩刷新。
-    func submitVerificationCode(_ code: String) async {
+    public func submitVerificationCode(_ code: String) async {
         guard !Task.isCancelled, let challenge = verificationChallenge,
             !isSubmittingVerificationCode, refreshTask == nil
         else { return }
@@ -478,6 +503,7 @@ nonisolated enum ScorePersistenceError: LocalizedError {
             }
             let authenticatedChallenge = try await awaitTrackedRequest(submitTask)
             guard isCurrent(session, generation: generation) else { return }
+            completedVerificationCount &+= 1
             verificationChallenge = nil
             refreshPhase = .summary
             syncStatusText = "同步简略成绩中"

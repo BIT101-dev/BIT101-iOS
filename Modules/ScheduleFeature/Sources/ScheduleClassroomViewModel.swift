@@ -33,6 +33,7 @@ import TransportCore
     @ObservationIgnored private(set) var classroomPrefetchTask: Task<Void, Never>?
     @ObservationIgnored private var classroomPrefetchID: UUID?
     @ObservationIgnored private var classroomPrefetchBuildingID: String?
+    @ObservationIgnored private var attemptedAutomaticClassroomSyncToken: (Int, Int)?
 
     public init(
         service: any ScheduleClassroomServicing, repository: ScheduleRepository,
@@ -87,7 +88,56 @@ import TransportCore
         classroomRecords = []
         classroomQueryDate = nil
         selectedBuildingID = ""
+        attemptedAutomaticClassroomSyncToken = nil
         notice = nil
+    }
+
+    public var needsAutomaticClassroomSync: Bool {
+        guard !repository.isLoading, isCacheWritable else { return false }
+        let date = now()
+        let buildings = cache.cachedClassroomBuildingsByCampusCode[cache.selectedCampusCode]
+        guard !cache.cachedClassroomCampuses.isEmpty, let buildings, !buildings.isEmpty else {
+            return true
+        }
+        let buildingID =
+            buildings.contains(where: { $0.id == cache.selectedBuildingID })
+            ? cache.selectedBuildingID : buildings[0].id
+        guard let entry = cache.cachedClassroomQueriesByBuildingID?[buildingID],
+            entry.records != nil
+        else { return true }
+        return !ScheduleDateCodec.calendar.isDate(entry.queryDate, inSameDayAs: date)
+    }
+
+    public func syncInitialClassroomsIfNeeded() async {
+        guard !Task.isCancelled else { return }
+        if let task = classroomTask {
+            await task.value
+            return
+        }
+        await repository.loadIfNeeded()
+        let token = (accountGeneration, repository.recoveryGeneration)
+        guard needsAutomaticClassroomSync,
+            attemptedAutomaticClassroomSyncToken?.0 != token.0
+                || attemptedAutomaticClassroomSyncToken?.1 != token.1
+        else { return }
+        attemptedAutomaticClassroomSyncToken = token
+        startClassroomPageRefresh()
+        if let task = classroomTask {
+            await task.value
+        }
+    }
+
+    public func suspendClassroomSyncForAuth() {
+        guard classroomTask != nil else { return }
+        classroomTask?.cancel()
+        classroomTask = nil
+        classroomTaskID = nil
+        isLoadingClassroomMeta = false
+        isLoadingClassrooms = false
+        shouldShowInitialClassroomSpinner = false
+        if needsAutomaticClassroomSync {
+            attemptedAutomaticClassroomSyncToken = nil
+        }
     }
 
     func isCancellation(_ error: Error) -> Bool { TaskCancellation.matches(error) }

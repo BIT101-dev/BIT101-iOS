@@ -83,6 +83,9 @@ extension Int {
     public var isSubmittingVerificationCode: Bool {
         courseSyncCoordinator.isSubmittingVerificationCode
     }
+    public var completedVerificationCount: Int {
+        courseSyncCoordinator.completedVerificationCount
+    }
     public var availableTerms: [String] { courseSyncCoordinator.availableTerms }
     public var isLoadingTerms: Bool { courseSyncCoordinator.isLoadingTerms }
     public var hasLoadedAvailableTerms: Bool { courseSyncCoordinator.hasLoadedAvailableTerms }
@@ -119,7 +122,7 @@ extension Int {
     let virtualNetworkLikely: @MainActor () -> Bool
     let repository: ScheduleRepository
     public let ddl: ScheduleDDLViewModel
-    let classroom: ScheduleClassroomViewModel
+    public let classroom: ScheduleClassroomViewModel
     let courseSyncCoordinator: ScheduleCourseSyncCoordinator
     let platformActions: any SchedulePlatformActions
     let newCustomScheduleDraft: () -> CustomScheduleDraft

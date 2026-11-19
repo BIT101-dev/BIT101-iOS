@@ -125,7 +125,7 @@ extension ScoreViewModel {
     }
 
     /// 用户关闭验证码面板后释放内存中的短期令牌，服务端清理过期挑战。
-    func dismissChallenge() {
+    public func dismissChallenge() {
         guard !isSubmittingVerificationCode else { return }
         verificationChallenge = nil
         verificationError = nil

@@ -1,6 +1,7 @@
 import ClientCore
 import DesignSystemKit
 import Foundation
+import Observation
 import ScheduleDomain
 import ScheduleInfrastructure
 import SwiftUI
@@ -124,6 +125,7 @@ enum AppNativeSchoolAuthentication {
             #endif
             try await smsService.finishSchoolAuth(
                 context, acceptingServiceTicket: acceptingServiceTicket, handler: handler)
+            await MainActor.run { SchoolSMSPrompt.shared.markVerificationSucceeded() }
         }
         return NativeSchoolAuthenticator(
             credentials: credentials, restorer: restorer,
@@ -144,10 +146,12 @@ enum AppNativeSchoolAuthentication {
 }
 
 @MainActor
-final class SchoolSMSPrompt {
+@Observable final class SchoolSMSPrompt {
     static let shared = SchoolSMSPrompt()
-    private let presenter: @MainActor () -> UIViewController?
-    private var active:
+    private(set) var isPresenting = false
+    private(set) var completedVerificationCount = 0
+    @ObservationIgnored private let presenter: @MainActor () -> UIViewController?
+    @ObservationIgnored private var active:
         (id: UUID, controller: UIViewController, continuation: CheckedContinuation<String, Error>)?
 
     init(
@@ -155,6 +159,10 @@ final class SchoolSMSPrompt {
             .topViewController
     ) {
         self.presenter = presenter
+    }
+
+    func markVerificationSucceeded() {
+        completedVerificationCount &+= 1
     }
 
     func requestCode(_ request: SchoolSMSCodeRequest) async throws -> String {
@@ -177,6 +185,7 @@ final class SchoolSMSPrompt {
                     ).appReadableContent().appWindowLayout())
                 sheet.isModalInPresentation = true
                 active = (id, sheet, continuation)
+                isPresenting = true
                 controller.present(sheet, animated: true)
             }
         } onCancel: {
@@ -187,6 +196,7 @@ final class SchoolSMSPrompt {
     private func finish(_ id: UUID, _ result: Result<String, Error>) {
         guard let current = active, current.id == id else { return }
         active = nil
+        isPresenting = false
         current.controller.view.endEditing(true)
         current.controller.dismiss(animated: true) { current.continuation.resume(with: result) }
     }

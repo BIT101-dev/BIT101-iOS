@@ -1,3 +1,4 @@
+import ClientCore
 import Combine
 import CommunityTransport
 import CommunityUI
@@ -263,6 +264,7 @@ struct AppShellView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(AppSettingsStore.self) private var settings: AppSettingsStore
     @Environment(ScheduleViewModel.self) private var scheduleViewModel: ScheduleViewModel
+    @Environment(ScoreViewModel.self) private var scoreViewModel: ScoreViewModel
     @Environment(AppAccountLifecycle.self) private var lifecycle: AppAccountLifecycle
     @Environment(AppPromptCoordinator.self) private var promptCoordinator: AppPromptCoordinator
     #if DEBUG
@@ -332,6 +334,9 @@ struct AppShellView: View {
             else { return }
             scheduleViewModel.requestCalendarEntry(markerID: markerID, term: term)
         }
+        .task(id: lifecycle.accountIdentity) {
+            await lifecycle.syncInitialAcademicDataIfNeeded()
+        }
         .onAppear {
             #if DEBUG
             guard !AppFileDirectories.isRunningUITest else { return }
@@ -360,7 +365,52 @@ struct AppShellView: View {
         }
         .diagnosticAlert(
             item: Binding(
-                get: { scheduleViewModel.notice }, set: { _ in scheduleViewModel.dismissNotice() }))
+                get: { scheduleViewModel.notice }, set: { _ in scheduleViewModel.dismissNotice() })
+        )
+        .sheet(
+            item: Binding(
+                get: {
+                    let scoreVisible = selectedTab == .score && scoreSurface == .score
+                    return scoreVisible ? nil : scoreViewModel.verificationChallenge
+                },
+                set: { challenge in
+                    if challenge == nil, !(selectedTab == .score && scoreSurface == .score) {
+                        scoreViewModel.dismissChallenge()
+                    }
+                })
+        ) { challenge in
+            AppVerificationSheet(
+                maskedPhone: challenge.maskedPhone,
+                isSubmitting: scoreViewModel.isSubmittingVerificationCode,
+                errorMessage: scoreViewModel.verificationError,
+                submitTitle: "验证并查询成绩",
+                onCancel: scoreViewModel.dismissChallenge,
+                onSubmit: { code in await scoreViewModel.submitVerificationCode(code) },
+                isCaptcha: challenge.isCaptcha, captchaImage: challenge.captchaImageData)
+        }
+        .sheet(
+            item: Binding(
+                get: {
+                    selectedTab == .schedule ? nil : scheduleViewModel.verificationChallenge
+                },
+                set: { challenge in
+                    if selectedTab != .schedule, challenge == nil {
+                        scheduleViewModel.dismissChallenge()
+                    }
+                })
+        ) { challenge in
+            AppVerificationSheet(
+                maskedPhone: challenge.maskedPhone,
+                isSubmitting: scheduleViewModel.isSubmittingVerificationCode,
+                errorMessage: scheduleViewModel.verificationError,
+                submitTitle: "验证并继续",
+                onCancel: scheduleViewModel.dismissChallenge,
+                onSubmit: { code in await scheduleViewModel.submitVerificationCode(code) },
+                isCaptcha: challenge.isCaptcha, captchaImage: challenge.captchaImageData)
+        }
+        .verifySchoolChallengeStep(
+            viewModel: scheduleViewModel.ddl,
+            isEnabled: selectedTab != .schedule || scheduleViewModel.selectedSection == .classroom)
     }
 
     private var usesExpandedNavigation: Bool {

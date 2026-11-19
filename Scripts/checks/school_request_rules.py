@@ -27,6 +27,19 @@ CLOUD_PREFERENCE_SYNC_OWNERS = frozenset(
 )
 
 LIFECYCLE_FETCH_ALLOWLIST = {
+    ("AppShellView", "syncInitialAcademicDataIfNeeded"): {
+        "syncCourses",
+        "syncDDLEvents",
+        "fetchEclassDDLEvents",
+        "fetchCurrentTermOnly",
+        "prepareTeachingAccess",
+        "fetchCampuses",
+        "fetchBuildings",
+        "fetchClassrooms",
+        "prefetchClassrooms",
+        "startScoreChallenge",
+        "fetchScores",
+    },
     ("ScheduleTermPickerPage", "loadAvailableTerms"): {
         "loadAvailableTerms",
         "fetchAvailableTerms",

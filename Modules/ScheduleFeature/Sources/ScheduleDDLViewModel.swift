@@ -24,6 +24,9 @@ private nonisolated struct DDLPersistenceFailure: Error {}
     /// 最新提示同步给所属日程页面。
     @ObservationIgnored var onNotice: ((ScheduleNotice) -> Void)?
     var schoolSMSCodeRequest: SchoolSMSCodeRequest?
+    public private(set) var completedVerificationCount = 0
+    public var hasPendingVerification: Bool { schoolSMSCodeRequest != nil }
+    @ObservationIgnored private var didSubmitSMSCodeInCurrentSync = false
     @ObservationIgnored private var schoolSMSContinuation: CheckedContinuation<String, Error>?
     @ObservationIgnored private(set) var schoolSMSWaitID: UUID?
     @ObservationIgnored private var attemptedAutomaticDDLSyncToken: (Int, Int)?
@@ -76,12 +79,12 @@ private nonisolated struct DDLPersistenceFailure: Error {}
         await task.value
     }
 
-    var needsAutomaticDDLSync: Bool {
+    public var needsAutomaticDDLSync: Bool {
         !repository.isLoading && isCacheWritable && cache.ddlUpdatedAt == nil
     }
 
     /// 初次登录尚未同步 DDL 时，在可见页面自动尝试同步一次。
-    func syncInitialDDLIfNeeded() async {
+    public func syncInitialDDLIfNeeded() async {
         guard !Task.isCancelled else { return }
         if let task = initialSyncTask {
             await task.value
@@ -134,7 +137,23 @@ private nonisolated struct DDLPersistenceFailure: Error {}
         isSyncingDDL = false
         notice = nil
         attemptedAutomaticDDLSyncToken = nil
+        didSubmitSMSCodeInCurrentSync = false
         cancelSchoolSMSWait()
+    }
+
+    public func suspendDDLSyncForAuth() {
+        guard schoolSMSCodeRequest == nil else { return }
+        guard initialSyncTask != nil || isSyncingDDL else { return }
+        initialSyncTask?.cancel()
+        initialSyncTask = nil
+        initialSyncID = nil
+        syncTask?.cancel()
+        syncTask = nil
+        syncID = nil
+        isSyncingDDL = false
+        if needsAutomaticDDLSync {
+            attemptedAutomaticDDLSyncToken = nil
+        }
     }
 
     public func loadIfNeeded() async { await repository.loadIfNeeded() }
@@ -144,6 +163,7 @@ private nonisolated struct DDLPersistenceFailure: Error {}
     func submitSchoolSMSCode(_ code: String) {
         let normalized = code.filter(\.isNumber)
         guard (4...8).contains(normalized.count) else { return }
+        didSubmitSMSCodeInCurrentSync = true
         let continuation = schoolSMSContinuation
         schoolSMSContinuation = nil
         schoolSMSWaitID = nil
@@ -256,10 +276,12 @@ private nonisolated struct DDLPersistenceFailure: Error {}
         guard !isSyncingDDL else { return false }
         let generation = accountGeneration
         notice = nil
+        didSubmitSMSCodeInCurrentSync = false
         isSyncingDDL = true
         defer {
             if accountGeneration == generation {
                 isSyncingDDL = false
+                didSubmitSMSCodeInCurrentSync = false
             }
         }
 
@@ -273,10 +295,18 @@ private nonisolated struct DDLPersistenceFailure: Error {}
                 schoolSMSCodeHandler: makeSchoolSMSCodeHandler(for: generation),
                 onSource: { [self] update in
                     try await applySyncPayload(update, generation: generation)
+                    if didSubmitSMSCodeInCurrentSync {
+                        didSubmitSMSCodeInCurrentSync = false
+                        completedVerificationCount &+= 1
+                    }
                     deliveredGroups.formUnion(update.syncedGroups)
                 })
             try Task.checkCancellation()
             guard accountGeneration == generation else { return false }
+            if didSubmitSMSCodeInCurrentSync {
+                didSubmitSMSCodeInCurrentSync = false
+                completedVerificationCount &+= 1
+            }
             if deliveredGroups.isEmpty {
                 try await applySyncPayload(payload, generation: generation)
             }

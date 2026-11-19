@@ -26,6 +26,7 @@ enum ScheduleAuthenticationContinuation: Equatable {
 
     private(set) var phase: Phase = .idle
     private(set) var verificationError: String?
+    private(set) var completedVerificationCount = 0
     private(set) var availableTerms: [String] = []
     private(set) var hasLoadedAvailableTerms = false
     private(set) var notice: ScheduleNotice? {
@@ -150,6 +151,7 @@ enum ScheduleAuthenticationContinuation: Equatable {
             do {
                 try await service.submitTeachingCode(code, for: challenge)
                 guard accepts(request, account: account) else { return }
+                completedVerificationCount &+= 1
                 phase = .idle
                 switch continuation {
                 case .availableTerms, .classroomRefresh:
@@ -178,6 +180,14 @@ enum ScheduleAuthenticationContinuation: Equatable {
         revision &+= 1
         phase = .idle
         verificationError = nil
+    }
+
+    func cancelSyncingForPeerVerification() {
+        guard case .syncing = phase else { return }
+        revision &+= 1
+        requestTask?.cancel()
+        requestTask = nil
+        phase = .idle
     }
 
     private func accepts(_ request: Int, account: Int) -> Bool {

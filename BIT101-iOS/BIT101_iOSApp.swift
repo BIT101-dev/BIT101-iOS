@@ -308,7 +308,10 @@ struct BIT101_iOSApp: App {
                         trigger: $0)
                 }
             ),
-            prompts: AppPromptCoordinator()
+            prompts: AppPromptCoordinator(),
+            prepareSchoolCredentials: {
+                try await AppAccountSession.storage.prepareSchoolCredentials()
+            }
         )
     }
 

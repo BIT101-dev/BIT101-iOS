@@ -8,7 +8,7 @@ extension ScheduleViewModel {
             applyPayload: applyCourseSyncPayload)
     }
 
-    var needsAutomaticCourseSync: Bool {
+    public var needsAutomaticCourseSync: Bool {
         guard hasLoaded, !isLoadingCache, isCacheWritable, activeCourseSchedule.isPrimary else {
             return false
         }
@@ -20,7 +20,7 @@ extension ScheduleViewModel {
     }
 
     /// 初次登录或主课表严重失效无法展示时，在可见页面自动尝试同步一次课表。
-    func syncInitialCoursesIfNeeded() async {
+    public func syncInitialCoursesIfNeeded() async {
         guard !Task.isCancelled else { return }
         if let task = initialCourseSyncTask {
             await task.value
@@ -70,6 +70,18 @@ extension ScheduleViewModel {
     }
 
     public func dismissChallenge() { courseSyncCoordinator.dismissChallenge() }
+
+    public func suspendCourseSyncForAuth() {
+        guard verificationChallenge == nil, !isSubmittingVerificationCode else { return }
+        guard initialCourseSyncTask != nil || isSyncingCourses else { return }
+        initialCourseSyncTask?.cancel()
+        initialCourseSyncTask = nil
+        initialCourseSyncID = nil
+        courseSyncCoordinator.cancelSyncingForPeerVerification()
+        if needsAutomaticCourseSync {
+            attemptedAutomaticCourseSyncToken = nil
+        }
+    }
 
     /// 先保存用户选择的学期，再独立请求课表。
     ///
