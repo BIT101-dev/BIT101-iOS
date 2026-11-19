@@ -226,7 +226,7 @@ public final class ScoreCacheStore: ScoreCacheSynchronizing {
             saveSubject.send(session)
         }
         changeSubject.send(session)
-        return snapshot.updatedAt
+        return snapshot.updatedAt ?? Date()
     }
 
     private func legacyData(for session: AppStorageSession) -> ScoreCacheLegacyData {
@@ -271,6 +271,13 @@ actor ScoreCacheDiskRepository {
 
     func recover(rows: [ScoreRow], for session: AppStorageSession) -> ScoreCacheDiskWriteResult {
         guard !Task.isCancelled else { return .superseded }
+        if rows.isEmpty {
+            do {
+                try files.removeItemIfPresent(at: fileURL(for: session))
+                removeLegacyFile(for: session)
+                return .saved(ScoreCacheSnapshot())
+            } catch { return .failed }
+        }
         let snapshot = ScoreCacheSnapshot(rows: rows, updatedAt: Date())
         do {
             try write(DiskSnapshot(snapshot: snapshot), for: session)

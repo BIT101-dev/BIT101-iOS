@@ -5,10 +5,16 @@ import UIKit
 /// 学校凭据在当前页面上方通过系统安全输入框收集。
 @MainActor
 final class SchoolPasswordPrompt {
+    private struct ActivePrompt {
+        let id: UUID
+        let studentID: String
+        let alert: UIAlertController
+        var waiters: [(id: UUID, continuation: CheckedContinuation<String, Error>)]
+    }
+
     static let shared = SchoolPasswordPrompt()
     private let presenter: @MainActor () -> UIViewController?
-    private var active:
-        (id: UUID, alert: UIAlertController, continuation: CheckedContinuation<String, Error>)?
+    private var active: ActivePrompt?
 
     init(
         presenter: @escaping @MainActor () -> UIViewController? = AppErrorPresenter
@@ -19,14 +25,25 @@ final class SchoolPasswordPrompt {
 
     func requestPassword(studentID: String) async throws -> String {
         try Task.checkCancellation()
-        let controller = try await AppErrorPresenter.availableViewController(using: presenter)
-        let id = UUID()
+        let waiterID = UUID()
+        if active?.studentID != studentID {
+            _ = try await AppErrorPresenter.availableViewController(using: presenter)
+        }
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                guard active == nil, let controller else {
+                if var existing = active, existing.studentID == studentID {
+                    existing.waiters.append((waiterID, continuation))
+                    active = existing
+                    return
+                }
+                guard active == nil, let controller = presenter(),
+                    !(controller is UIAlertController), !controller.isBeingDismissed,
+                    controller.presentedViewController == nil
+                else {
                     continuation.resume(throwing: LoginServiceError.schoolCredentialsRequired)
                     return
                 }
+                let promptID = UUID()
                 let alert = UIAlertController(
                     title: "学校统一身份认证",
                     message: "学号：\(studentID)\n课表、空教室、DDL 和成绩使用学校密码。密码保存在本机钥匙串，保存后继续当前操作。",
@@ -41,14 +58,14 @@ final class SchoolPasswordPrompt {
                 }
                 alert.addAction(
                     UIAlertAction(title: "取消", style: .cancel) { [weak self] _ in
-                        self?.finish(id, result: .failure(CancellationError()))
+                        self?.finishAll(promptID, result: .failure(CancellationError()))
                     })
                 let save = UIAlertAction(title: "保存并继续", style: .default) {
                     [weak self, weak alert] _ in
                     guard let password = alert?.textFields?.first?.text, !password.isEmpty else {
                         return
                     }
-                    self?.finish(id, result: .success(password))
+                    self?.finishAll(promptID, result: .success(password))
                 }
                 save.isEnabled = false
                 alert.addAction(save)
@@ -59,20 +76,42 @@ final class SchoolPasswordPrompt {
                             save?.isEnabled = field?.text?.isEmpty == false
                         }, for: .editingChanged)
                 }
-                active = (id, alert, continuation)
+                active = ActivePrompt(
+                    id: promptID, studentID: studentID, alert: alert,
+                    waiters: [(waiterID, continuation)])
                 controller.present(alert, animated: true)
             }
         } onCancel: {
-            Task { @MainActor [weak self] in self?.finish(id, result: .failure(CancellationError()))
-            }
+            Task { @MainActor [weak self] in self?.cancelWaiter(waiterID) }
         }
     }
 
-    private func finish(_ id: UUID, result: Result<String, Error>) {
-        guard let current = active, current.id == id else { return }
+    private func cancelWaiter(_ waiterID: UUID) {
+        guard var current = active,
+            let index = current.waiters.firstIndex(where: { $0.id == waiterID })
+        else { return }
+        let waiter = current.waiters.remove(at: index)
+        if current.waiters.isEmpty {
+            active = nil
+            current.alert.textFields?.first?.text = ""
+            current.alert.dismiss(animated: true) {
+                waiter.continuation.resume(throwing: CancellationError())
+            }
+        } else {
+            active = current
+            waiter.continuation.resume(throwing: CancellationError())
+        }
+    }
+
+    private func finishAll(_ promptID: UUID, result: Result<String, Error>) {
+        guard let current = active, current.id == promptID else { return }
         active = nil
         current.alert.textFields?.first?.text = ""
-        current.alert.dismiss(animated: true) { current.continuation.resume(with: result) }
+        current.alert.dismiss(animated: true) {
+            for waiter in current.waiters {
+                waiter.continuation.resume(with: result)
+            }
+        }
     }
 }
 

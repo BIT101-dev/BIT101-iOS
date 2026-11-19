@@ -315,7 +315,9 @@ extension ScoreViewModel {
             !isRefreshing, !isSubmittingVerificationCode, verificationChallenge == nil
         else { return }
         didRestoreCachedRows = true
-        guard let snapshot, let rows = snapshot.rows else {
+        guard let snapshot, let rows = snapshot.rows,
+            !rows.isEmpty || snapshot.updatedAt != nil || snapshot.detailedUpdatedAt != nil
+        else {
             hasCachedSnapshot = false
             state = .idle
             return
@@ -347,7 +349,8 @@ extension ScoreViewModel {
         guard let snapshot, isCurrent(session, generation: generation),
             presentation == presentationGeneration,
             !isRefreshing, !isSubmittingVerificationCode, verificationChallenge == nil,
-            let cachedRows = snapshot.rows
+            let cachedRows = snapshot.rows,
+            !cachedRows.isEmpty || snapshot.updatedAt != nil || snapshot.detailedUpdatedAt != nil
         else { return }
         didRestoreCachedRows = true
         hasCachedSnapshot = true
@@ -425,10 +428,19 @@ extension ScoreViewModel {
         didInitializeCourseTypeSelection = false
         restoreSortPreferences()
         needsStorageRecovery = false
-        lastUpdatedAt = saved
-        hasCachedSnapshot = true
         didRestoreCachedRows = true
-        applyRows(availableRows)
+        isRecoveringStorage = false
+        if availableRows.isEmpty {
+            lastUpdatedAt = nil
+            hasCachedSnapshot = false
+            attemptedInitialSyncGeneration = nil
+            state = .idle
+            await syncInitialScoresIfNeeded()
+        } else {
+            lastUpdatedAt = saved
+            hasCachedSnapshot = true
+            applyRows(availableRows)
+        }
     }
 
     func isCurrent(_ session: AppStorageSession, generation: Int) -> Bool {

@@ -664,7 +664,9 @@ private struct AppExpandedTabs<Content: View>: View {
     let content: (AppDestination) -> Content
 
     var body: some View {
-        TabView(selection: selection()) {
+        let binding = selection()
+        let current = binding.wrappedValue
+        TabView(selection: binding) {
             ForEach(AppDestination.allCases) { destination in
                 Tab(value: destination) {
                     content(destination)
@@ -675,6 +677,7 @@ private struct AppExpandedTabs<Content: View>: View {
                 .accessibilityIdentifier(destination.accessibilityIdentifier)
             }
         }
+        .tint(current.tab.tintColor)
         .accessibilityIdentifier("app.navigation.adaptive")
     }
 }

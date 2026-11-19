@@ -77,7 +77,11 @@ nonisolated enum ScorePersistenceError: LocalizedError {
     let currentScoreCacheSession: @MainActor () -> AppStorageSession
     let loadScheduleCourses: @MainActor (AppStorageSession) async -> [String: [ScoreCourseSummary]]
     var isRefreshing: Bool { refreshPhase.isSyncing }
-    var hasContent: Bool { !rows.isEmpty || state == .loaded }
+    var hasContent: Bool { !rows.isEmpty || (hasCachedSnapshot && state == .loaded) }
+    var needsInitialScoreSync: Bool {
+        !hasCachedSnapshot && !needsStorageRecovery && verificationChallenge == nil
+            && !isRecoveringStorage && attemptedInitialSyncGeneration != accountGeneration
+    }
     /// 账号切换时递增，页面与缓存写入前核对请求所属代际。
     @ObservationIgnored var accountGeneration = 0
     var accountSequence = 0
@@ -269,9 +273,8 @@ nonisolated enum ScorePersistenceError: LocalizedError {
         if !didRestoreCachedRows {
             await restoreCachedDataIfNeeded()
         }
-        guard !Task.isCancelled, didRestoreCachedRows, !hasCachedSnapshot, !needsStorageRecovery,
-            !isRefreshing, !isSubmittingVerificationCode, verificationChallenge == nil,
-            !isRecoveringStorage, attemptedInitialSyncGeneration != accountGeneration
+        guard !Task.isCancelled, didRestoreCachedRows, needsInitialScoreSync,
+            !isRefreshing, !isSubmittingVerificationCode
         else { return }
         attemptedInitialSyncGeneration = accountGeneration
         await refresh()
@@ -388,8 +391,16 @@ nonisolated enum ScorePersistenceError: LocalizedError {
         } catch {
             guard isCurrent(session, generation: generation) else { return }
             if TaskCancellation.matches(error) {
-                state = hasContent ? .loaded : .idle
+                if !hasCachedSnapshot, rows.isEmpty {
+                    attemptedInitialSyncGeneration = nil
+                }
+                allowsDiagnostics = false
+                state = hasContent ? .loaded : .failed("成绩查询已取消，请重新查询。")
                 return
+            }
+
+            if case ScoreServiceError.missingCredentials = error, !hasCachedSnapshot, rows.isEmpty {
+                attemptedInitialSyncGeneration = nil
             }
 
             if error is ScorePersistenceError {

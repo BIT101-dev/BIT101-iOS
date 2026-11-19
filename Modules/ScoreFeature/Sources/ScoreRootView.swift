@@ -160,7 +160,7 @@ public struct ScoreListPage: View {
     }
 
     @ViewBuilder private var content: some View {
-        Group {
+        ZStack {
             switch viewModel.state {
             case .idle, .loading:
                 AppLoadingState(title: "正在查询成绩")
@@ -168,9 +168,14 @@ public struct ScoreListPage: View {
             case .failed(let message):
                 failureContent(message: message)
             case .loaded:
-                let visibleRows = viewModel.visibleRows
-                let selectedRowID = selectedPage?.course?.row(in: viewModel.rows)?.id
-                loadedScoreList(visibleRows: visibleRows, selectedRowID: selectedRowID)
+                if !viewModel.hasContent && viewModel.needsInitialScoreSync {
+                    AppLoadingState(title: "正在查询成绩")
+                        .background(AppDesignSystem.Palette.Background.grouped)
+                } else {
+                    let visibleRows = viewModel.visibleRows
+                    let selectedRowID = selectedPage?.course?.row(in: viewModel.rows)?.id
+                    loadedScoreList(visibleRows: visibleRows, selectedRowID: selectedRowID)
+                }
             }
         }
         .task(id: "\(isPageVisible)|\(viewModel.accountSequence)") {

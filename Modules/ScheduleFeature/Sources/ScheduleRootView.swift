@@ -70,7 +70,7 @@ public struct ScheduleRootView: View {
             isPageVisible && section != .classroom && (section == .ddl || layout.isLandscape)
         }
         private var isClassroomVisible: Bool {
-            isPageVisible && section == .classroom && viewModel.selectedSection == .classroom
+            isPageVisible && section == .classroom
         }
         private var isScheduleSurfaceActive: Bool {
             isCoursesVisible || isDDLVisible || isClassroomVisible

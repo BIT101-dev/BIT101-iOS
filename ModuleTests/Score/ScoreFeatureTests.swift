@@ -698,6 +698,51 @@ struct ScoreFeatureTests {
         smsModel.dismissChallenge()
         await smsModel.syncInitialScoresIfNeeded()
         #expect(smsModel.verificationChallenge == nil)
+
+        account.session = AppStorageSession(accountIdentifier: "score-initial-retry")
+        let retryService = ScoreServiceSpy()
+        retryService.challengeError = CancellationError()
+        let retryModel = ScoreViewModel(
+            service: retryService, cacheStore: cache,
+            preferenceStore: ScoreFilterPreferenceStore(
+                defaults: defaults, session: { account.session }),
+            currentScoreCacheSession: { account.session },
+            scheduleCoursesChanges: Empty().eraseToAnyPublisher(),
+            loadScheduleCourses: { _ in [:] })
+        await retryModel.restoreCachedDataIfNeeded()
+        #expect(!retryModel.hasContent && retryModel.needsInitialScoreSync)
+        await retryModel.syncInitialScoresIfNeeded()
+        #expect(!retryModel.hasContent && retryModel.needsInitialScoreSync)
+        retryService.challengeError = ScoreServiceError.missingCredentials
+        await retryModel.syncInitialScoresIfNeeded()
+        #expect(!retryModel.hasContent && retryModel.needsInitialScoreSync)
+        retryService.challengeError = nil
+        await retryModel.syncInitialScoresIfNeeded()
+        #expect(retryModel.rows.count == 1 && retryModel.hasContent)
+
+        let damagedFiles = ModuleScoreFiles()
+        let damagedSession = AppStorageSession(accountIdentifier: "score-empty-recover")
+        account.session = damagedSession
+        let damagedRoot = URL(fileURLWithPath: "/score-empty-recover")
+        let damagedURL = damagedRoot.appending(path: damagedSession.accountStorageIdentifier)
+            .appending(path: "score-cache.json")
+        try damagedFiles.writeData(Data("broken".utf8), to: damagedURL, options: [])
+        let damagedCache = ScoreCacheStore(
+            files: damagedFiles, storageRoot: damagedRoot, defaults: defaults,
+            session: { account.session })
+        let recoveredService = ScoreServiceSpy()
+        let recoveredModel = ScoreViewModel(
+            service: recoveredService, cacheStore: damagedCache,
+            preferenceStore: ScoreFilterPreferenceStore(
+                defaults: defaults, session: { account.session }),
+            currentScoreCacheSession: { account.session },
+            scheduleCoursesChanges: Empty().eraseToAnyPublisher(),
+            loadScheduleCourses: { _ in [:] })
+        await recoveredModel.restoreCachedDataIfNeeded()
+        #expect(recoveredModel.needsStorageRecovery && recoveredModel.rows.isEmpty)
+        recoveredModel.requestStorageRecovery()
+        await recoveredModel.recoverStorage()
+        #expect(!recoveredModel.needsStorageRecovery && recoveredModel.rows.count == 1)
     }
 
     final class SuspendedSnapshotCache: ScoreCaching {
@@ -743,6 +788,7 @@ struct ScoreFeatureTests {
 
     final class ScoreServiceSpy: ScoreListServicing {
         var requestedDetailValues: [Bool] = []
+        var challengeError: (any Error)?
         var detailedError: (any Error)?
         let requiresSMS: Bool
         private let detailedRowsOverride: [ScoreRow]?
@@ -754,6 +800,7 @@ struct ScoreFeatureTests {
         }
 
         func startScoreChallenge() async throws -> BITLoginAuthenticationChallenge {
+            if let challengeError { throw challengeError }
             if requiresSMS {
                 throw ScoreServiceError.secondFactorRequired(
                     BITLoginAuthenticationChallenge(
