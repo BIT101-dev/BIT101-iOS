@@ -143,9 +143,12 @@ nonisolated final class ScoreInteractionUITests: UIAutomationTestCase {
         tap("score.recover-storage")
         assertUI(confirmation.appears(timeout: 5), "再次恢复应展示确认。")
         confirmation.buttons["恢复"].tapBriefly()
-        assertUI(app.buttons["score.recover-storage"].disappears(timeout: 5), "恢复完成应更新存储状态。")
+        fillVerificationCode("123456", in: app.textFields["verification.code"])
+        assertUI(textElement("自动化测试课程").appears(timeout: 5), "恢复空存储后应自动触发成绩查询。")
+        assertUI(!app.buttons["score.recover-storage"].exists, "恢复完成应更新存储状态。")
         app = configureApp(resetStorage: false, initialTab: "home")
         assertUI(app.buttons["score.query"].appears(timeout: 5), "重新打开应展示成绩查询。")
+        assertUI(textElement("自动化测试课程").exists, "重新加载应保留恢复同步后的成绩。")
         assertUI(!app.buttons["score.recover-storage"].exists, "重新加载应读取恢复后的筛选偏好。")
     }
 

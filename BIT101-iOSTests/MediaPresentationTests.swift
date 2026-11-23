@@ -371,8 +371,10 @@ struct MediaPresentationTests {
         let scene = try #require(
             UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
         window.rootViewController = controller
         window.makeKeyAndVisible()
+        window.layoutIfNeeded()
         return window
     }
     @Test(.timeLimit(.minutes(1)), arguments: ["transport", "decode"])
@@ -410,7 +412,7 @@ struct MediaPresentationTests {
         transport.pending?.resume()
         transport.pending = nil
         try await waitForTestEvent(isolation: media.images) { $0.waitingConsumerCount == 0 }
-        #expect(media.displayBudget.usedBytes > 0 && transport.requests == 2)
+        try await waitForTestEvent { media.displayBudget.usedBytes > 0 && transport.requests == 2 }
         host.rootView = AnyView(EmptyView())
         try await waitForTestEvent { media.displayBudget.usedBytes == 0 }
     }

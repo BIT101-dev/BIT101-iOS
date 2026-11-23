@@ -442,7 +442,8 @@ final class UITestHTTPTransport: HTTPTransport {
                 query.contains(where: { $0.name == "order" && $0.value == "new" })
             {
                 try await Task.sleep(for: .milliseconds(100))
-                let sourcePage = Int(page) ?? 0
+                let isBotSearch = query.contains { $0.name == "search" && $0.value == "bot" }
+                let sourcePage = (Int(page) ?? 0) + (isBotSearch ? 10 : 0)
                 var item = poster
                 item["id"] = sourcePage + 100
                 item["tags"] = sourcePage == 10 ? ["bot"] : ["测试"]
