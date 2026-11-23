@@ -3,7 +3,8 @@ import ScheduleModels
 
 /// 校正上半学期中由小学期产生的周次整体偏移。
 ///
-/// 教务接口的 `SKZC` 有时沿用完整校历计数，`YPSJDD` 按小学期重新从第 1 周标注。
+/// 教务接口的 `SKZC` 沿用完整校历计数，行级 `ZCMC`（缺失时回退 `YPSJDD`）按常规教学周从第 1 周标注；
+/// 调停课改写 `YPSJDD` 后，`ZCMC` 继续保持常规教学周编号。
 /// 代码仅在证据确认偏移为 3 周时全局减 3 周，其他情况保留原数据。
 public nonisolated enum SmallTermWeekNormalizer {
     /// 结果包含两种状态：`0` 表示不变，`3` 表示全局减 3 周。
@@ -19,7 +20,8 @@ public nonisolated enum SmallTermWeekNormalizer {
         term: String,
         firstDayString: String,
         courses: [CourseRecord],
-        rawWeeksByCourse: [[Int]]? = nil
+        rawWeeksByCourse: [[Int]]? = nil,
+        sourceDisplayWeeksByCourse: [String?]? = nil
     ) -> Result {
         let unchanged = Result(firstDayString: firstDayString, courses: courses, offset: 0)
         guard term.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("-1"),
@@ -32,14 +34,25 @@ public nonisolated enum SmallTermWeekNormalizer {
         }
 
         let sourceRawWeeks = rawWeeksByCourse?.count == courses.count ? rawWeeksByCourse : nil
+        let sourceDisplayWeeks =
+            sourceDisplayWeeksByCourse?.count == courses.count ? sourceDisplayWeeksByCourse : nil
         var groups: [String: CourseGroup] = [:]
         for (index, course) in courses.enumerated() {
-            let described = weeksDescribed(in: course.description)
-            guard !described.isEmpty else { continue }
-            let key = "\(course.number)|\(course.name)|\(course.description)"
+            let display = weeksDescribed(in: sourceDisplayWeeks?[index] ?? "")
+            let targetWeeks: Set<Int>
+            let key: String
+            if !display.isEmpty {
+                targetWeeks = display
+                key = "display|\(course.number)|\(course.name)"
+            } else {
+                let described = weeksDescribed(in: course.description)
+                guard !described.isEmpty else { continue }
+                targetWeeks = described
+                key = "description|\(course.number)|\(course.name)|\(course.description)"
+            }
             var group = groups[key, default: CourseGroup()]
             group.rawWeeks.formUnion(sourceRawWeeks?[index] ?? course.weeks)
-            group.describedWeeks.formUnion(described)
+            group.describedWeeks.formUnion(targetWeeks)
             groups[key] = group
         }
         guard !groups.isEmpty else { return unchanged }

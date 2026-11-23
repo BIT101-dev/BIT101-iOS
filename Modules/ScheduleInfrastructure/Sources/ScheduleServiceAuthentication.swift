@@ -102,9 +102,11 @@ extension ScheduleService {
     ) async throws -> CourseSyncPayload {
         try Task.checkCancellation()
         let rawWeeks = parsedCourses.map(\.rawWeeks)
+        let sourceDisplayWeeks = parsedCourses.map(\.sourceDisplayWeeks)
         let normalized = SmallTermWeekNormalizer.normalize(
             term: term, firstDayString: firstDayString,
-            courses: parsedCourses.map(\.course), rawWeeksByCourse: rawWeeks
+            courses: parsedCourses.map(\.course), rawWeeksByCourse: rawWeeks,
+            sourceDisplayWeeksByCourse: sourceDisplayWeeks
         )
         try Task.checkCancellation()
         return CourseSyncPayload(
@@ -113,7 +115,7 @@ extension ScheduleService {
             sourceFirstDayString: firstDayString,
             normalizationOffset: normalized.offset,
             rawWeeksByCourse: rawWeeks,
-            sourceDisplayWeeksByCourse: parsedCourses.map(\.sourceDisplayWeeks),
+            sourceDisplayWeeksByCourse: sourceDisplayWeeks,
             courses: normalized.courses,
             exams: exams,
             warnings: warnings

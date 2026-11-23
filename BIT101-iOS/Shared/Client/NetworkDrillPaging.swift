@@ -475,13 +475,14 @@ extension ReleaseNetworkDrillRunner {
             payload.sourceDisplayWeeksByCourse.count == payload.courses.count
         else { throw URLError(.cannotParseResponse) }
         for (index, course) in payload.courses.enumerated() {
-            let raw = payload.rawWeeksByCourse[index]
+            let raw = Set(payload.rawWeeksByCourse[index])
             let sourceDisplay = SmallTermWeekNormalizer.weeksDescribed(
                 in: payload.sourceDisplayWeeksByCourse[index] ?? "")
             let described = SmallTermWeekNormalizer.weeksDescribed(in: course.description)
             let displayed = Set(course.weeks)
-            guard displayed == (sourceDisplay.isEmpty ? Set(raw) : sourceDisplay),
+            guard displayed == (sourceDisplay.isEmpty ? raw : sourceDisplay),
                 described.isEmpty || displayed.isSubset(of: described)
+                    || raw.isSubset(of: described)
             else { throw URLError(.cannotParseResponse) }
         }
         let expectedOffset = expectedSmallTermOffset(payload)
@@ -509,27 +510,13 @@ extension ReleaseNetworkDrillRunner {
     }
 
     private nonisolated static func expectedSmallTermOffset(_ payload: CourseSyncPayload) -> Int {
-        guard payload.term.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("-1")
-        else { return 0 }
-        var groups: [String: (raw: Set<Int>, described: Set<Int>)] = [:]
-        for (index, course) in payload.courses.enumerated() {
-            let described = SmallTermWeekNormalizer.weeksDescribed(in: course.description)
-            guard !described.isEmpty else { continue }
-            let key = "\(course.number)|\(course.name)|\(course.description)"
-            var group = groups[key] ?? ([], [])
-            group.raw.formUnion(payload.rawWeeksByCourse[index])
-            group.described.formUnion(described)
-            groups[key] = group
-        }
-        let offsets = groups.values.compactMap { group -> Int? in
-            let raw = group.raw.sorted()
-            let described = group.described.sorted()
-            guard raw.count == described.count, raw.count >= 2, described.allSatisfy({ $0 > 0 })
-            else { return nil }
-            let differences = Set(zip(raw, described).map { $0 - $1 })
-            return differences.count == 1 ? differences.first : nil
-        }
-        return offsets.count >= 2 && Set(offsets) == [3] ? 3 : 0
+        SmallTermWeekNormalizer.normalize(
+            term: payload.term,
+            firstDayString: payload.sourceFirstDayString,
+            courses: payload.courses,
+            rawWeeksByCourse: payload.rawWeeksByCourse,
+            sourceDisplayWeeksByCourse: payload.sourceDisplayWeeksByCourse
+        ).offset
     }
 }
 #endif

@@ -419,6 +419,57 @@ extension ScheduleFeatureTests {
         #expect(viewModel.courseSnapshot.courses.map(\.weeks) == [[1, 2]])
     }
 
+    @Test(.timeLimit(.minutes(1))) func rescheduledSummaryKeepsSmallTermOffset() async throws {
+        let regular = CourseRecord(
+            id: "regular", term: "2026-2027-1", name: "自动控制理论", teacher: "", classroom: "文萃F404",
+            description: "1-8周 星期二 3-5节 文萃F404", weeks: Array(1...8), weekday: 2,
+            startSection: 3, endSection: 5, campus: "", number: "102063139", credit: 3, hour: 48,
+            type: "", category: "", department: "")
+        let rescheduledMain = CourseRecord(
+            id: "fluid-wed", term: "2026-2027-1", name: "流体传动及控制基础", teacher: "",
+            classroom: "理学C1-106",
+            description: "4-15周 星期三 第8节-第9节 理学C1-106,12周 星期六 第8节-第9节 综教B304",
+            weeks: Array(1...12), weekday: 3, startSection: 8, endSection: 9, campus: "",
+            number: "100063145", credit: 2, hour: 32, type: "", category: "", department: "")
+        let rescheduledMakeup = CourseRecord(
+            id: "fluid-sat", term: "2026-2027-1", name: "流体传动及控制基础", teacher: "",
+            classroom: "综教B304",
+            description: "4-15周 星期三 第8节-第9节 理学C1-106,12周 星期六 第8节-第9节 综教B304",
+            weeks: [9], weekday: 6, startSection: 8, endSection: 9, campus: "",
+            number: "100063145", credit: 2, hour: 32, type: "", category: "", department: "")
+        let normalized = SmallTermWeekNormalizer.normalize(
+            term: "2026-2027-1", firstDayString: "2026-08-31",
+            courses: [regular, rescheduledMain, rescheduledMakeup],
+            rawWeeksByCourse: [Array(4...11), Array(4...15), [12]],
+            sourceDisplayWeeksByCourse: ["1-8周", "1-12周", "9周"])
+        #expect(normalized.offset == 3)
+        #expect(normalized.firstDayString == "2026-09-21")
+
+        var stale = ScheduleCache()
+        stale.currentTerm = "2026-2027-1"
+        stale.courseData.store(
+            TermScheduleSnapshot(
+                term: "2026-2027-1", firstDayString: "2026-08-31",
+                courses: normalized.courses, exams: [], updatedAt: Date(timeIntervalSince1970: 1),
+                hasSmallTerm: false))
+        let repository = ScheduleRepository(
+            session: { AppStorageSession(accountIdentifier: "rescheduled-offset") },
+            load: { _ in .loaded(stale) }, save: { cache, _, _ in stale = cache })
+        let service = ModuleScheduleService()
+        service.payload = CourseSyncPayload(
+            term: "2026-2027-1", firstDayString: normalized.firstDayString,
+            sourceFirstDayString: "2026-08-31", normalizationOffset: normalized.offset,
+            rawWeeksByCourse: [Array(4...11), Array(4...15), [12]],
+            sourceDisplayWeeksByCourse: ["1-8周", "1-12周", "9周"],
+            courses: normalized.courses, exams: [])
+        let viewModel = makeViewModel(
+            repository: repository, actions: ModuleSchedulePlatformActions(), service: service)
+        await viewModel.loadIfNeeded()
+        await viewModel.syncSelectedTerm()
+        #expect(viewModel.settingsSnapshot.firstDayString == "2026-09-21")
+        #expect(viewModel.notice == nil)
+    }
+
     @Test func networkNoticeUsesInjectedContext() {
         let session = AppStorageSession(accountIdentifier: "feature-notice-test")
         let repository = ScheduleRepository(

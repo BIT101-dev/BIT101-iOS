@@ -292,19 +292,26 @@ struct ReleaseNetworkDrillLifecycleTests {
             ]
         }
         rows.append([
+            "KCH": "rescheduled", "KCM": "调课课程", "SKXQ": 4, "KSJC": 1, "JSJC": 2,
+            "SKZC": String(repeating: "0", count: rawOffset) + "11", "ZCMC": "1-2周",
+            "YPSJDD": "\(rawOffset + 1)-\(rawOffset + 2)周 星期四 第1节-第2节 综教B304",
+        ])
+        rows.append([
             "KCH": "ordinary", "KCM": "普通课程", "SKXQ": 3, "KSJC": 1, "JSJC": 2,
-            "SKZC": "11", "ZCMC": "1-2周", "YPSJDD": "",
+            "SKZC": String(repeating: "0", count: rawOffset) + "11", "ZCMC": "1-2周", "YPSJDD": "",
         ])
         let data = try JSONSerialization.data(withJSONObject: [
             "datas": ["cxxszhxqkb": ["rows": rows]]
         ])
         let response = try JSONDecoder().decode(CourseResponse.self, from: data)
         let rawWeeks = response.parsedCourses.map(\.rawWeeks)
+        let sourceDisplayWeeks = response.parsedCourses.map(\.sourceDisplayWeeks)
         #expect(
-            response.courseRecords.count == 3 && response.courseRecords.last?.description == "")
+            response.courseRecords.count == 4 && response.courseRecords.last?.description == "")
         let normalized = SmallTermWeekNormalizer.normalize(
             term: "2026-2027-1", firstDayString: "2026-09-07",
-            courses: response.courseRecords, rawWeeksByCourse: rawWeeks)
+            courses: response.courseRecords, rawWeeksByCourse: rawWeeks,
+            sourceDisplayWeeksByCourse: sourceDisplayWeeks)
         let expectedOffset = rawOffset == 3 ? 3 : 0
         #expect(normalized.offset == expectedOffset)
         #expect(normalized.firstDayString == (rawOffset == 3 ? "2026-09-28" : "2026-09-07"))
@@ -312,7 +319,7 @@ struct ReleaseNetworkDrillLifecycleTests {
             term: "2026-2027-1", firstDayString: normalized.firstDayString,
             sourceFirstDayString: "2026-09-07", normalizationOffset: normalized.offset,
             rawWeeksByCourse: rawWeeks,
-            sourceDisplayWeeksByCourse: response.datas.cxxszhxqkb.rows.map(\.displayWeeks),
+            sourceDisplayWeeksByCourse: sourceDisplayWeeks,
             courses: normalized.courses, exams: [])
         try ReleaseNetworkDrillRunner.validateCourseSyncPayload(payload)
         let inconsistent = CourseSyncPayload(
