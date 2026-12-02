@@ -30,7 +30,8 @@ extension ScoreViewModel {
 
     func updateFilterOptions() {
         availableTerms = uniqueFilterValues(
-            from: rows.map(\.term) + Array(cachedCoursesByTerm.keys).sorted())
+            from: rows.map(\.term) + labItems.map(\.term) + Array(cachedCoursesByTerm.keys).sorted()
+        )
         availableCourseTypes = uniqueFilterValues(
             from: rows.map(\.courseType)
                 .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })

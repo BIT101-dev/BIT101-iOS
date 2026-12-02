@@ -4,12 +4,17 @@ import Foundation
 /// 日程状态机使用的学校系统能力；账号数据归仓库，UI 状态归各子功能。
 public protocol ScheduleCourseServicing {
     func syncCourses(term: String?) async throws -> CourseSyncPayload
+    func fetchTermCourses(term: String) async throws -> [CourseRecord]?
     func fetchAvailableTerms() async throws -> [String]
     func submitTeachingCode(
         _ code: String,
         for challenge: BITLoginAuthenticationChallenge
     ) async throws
     func fetchCurrentTermOnly() async throws -> String
+}
+
+extension ScheduleCourseServicing {
+    public func fetchTermCourses(term: String) async throws -> [CourseRecord]? { nil }
 }
 
 public typealias DDLSyncSourceDelivery = @MainActor @Sendable (DDLSyncPayload) async throws -> Void

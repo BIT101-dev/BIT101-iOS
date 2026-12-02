@@ -1,5 +1,34 @@
 import Foundation
 
+/// 实验课排课系统返回的单条实验分项成绩。
+public nonisolated struct ScoreLabItem: Codable, Hashable, Identifiable, Sendable {
+    public let id: String
+    public let term: String
+    public let courseNumber: String
+    public let courseName: String
+    public let projectName: String
+    public let scoreText: String
+    public let remark: String
+
+    public init(
+        id: String,
+        term: String,
+        courseNumber: String,
+        courseName: String,
+        projectName: String,
+        scoreText: String,
+        remark: String = ""
+    ) {
+        self.id = id
+        self.term = term
+        self.courseNumber = courseNumber
+        self.courseName = courseName
+        self.projectName = projectName
+        self.scoreText = scoreText
+        self.remark = remark
+    }
+}
+
 /// 成绩页面消费的学校课程摘要，由应用组合层投影。
 public nonisolated struct ScoreCourseSummary: Identifiable, Hashable, Sendable {
     public let id: String
@@ -15,6 +44,7 @@ public nonisolated struct ScoreCourseSummary: Identifiable, Hashable, Sendable {
     public let scheduleText: String
     public let weeksText: String
     public let hourText: String
+    public let labItems: [ScoreLabItem]
 
     public init(
         id: String,
@@ -29,7 +59,8 @@ public nonisolated struct ScoreCourseSummary: Identifiable, Hashable, Sendable {
         creditText: String,
         scheduleText: String,
         weeksText: String,
-        hourText: String
+        hourText: String,
+        labItems: [ScoreLabItem] = []
     ) {
         self.id = id
         self.term = term
@@ -44,6 +75,7 @@ public nonisolated struct ScoreCourseSummary: Identifiable, Hashable, Sendable {
         self.scheduleText = scheduleText
         self.weeksText = weeksText
         self.hourText = hourText
+        self.labItems = labItems
     }
 }
 
@@ -473,10 +505,15 @@ public nonisolated enum ScoreSortOrder: String, CaseIterable, Identifiable, Send
 /// 成绩 iCloud 同步快照，保留详细字段和本地新鲜度，使新设备直接复用已有数据。
 public nonisolated struct ScoreCacheSyncPayload: Codable, Equatable, Sendable {
     public var rows: [ScoreRow]
+    public var labItems: [ScoreLabItem]?
     public var updatedAt: Date?
     public var detailedUpdatedAt: Date?
-    public init(rows: [ScoreRow], updatedAt: Date?, detailedUpdatedAt: Date?) {
+    public init(
+        rows: [ScoreRow], labItems: [ScoreLabItem]? = nil,
+        updatedAt: Date?, detailedUpdatedAt: Date?
+    ) {
         self.rows = rows
+        self.labItems = labItems
         self.updatedAt = updatedAt
         self.detailedUpdatedAt = detailedUpdatedAt
     }
@@ -485,16 +522,21 @@ public nonisolated struct ScoreCacheSyncPayload: Codable, Equatable, Sendable {
 /// 成绩本地快照，把行数据和新鲜度时间放在同一个原子文件中。
 public nonisolated struct ScoreCacheSnapshot: Codable, Sendable {
     public var rows: [ScoreRow]?
+    public var labItems: [ScoreLabItem]?
     public var updatedAt: Date?
     public var detailedUpdatedAt: Date?
 
-    public init(rows: [ScoreRow]? = nil, updatedAt: Date? = nil, detailedUpdatedAt: Date? = nil) {
+    public init(
+        rows: [ScoreRow]? = nil, labItems: [ScoreLabItem]? = nil,
+        updatedAt: Date? = nil, detailedUpdatedAt: Date? = nil
+    ) {
         self.rows = rows
+        self.labItems = labItems
         self.updatedAt = updatedAt
         self.detailedUpdatedAt = detailedUpdatedAt
     }
 
     public var containsData: Bool {
-        rows != nil || updatedAt != nil || detailedUpdatedAt != nil
+        rows != nil || labItems != nil || updatedAt != nil || detailedUpdatedAt != nil
     }
 }

@@ -54,6 +54,21 @@ public struct ScoreService {
         }
     }
 
+    private struct TeachingCookieRequest: Encodable {
+        let username: String?
+        let password: String?
+        let challengeID: String?
+
+        enum CodingKeys: String, CodingKey {
+            case username, password
+            case challengeID = "challenge_id"
+        }
+    }
+
+    private nonisolated struct TeachingCookieResponse: Decodable, Sendable {
+        let data: [String: String]
+    }
+
     private nonisolated struct ScoreResponse: Decodable, Sendable {
         let msg: String?
         let data: [[String]]
@@ -61,6 +76,7 @@ public struct ScoreService {
 
     private let nativeAuthenticator: (any SchoolServiceAuthenticating)?
     private let nativeHTTPClient: HTTPClient
+    private let teachingCenterHTTPClient: HTTPClient?
     private let nativeQueries = NativeSchoolScoreQueries()
     private let credentials: any SchoolCredentialsProviding
     private let httpClient: HTTPClient
@@ -78,10 +94,12 @@ public struct ScoreService {
         endpointBaseURL: URL,
         transcriptLimits: TrustedTranscriptResourceLimits = .init(),
         nativeAuthenticator: (any SchoolServiceAuthenticating)? = nil,
-        nativeHTTPClient: HTTPClient? = nil
+        nativeHTTPClient: HTTPClient? = nil,
+        teachingCenterHTTPClient: HTTPClient? = nil
     ) {
         self.nativeAuthenticator = nativeAuthenticator
         self.nativeHTTPClient = nativeHTTPClient ?? httpClient
+        self.teachingCenterHTTPClient = teachingCenterHTTPClient
         self.credentials = credentials
         self.httpClient = httpClient
         self.sensitiveHTTPClient = sensitiveHTTPClient
@@ -189,6 +207,123 @@ public struct ScoreService {
             }
         }
         return try await finishAuthentication(challenge, detail: detail)
+    }
+
+    /// 读取教学中心实验课排课下的实验分项成绩。
+    public func fetchLabScores() async throws -> [ScoreLabItem] {
+        guard let teachingClient = teachingCenterHTTPClient else { return [] }
+        if let nativeAuthenticator {
+            let owner = credentials.schoolSessionIdentity
+            do {
+                return try await fetchNativeLabScores(
+                    nativeAuthenticator, client: teachingClient, owner: owner)
+            } catch {
+                try validateOwner(owner)
+                if TaskCancellation.matches(error) || SchoolServiceFailure.from(error) != nil {
+                    throw error
+                }
+            }
+        }
+        return try await fetchRelayLabScores()
+    }
+
+    private func fetchNativeLabScores(
+        _ authenticator: any SchoolServiceAuthenticating,
+        client: HTTPClient,
+        owner: SchoolSessionIdentity
+    ) async throws -> [ScoreLabItem] {
+        func runOnce() async throws -> [ScoreLabItem] {
+            let session = try await authenticator.authenticate(.teachingCenter)
+            try validateOwner(owner)
+            guard session.owner == owner else { throw CancellationError() }
+            return try await LabScoreReader(
+                client: client,
+                validate: { try validateOwner(owner) },
+                deadline: .now.advanced(by: .seconds(Self.authenticationWaitSeconds)),
+                explicitCookieHeader: nil
+            ).fetch(baseURL: session.baseURL)
+        }
+        do {
+            return try await runOnce()
+        } catch SchoolServiceFailure.sessionExpired {
+            try validateOwner(owner)
+            return try await runOnce()
+        }
+    }
+
+    private func fetchRelayLabScores() async throws -> [ScoreLabItem] {
+        try await credentials.prepareSchoolCredentials()
+        let owner = credentials.schoolSessionIdentity
+        let studentID = credentials.currentStudentID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let password = credentials.currentPassword
+        guard !studentID.isEmpty, !password.isEmpty else {
+            throw ScoreServiceError.missingCredentials
+        }
+        let cookieHeader = try await requestRelayTeachingCookies(
+            body: TeachingCookieRequest(username: studentID, password: password, challengeID: nil),
+            authorization: nil,
+            owner: owner
+        )
+        return try await LabScoreReader(
+            client: sensitiveHTTPClient,
+            validate: { try validateOwner(owner) },
+            deadline: .now.advanced(by: .seconds(Self.authenticationWaitSeconds)),
+            explicitCookieHeader: cookieHeader
+        ).fetch(baseURL: SchoolServiceTarget.teachingCenterWebVPNURL)
+    }
+
+    private func requestRelayTeachingCookies(
+        body: TeachingCookieRequest,
+        authorization: String?,
+        owner: SchoolSessionIdentity
+    ) async throws -> String {
+        var request = URLRequest(url: endpointBaseURL.appending(path: "api/jxzxehall/cookies"))
+        request.timeoutInterval = Self.authenticationWaitSeconds
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let authorization {
+            request.setValue("Bearer \(authorization)", forHTTPHeaderField: "Authorization")
+        }
+        request.httpBody = try JSONEncoder().encode(body)
+        let wire = try await send(request, owner: owner)
+        if wire.response.statusCode == 202 {
+            guard authorization == nil else {
+                throw ScoreServiceError.challengeInvalid("教学中心会话再次要求认证，请重试。")
+            }
+            let envelope = try await decodedEnvelope(wire)
+            guard let token = envelope.detail.accessToken, !token.isEmpty else {
+                throw ScoreServiceError.invalidResponse
+            }
+            let challenge = try await waitUntilActionable(
+                envelope.detail, accessToken: token, owner: owner)
+            if challenge.requiresVerification {
+                throw ScoreServiceError.secondFactorRequired(challenge)
+            }
+            guard challenge.status == "authenticated" else {
+                throw ScoreServiceError.challengeInvalid(challenge.error ?? "教学中心统一认证失败。")
+            }
+            return try await requestRelayTeachingCookies(
+                body: TeachingCookieRequest(
+                    username: nil, password: nil, challengeID: challenge.challengeID),
+                authorization: challenge.accessToken,
+                owner: owner
+            )
+        }
+        guard (200..<300).contains(wire.response.statusCode) else {
+            throw ScoreServiceError.queryFailed(
+                BITLoginChallengeSupport.errorMessage(from: wire.data) ?? "教学中心统一认证失败。"
+            )
+        }
+        let payload: TeachingCookieResponse = try await wire.validated { data, _ in
+            do {
+                return try JSONDecoder().decode(TeachingCookieResponse.self, from: data)
+            } catch {
+                throw ScoreServiceError.invalidResponse.caused(by: error)
+            }
+        }
+        let pairs = payload.data.map { "\($0.key)=\($0.value)" }.sorted()
+        guard !pairs.isEmpty else { throw ScoreServiceError.invalidResponse }
+        return pairs.joined(separator: "; ")
     }
 
     /// 完成验证，并返回可继续查询简略及详细成绩的 challenge 状态。

@@ -187,6 +187,7 @@ SERVICE_CAPABILITY_RULES: dict[
     "MediaKit.MediaEnvironment": ("network", {"verifyRemoteImage": "network"}),
     "MediaKit.CachedRemoteImageLoader": ("network", {}),
     "MediaKit.CachedRemoteImageStore": ("network", {}),
+    "ScoreInfrastructure.LabScoreReader": ("network", {"fetch": "network"}),
     "ScoreInfrastructure.NativeSchoolScoreReader": ("network", {"fetch": "network"}),
     "ScoreInfrastructure.ScoreService": ("network", {}),
     "ClientCore.NativeSchoolAuthenticator": (
@@ -337,6 +338,7 @@ SERVICE_CAPABILITY_RULES: dict[
 EXPLICIT_CAPABILITY_METHODS: dict[str, frozenset[str]] = {
     "MediaKit.CachedRemoteImageLoader": frozenset({"load"}),
     "MediaKit.CachedRemoteImageStore": frozenset({"image", "loadImage"}),
+    "ScoreInfrastructure.LabScoreReader": frozenset({"fetch"}),
     "ScoreInfrastructure.NativeSchoolScoreReader": frozenset({"fetch"}),
     ("BIT101-iOS.BIT101APIClient"): frozenset(
         SERVICE_CAPABILITY_RULES[("BIT101-iOS.BIT101APIClient")][1]

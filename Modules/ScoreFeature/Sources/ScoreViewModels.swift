@@ -17,6 +17,8 @@ nonisolated enum ScorePersistenceError: LocalizedError {
 @Observable public final class ScoreViewModel {
     /// 全量成绩数据。
     var rows: [ScoreRow] = [] { didSet { invalidateProjection() } }
+    /// 实验课排课系统返回的全量实验分项成绩。
+    var labItems: [ScoreLabItem] = []
     /// 页面加载状态。
     var state: ScoreLoadState = .idle
     /// 当前可选学期列表。
@@ -81,7 +83,9 @@ nonisolated enum ScorePersistenceError: LocalizedError {
     let currentScoreCacheSession: @MainActor () -> AppStorageSession
     let loadScheduleCourses: @MainActor (AppStorageSession) async -> [String: [ScoreCourseSummary]]
     var isRefreshing: Bool { refreshPhase.isSyncing }
-    var hasContent: Bool { !rows.isEmpty || (hasCachedSnapshot && state == .loaded) }
+    var hasContent: Bool {
+        !rows.isEmpty || !labItems.isEmpty || (hasCachedSnapshot && state == .loaded)
+    }
     public var needsInitialScoreSync: Bool {
         !hasCachedSnapshot && !needsStorageRecovery && verificationChallenge == nil
             && !isRecoveringStorage && attemptedInitialSyncGeneration != accountGeneration
@@ -210,6 +214,7 @@ nonisolated enum ScorePersistenceError: LocalizedError {
         cancelActiveRequest = nil
         activeRequestID = nil
         rows = []
+        labItems = []
         state = .idle
         availableTerms = []
         availableCourseTypes = []

@@ -36,8 +36,10 @@ extension ScoreViewModel {
         }
         guard isCurrent(session, generation: generation) else { return }
         let cachedRows = cachedSnapshot?.rows
+        let cachedLabItems = cachedSnapshot?.labItems
         let comparisonRows = cachedRows ?? (hasCachedSnapshot ? rows : nil)
         let previousRows = rows.isEmpty ? cachedRows ?? [] : rows
+        let previousLabItems = labItems.isEmpty ? cachedLabItems ?? [] : labItems
         let briefTask = Task { @MainActor [service = self.service] in
             try await service.fetchScores(detail: false, authenticatedBy: challenge)
         }
@@ -45,24 +47,48 @@ extension ScoreViewModel {
         guard isCurrent(session, generation: generation) else { return }
         let availableRows = ScoreRowComparison.retainingDetailedFields(
             briefRows, from: previousRows)
-        applyRows(availableRows)
+        applyRows(availableRows, labItems: previousLabItems)
 
         refreshPhase = .details
         syncStatusText = "同步详细信息中"
         let detailedRowsTask = Task { @MainActor [service = self.service] in
-            try await service.fetchScores(
-                detail: true,
-                authenticatedBy: challenge
-            )
+            let scoresTask = Task { @MainActor in
+                try await service.fetchScores(detail: true, authenticatedBy: challenge)
+            }
+            let labsTask = Task { @MainActor () throws -> [ScoreLabItem]? in
+                do { return try await service.fetchLabScores() } catch {
+                    if TaskCancellation.matches(error) { throw error }
+                    return nil
+                }
+            }
+            defer {
+                scoresTask.cancel()
+                labsTask.cancel()
+            }
+            return try await withTaskCancellationHandler {
+                let detailed = try await scoresTask.value
+                let fetchedLabs = try await labsTask.value
+                return (detailed, fetchedLabs)
+            } onCancel: {
+                scoresTask.cancel()
+                labsTask.cancel()
+            }
         }
         do {
-            let detailedRows = try await awaitTrackedRequest(detailedRowsTask)
+            let (detailedRows, fetchedLabItems) = try await awaitTrackedRequest(detailedRowsTask)
             guard isCurrent(session, generation: generation) else { return }
+            let resolvedLabItems = fetchedLabItems ?? previousLabItems
+            let comparisonLabItems = cachedLabItems ?? (hasCachedSnapshot ? labItems : nil)
+            let labsAreIdentical =
+                fetchedLabItems == nil
+                || (fetchedLabItems ?? []) == (comparisonLabItems ?? [])
             let scoresAreIdentical =
-                comparisonRows.map { ScoreRowComparison.rowsMatch(detailedRows, $0) } ?? false
-            applyRows(detailedRows)
+                (comparisonRows.map { ScoreRowComparison.rowsMatch(detailedRows, $0) } ?? false)
+                && labsAreIdentical
+            applyRows(detailedRows, labItems: resolvedLabItems)
             let updatedAt = try await saveCurrentRows(
-                detailedRows, detail: true, session: session, generation: generation)
+                detailedRows, labItems: fetchedLabItems, detail: true,
+                session: session, generation: generation)
             guard isCurrent(session, generation: generation) else { return }
             guard let updatedAt else {
                 needsStorageRecovery = true
@@ -76,16 +102,19 @@ extension ScoreViewModel {
         } catch {
             guard isCurrent(session, generation: generation) else { return }
             if TaskCancellation.matches(error) {
-                if !previousRows.isEmpty { applyRows(previousRows) }
+                if !previousRows.isEmpty || !previousLabItems.isEmpty {
+                    applyRows(previousRows, labItems: previousLabItems)
+                }
                 throw error
             }
             if error is ScorePersistenceError { throw error }
             if let partial = error as? PartialScoreResult {
                 let available = ScoreRowComparison.retainingDetailedFields(
                     partial.rows, from: previousRows)
-                applyRows(available)
+                applyRows(available, labItems: previousLabItems)
                 let updatedAt = try await saveCurrentRows(
-                    available, detail: false, session: session, generation: generation)
+                    available, labItems: nil, detail: false,
+                    session: session, generation: generation)
                 guard isCurrent(session, generation: generation) else { return }
                 guard let updatedAt else {
                     needsStorageRecovery = true
@@ -99,12 +128,13 @@ extension ScoreViewModel {
                 ScoreRowComparison.briefRowsMatchCache(briefRows, cachedRows: cachedRows)
             {
                 // 简略成绩保持一致时，详细刷新失败会继续使用缓存中的完整字段。
-                applyRows(cachedRows)
+                applyRows(cachedRows, labItems: previousLabItems)
                 lastUpdatedAt = cachedSnapshot?.updatedAt
                 hasCachedSnapshot = true
             } else {
                 let updatedAt = try await saveCurrentRows(
-                    availableRows, detail: false, session: session, generation: generation)
+                    availableRows, labItems: nil, detail: false,
+                    session: session, generation: generation)
                 guard isCurrent(session, generation: generation) else { return }
                 guard let updatedAt else {
                     needsStorageRecovery = true
@@ -171,9 +201,23 @@ extension ScoreViewModel {
         summaryProjection = nil
     }
 
-    /// 根据本机已缓存的同学期课表，估算仍未出分的去重课程数。
+    func labItems(for row: ScoreRow) -> [ScoreLabItem] {
+        let rowTerm = normalizedFilterValue(row.term)
+        let rowNumber = normalizedCourseIdentity(row.courseNumber)
+        let rowName = normalizedCourseIdentity(row.courseName)
+        return labItems.filter { item in
+            guard normalizedFilterValue(item.term) == rowTerm else { return false }
+            let itemNumber = normalizedCourseIdentity(item.courseNumber)
+            if !rowNumber.isEmpty, !itemNumber.isEmpty {
+                return rowNumber == itemNumber
+            }
+            return !rowName.isEmpty && rowName == normalizedCourseIdentity(item.courseName)
+        }
+    }
+
+    /// 根据本机已缓存课表与实验分项成绩，汇总尚未发布总评成绩的去重课程。
     ///
-    /// 对应学期缓存缺失时返回 `nil`，页面据此区分未知状态与 0。
+    /// 所选学期均缺少课表缓存且无实验分项记录时返回 `nil`，页面据此区分未知状态与 0。
     func calculatePendingCourses() -> [ScoreCourseSummary]? {
         let scoreTerms = selectedTerms
         guard !scoreTerms.isEmpty else { return nil }
@@ -186,46 +230,35 @@ extension ScoreViewModel {
             result[normalizedTerm, default: []].append(contentsOf: entry.value)
         }
         let coveredTerms = scoreTerms.filter { cachedCoursesByTerm[$0] != nil }
-        guard coveredTerms.count == scoreTerms.count else { return nil }
-        guard availableCourseTypes.isEmpty || !selectedCourseTypes.isEmpty else { return [] }
-
-        var scoredNumbers = Set<String>()
-        var scoredNames = Set<String>()
-        var scoredNamesWithoutNumbers = Set<String>()
-        for row in rows {
-            let term = normalizedFilterValue(row.term)
-            guard !term.isEmpty else { continue }
-            let number = normalizedCourseIdentity(row.courseNumber)
-            let name = normalizedCourseIdentity(row.courseName)
-            if !number.isEmpty {
-                scoredNumbers.insert("\(term)|\(number)")
-            }
-            if !name.isEmpty {
-                let identity = "\(term)|\(name)"
-                scoredNames.insert(identity)
-                if number.isEmpty {
-                    scoredNamesWithoutNumbers.insert(identity)
-                }
-            }
+        guard availableCourseTypes.isEmpty || !selectedCourseTypes.isEmpty else {
+            return coveredTerms.count == scoreTerms.count ? [] : nil
         }
+
+        let scored = scoredCourseIdentities()
+        let labProjectsByTerm = labProjectIdentitiesByTerm()
         var pendingByIdentity: [String: ScoreCourseSummary] = [:]
 
         for term in coveredTerms {
+            let labProjects = labProjectsByTerm[term] ?? []
             for course in cachedCoursesByTerm[term] ?? [] {
+                guard !isLabSubSession(course, labProjects: labProjects) else { continue }
                 guard matchesSelectedCourseType(course.type) else { continue }
                 let number = normalizedCourseIdentity(course.number)
                 let name = normalizedCourseIdentity(course.name)
-                let hasScore =
-                    (!number.isEmpty && scoredNumbers.contains("\(term)|\(number)"))
-                    || (!name.isEmpty
-                        && (number.isEmpty ? scoredNames : scoredNamesWithoutNumbers).contains(
-                            "\(term)|\(name)"))
-                guard !hasScore else { continue }
-
+                guard !scored.containsCourse(term: term, number: number, name: name) else {
+                    continue
+                }
                 guard !name.isEmpty || !number.isEmpty else { continue }
                 let identity = !number.isEmpty ? "\(term)|n|\(number)" : "\(term)|t|\(name)"
                 pendingByIdentity[identity] = pendingByIdentity[identity] ?? course
             }
+        }
+
+        appendUnscoredLabCourses(
+            to: &pendingByIdentity, selectedTerms: scoreTerms, scored: scored)
+
+        if pendingByIdentity.isEmpty, coveredTerms.count < scoreTerms.count {
+            return nil
         }
         return pendingByIdentity.values.sorted { lhs, rhs in
             let termOrder = lhs.term.localizedStandardCompare(rhs.term)
@@ -234,6 +267,118 @@ extension ScoreViewModel {
             }
             return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
         }
+    }
+
+    private struct ScoredIdentities {
+        var numbers = Set<String>()
+        var names = Set<String>()
+        var namesWithoutNumbers = Set<String>()
+
+        func containsCourse(term: String, number: String, name: String) -> Bool {
+            if !number.isEmpty, numbers.contains("\(term)|\(number)") { return true }
+            guard !name.isEmpty else { return false }
+            let target = number.isEmpty ? names : namesWithoutNumbers
+            return target.contains("\(term)|\(name)")
+        }
+    }
+
+    private func scoredCourseIdentities() -> ScoredIdentities {
+        var result = ScoredIdentities()
+        for row in rows {
+            let term = normalizedFilterValue(row.term)
+            guard !term.isEmpty else { continue }
+            let number = normalizedCourseIdentity(row.courseNumber)
+            let name = normalizedCourseIdentity(row.courseName)
+            if !number.isEmpty { result.numbers.insert("\(term)|\(number)") }
+            if !name.isEmpty {
+                let identity = "\(term)|\(name)"
+                result.names.insert(identity)
+                if number.isEmpty { result.namesWithoutNumbers.insert(identity) }
+            }
+        }
+        return result
+    }
+
+    private func labProjectIdentitiesByTerm() -> [String: Set<String>] {
+        var result: [String: Set<String>] = [:]
+        for item in labItems {
+            let term = normalizedFilterValue(item.term)
+            let project = normalizedCourseIdentity(item.projectName)
+            guard !term.isEmpty, !project.isEmpty else { continue }
+            result[term, default: []].insert(project)
+        }
+        return result
+    }
+
+    private func appendUnscoredLabCourses(
+        to pendingByIdentity: inout [String: ScoreCourseSummary],
+        selectedTerms: Set<String>,
+        scored: ScoredIdentities
+    ) {
+        var groupedOrder: [String] = []
+        var groupedItems: [String: [ScoreLabItem]] = [:]
+        for item in labItems {
+            let term = normalizedFilterValue(item.term)
+            guard selectedTerms.contains(term) else { continue }
+            let number = normalizedCourseIdentity(item.courseNumber)
+            let name = normalizedCourseIdentity(item.courseName)
+            guard !number.isEmpty || !name.isEmpty else { continue }
+            guard !scored.containsCourse(term: term, number: number, name: name) else { continue }
+            let identity = !number.isEmpty ? "\(term)|n|\(number)" : "\(term)|t|\(name)"
+            if groupedItems[identity] == nil { groupedOrder.append(identity) }
+            groupedItems[identity, default: []].append(item)
+        }
+        for identity in groupedOrder {
+            guard let items = groupedItems[identity], let first = items.first else { continue }
+            if let existing = pendingByIdentity[identity] {
+                pendingByIdentity[identity] = ScoreCourseSummary(
+                    id: existing.id, term: existing.term, name: existing.name,
+                    number: existing.number, type: existing.type, teacher: existing.teacher,
+                    classroom: existing.classroom, campus: existing.campus,
+                    description: existing.description, creditText: existing.creditText,
+                    scheduleText: existing.scheduleText, weeksText: existing.weeksText,
+                    hourText: existing.hourText, labItems: items)
+            } else if matchesSelectedCourseType("") {
+                pendingByIdentity[identity] = ScoreCourseSummary(
+                    id: "lab:\(identity)", term: first.term, name: first.courseName,
+                    number: first.courseNumber, type: "", teacher: "", classroom: "", campus: "",
+                    description: "", creditText: "-", scheduleText: "-", weeksText: "-",
+                    hourText: "-", labItems: items)
+            }
+        }
+    }
+
+    private func isLabSubSession(
+        _ course: ScoreCourseSummary,
+        labProjects: Set<String>
+    ) -> Bool {
+        guard course.number.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return false
+        }
+        let stripped = normalizedCourseIdentity(strippingTrailingGroupTag(course.name))
+        if !stripped.isEmpty, labProjects.contains(stripped) {
+            return true
+        }
+        let trimmedType = course.type.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmedType.isEmpty && course.creditText == "-"
+            && strippingTrailingGroupTag(course.name)
+                != course.name.trimmingCharacters(
+                    in: .whitespacesAndNewlines)
+    }
+
+    private func strippingTrailingGroupTag(_ rawName: String) -> String {
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasSuffix("]"), let openIndex = trimmed.lastIndex(of: "["),
+            openIndex > trimmed.startIndex
+        else { return trimmed }
+        let tagStart = trimmed.index(after: openIndex)
+        let tagEnd = trimmed.index(before: trimmed.endIndex)
+        guard tagStart <= tagEnd else { return trimmed }
+        let tag = trimmed[tagStart..<tagEnd]
+        guard (1...8).contains(tag.count),
+            tag.allSatisfy({ $0.isNumber || $0.isASCII && $0.isLetter })
+        else { return trimmed }
+        return String(trimmed[..<openIndex]).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// 所选学期尚未出分的课程数。
@@ -315,8 +460,12 @@ extension ScoreViewModel {
             !isRefreshing, !isSubmittingVerificationCode, verificationChallenge == nil
         else { return }
         didRestoreCachedRows = true
-        guard let snapshot, let rows = snapshot.rows,
-            !rows.isEmpty || snapshot.updatedAt != nil || snapshot.detailedUpdatedAt != nil
+        let cachedLabItems = snapshot?.labItems ?? []
+        let cachedRows = snapshot?.rows ?? []
+        guard let snapshot,
+            snapshot.rows != nil || snapshot.labItems != nil,
+            !cachedRows.isEmpty || !cachedLabItems.isEmpty || snapshot.updatedAt != nil
+                || snapshot.detailedUpdatedAt != nil
         else {
             hasCachedSnapshot = false
             state = .idle
@@ -324,7 +473,7 @@ extension ScoreViewModel {
         }
         hasCachedSnapshot = true
         lastUpdatedAt = snapshot.updatedAt
-        applyRows(rows)
+        applyRows(cachedRows, labItems: cachedLabItems)
     }
 
     /// iCloud 成绩缓存到达时立即刷新当前页面，页面继续使用本地缓存数据。
@@ -346,16 +495,19 @@ extension ScoreViewModel {
             presentCacheReadFailure(error)
             return
         }
+        let cachedRows = snapshot?.rows ?? []
+        let cachedLabItems = snapshot?.labItems ?? []
         guard let snapshot, isCurrent(session, generation: generation),
             presentation == presentationGeneration,
             !isRefreshing, !isSubmittingVerificationCode, verificationChallenge == nil,
-            let cachedRows = snapshot.rows,
-            !cachedRows.isEmpty || snapshot.updatedAt != nil || snapshot.detailedUpdatedAt != nil
+            snapshot.rows != nil || snapshot.labItems != nil,
+            !cachedRows.isEmpty || !cachedLabItems.isEmpty || snapshot.updatedAt != nil
+                || snapshot.detailedUpdatedAt != nil
         else { return }
         didRestoreCachedRows = true
         hasCachedSnapshot = true
         lastUpdatedAt = snapshot.updatedAt
-        applyRows(cachedRows)
+        applyRows(cachedRows, labItems: cachedLabItems)
     }
 
     func presentCacheReadFailure(_ error: Error) {
@@ -377,9 +529,10 @@ extension ScoreViewModel {
     }
 
     /// 应用一份成绩列表，并同步筛选项。
-    func applyRows(_ newRows: [ScoreRow]) {
+    func applyRows(_ newRows: [ScoreRow], labItems newLabItems: [ScoreLabItem]? = nil) {
         presentationGeneration &+= 1
         rows = newRows
+        if let newLabItems { labItems = newLabItems }
         let previousTerms = Set(availableTerms)
         let previousTypes = Set(availableCourseTypes)
         updateFilterOptions()
@@ -413,9 +566,11 @@ extension ScoreViewModel {
         presentationGeneration &+= 1
         let presentation = presentationGeneration
         let availableRows = rows
+        let availableLabItems = labItems
         isRecoveringStorage = true
         defer { if isCurrent(session, generation: generation) { isRecoveringStorage = false } }
-        let saved = await cacheStore.recover(rows: availableRows, for: session)
+        let saved = await cacheStore.recover(
+            rows: availableRows, labItems: availableLabItems, for: session)
         guard isCurrent(session, generation: generation), presentation == presentationGeneration
         else { return }
         guard let saved else {
@@ -430,7 +585,7 @@ extension ScoreViewModel {
         needsStorageRecovery = false
         didRestoreCachedRows = true
         isRecoveringStorage = false
-        if availableRows.isEmpty {
+        if availableRows.isEmpty && availableLabItems.isEmpty {
             lastUpdatedAt = nil
             hasCachedSnapshot = false
             attemptedInitialSyncGeneration = nil
@@ -439,7 +594,7 @@ extension ScoreViewModel {
         } else {
             lastUpdatedAt = saved
             hasCachedSnapshot = true
-            applyRows(availableRows)
+            applyRows(availableRows, labItems: availableLabItems)
         }
     }
 
@@ -448,11 +603,15 @@ extension ScoreViewModel {
     }
 
     func saveCurrentRows(
-        _ rows: [ScoreRow], detail: Bool, session: AppStorageSession, generation: Int
+        _ rows: [ScoreRow], labItems: [ScoreLabItem]?, detail: Bool,
+        session: AppStorageSession, generation: Int
     ) async throws -> Date? {
         let task = Task { @MainActor in
             guard self.isCurrent(session, generation: generation) else { throw CancellationError() }
-            if detail { return await self.cacheStore.saveDetailed(rows: rows, for: session) }
+            if detail {
+                return await self.cacheStore.saveDetailed(
+                    rows: rows, labItems: labItems, for: session)
+            }
             return await self.cacheStore.save(rows: rows, for: session)
         }
         return try await awaitTrackedRequest(task)

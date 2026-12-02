@@ -286,3 +286,39 @@ public nonisolated enum CourseScheduleRowParser {
             .filter { !$0.isWhitespace }
     }
 }
+
+/// 根据学号中的入学年份推导至目标学期的完整在读学期编码列表。
+public nonisolated enum AcademicTermEnrollment {
+    public static func enrolledTerms(studentID: String, throughTerm: String) -> [String] {
+        let trimmedID = studentID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmedID.count == 10, trimmedID.utf8.allSatisfy({ (48...57).contains($0) }) else {
+            return []
+        }
+        let start = trimmedID.index(trimmedID.startIndex, offsetBy: 2)
+        let end = trimmedID.index(start, offsetBy: 4)
+        guard let enrollmentYear = Int(trimmedID[start..<end]),
+            (2000...2100).contains(enrollmentYear)
+        else { return [] }
+
+        let parts = throughTerm.trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3,
+            let targetStartYear = Int(parts[0]),
+            let targetEndYear = Int(parts[1]),
+            let targetSemester = Int(parts[2]),
+            targetEndYear == targetStartYear + 1,
+            (1...2).contains(targetSemester),
+            targetStartYear >= enrollmentYear,
+            targetStartYear - enrollmentYear <= 8
+        else { return [] }
+
+        var terms: [String] = []
+        for year in enrollmentYear...targetStartYear {
+            let maxSemester = year == targetStartYear ? targetSemester : 2
+            for semester in 1...maxSemester {
+                terms.append("\(year)-\(year + 1)-\(semester)")
+            }
+        }
+        return terms
+    }
+}

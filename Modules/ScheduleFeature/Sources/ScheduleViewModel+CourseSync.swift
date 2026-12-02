@@ -5,18 +5,44 @@ extension ScheduleViewModel {
     public func syncCourses(term: String? = nil, showUnchangedNotice: Bool = true) async {
         await courseSyncCoordinator.syncCourses(
             term: term, showUnchangedNotice: showUnchangedNotice, selectTerm: selectTermForSync,
-            applyPayload: applyCourseSyncPayload)
+            applyPayload: applyCourseSyncPayload,
+            missingHistoricalTerms: { [weak self] syncedTerm in
+                guard let self else { return [] }
+                let anchor = self.courseState.currentTerm.trimmingCharacters(
+                    in: .whitespacesAndNewlines)
+                return self.missingEnrolledHistoricalTerms(
+                    throughTerm: anchor.isEmpty ? syncedTerm : anchor)
+            },
+            applyArchivedCourses: applyArchivedTermCourses)
+    }
+
+    private var needsCurrentTermSync: Bool {
+        let term = courseState.currentTerm.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty, let snapshot = courseState.data.schedulesByTerm[term] else {
+            return true
+        }
+        return activeCourseSchedule.firstDay == nil || snapshot.updatedAt <= .distantPast
     }
 
     public var needsAutomaticCourseSync: Bool {
         guard hasLoaded, !isLoadingCache, isCacheWritable, activeCourseSchedule.isPrimary else {
             return false
         }
+        if needsCurrentTermSync { return true }
+        let token = (accountGeneration, repository.recoveryGeneration)
+        let unattempted =
+            attemptedAutomaticCourseSyncToken?.0 != token.0
+            || attemptedAutomaticCourseSyncToken?.1 != token.1
+        guard unattempted else { return false }
         let term = courseState.currentTerm.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !term.isEmpty, let snapshot = courseState.data.schedulesByTerm[term] else {
-            return true
-        }
-        return activeCourseSchedule.firstDay == nil || snapshot.updatedAt <= .distantPast
+        return !missingEnrolledHistoricalTerms(throughTerm: term).isEmpty
+    }
+
+    func missingEnrolledHistoricalTerms(throughTerm: String) -> [String] {
+        let studentID = repository.accountSession.accountIdentifier
+        return AcademicTermEnrollment.enrolledTerms(
+            studentID: studentID, throughTerm: throughTerm
+        ).filter { $0 != throughTerm && courseState.data.schedulesByTerm[$0] == nil }
     }
 
     /// 初次登录或主课表严重失效无法展示时，在可见页面自动尝试同步一次课表。
@@ -51,14 +77,19 @@ extension ScheduleViewModel {
         else { return }
         attemptedAutomaticCourseSyncToken = token
         let generation = accountGeneration
+        let syncPrimaryTerm = needsCurrentTermSync
         await beforeSchoolRequest()
-        guard !Task.isCancelled, accountGeneration == generation, needsAutomaticCourseSync else {
-            return
-        }
+        guard !Task.isCancelled, accountGeneration == generation else { return }
         let term = courseState.currentTerm.trimmingCharacters(in: .whitespacesAndNewlines)
-        let targetTerm =
-            !term.isEmpty && courseState.data.schedulesByTerm[term] != nil ? term : nil
-        await syncCourses(term: targetTerm, showUnchangedNotice: false)
+        if syncPrimaryTerm {
+            let targetTerm =
+                !term.isEmpty && courseState.data.schedulesByTerm[term] != nil ? term : nil
+            await syncCourses(term: targetTerm, showUnchangedNotice: false)
+        } else {
+            let missing = missingEnrolledHistoricalTerms(throughTerm: term)
+            await courseSyncCoordinator.backfillHistoricalTerms(
+                missing, applyArchivedCourses: applyArchivedTermCourses)
+        }
     }
 
     public func loadAvailableTerms() async { await courseSyncCoordinator.loadAvailableTerms() }
@@ -196,6 +227,25 @@ extension ScheduleViewModel {
         for snapshot in removable where courseState.termSchedulesByTerm.count > 2 {
             courseState.data.archive(term: snapshot.term)
         }
+    }
+
+    private func applyArchivedTermCourses(_ entries: [(String, [CourseRecord])]) async {
+        guard isCacheWritable, !entries.isEmpty else { return }
+        let now = Date()
+        var candidate = persistenceSnapshot
+        var storedTerms: [(String, [CourseRecord])] = []
+        for (term, courses) in entries where candidate.courseData.schedulesByTerm[term] == nil {
+            var next = candidate
+            next.courseData.storeArchivedCourses(courses, for: term, updatedAt: now)
+            guard next.hasSupportedCourseSections, next.isValidForPersistence else { continue }
+            candidate = next
+            storedTerms.append((term, courses))
+        }
+        guard !storedTerms.isEmpty else { return }
+        for (term, courses) in storedTerms {
+            courseState.data.storeArchivedCourses(courses, for: term, updatedAt: now)
+        }
+        _ = await persistAndWait()
     }
 
     private func uniqueCourseNames(from rules: [ScheduleCourseRule]) -> [String] {

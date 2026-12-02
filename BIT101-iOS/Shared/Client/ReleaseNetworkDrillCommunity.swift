@@ -344,6 +344,7 @@ extension ReleaseNetworkDrillRunner {
                 expectedParameters: ["XNXQDM": term]
             ) {
                 let payload = try await schedule.syncCourses(term: term)
+                _ = try await schedule.fetchTermCourses(term: term)
                 guard payload.term == term else { throw URLError(.badServerResponse) }
                 try Self.validateCourseSyncPayload(payload)
                 guard payload.courses.contains(where: { !$0.weeks.isEmpty }) else {
@@ -498,6 +499,9 @@ extension ReleaseNetworkDrillRunner {
                 try NetworkDrillPaging.checkScores(brief: briefScores, detailed: detailed)
                 return detailed
             }
+        }
+        _ = await ping(.scoreLab, area: .school, scope: scope) {
+            try await scoreService.fetchLabScores()
         }
 
         await runInParallel([

@@ -26,7 +26,7 @@ nonisolated enum ScoreCacheDiskReadResult: Sendable {
 
 nonisolated enum ScoreCacheMutation: Sendable {
     case rows([ScoreRow])
-    case detailedRows([ScoreRow])
+    case detailedRows([ScoreRow], [ScoreLabItem]?)
     case synced(ScoreCacheSyncPayload, replacing: ScoreCacheSyncPayload?)
 }
 
@@ -119,10 +119,17 @@ public final class ScoreCacheStore: ScoreCacheSynchronizing {
     }
 
     public func recover(rows: [ScoreRow], for session: AppStorageSession) async -> Date? {
+        await recover(rows: rows, labItems: nil, for: session)
+    }
+
+    public func recover(
+        rows: [ScoreRow], labItems: [ScoreLabItem]?, for session: AppStorageSession
+    ) async -> Date? {
         guard !Task.isCancelled, storageOperations.begin() else { return nil }
         defer { storageOperations.finish() }
-        let result = await repository.recover(rows: rows, for: session)
-        return finishWrite(result, for: session, syncPreference: !rows.isEmpty)
+        let result = await repository.recover(rows: rows, labItems: labItems, for: session)
+        let hasEntries = !rows.isEmpty || (labItems?.isEmpty == false)
+        return finishWrite(result, for: session, syncPreference: hasEntries)
     }
 
     @discardableResult
@@ -143,12 +150,19 @@ public final class ScoreCacheStore: ScoreCacheSynchronizing {
     @discardableResult
     public func saveDetailed(rows: [ScoreRow], for session: AppStorageSession? = nil) async -> Date?
     {
+        await saveDetailed(rows: rows, labItems: nil, for: session)
+    }
+
+    @discardableResult
+    public func saveDetailed(
+        rows: [ScoreRow], labItems: [ScoreLabItem]?, for session: AppStorageSession? = nil
+    ) async -> Date? {
         guard !Task.isCancelled else { return nil }
         guard storageOperations.begin() else { return nil }
         defer { storageOperations.finish() }
         let session = session ?? currentSession()
         let result = await repository.mutate(
-            .detailedRows(rows),
+            .detailedRows(rows, labItems),
             for: session,
             legacyData: legacyData(for: session)
         )
@@ -169,11 +183,13 @@ public final class ScoreCacheStore: ScoreCacheSynchronizing {
             if migratedLegacy { clearLegacyDefaults(for: session) }
             return ScoreCacheSyncPayload(
                 rows: snapshot.rows ?? [],
+                labItems: snapshot.labItems,
                 updatedAt: snapshot.updatedAt,
                 detailedUpdatedAt: snapshot.detailedUpdatedAt
             )
         case .missing:
-            return ScoreCacheSyncPayload(rows: [], updatedAt: nil, detailedUpdatedAt: nil)
+            return ScoreCacheSyncPayload(
+                rows: [], labItems: nil, updatedAt: nil, detailedUpdatedAt: nil)
         case .unreadable:
             throw ScoreCacheReadError.unreadable
         }
@@ -188,7 +204,9 @@ public final class ScoreCacheStore: ScoreCacheSynchronizing {
     ) async throws -> Bool {
         guard storageOperations.begin() else { throw ScoreCacheReadError.unavailable }
         defer { storageOperations.finish() }
-        guard !payload.rows.isEmpty || payload.updatedAt != nil || payload.detailedUpdatedAt != nil
+        guard
+            !payload.rows.isEmpty || payload.labItems != nil || payload.updatedAt != nil
+                || payload.detailedUpdatedAt != nil
         else { return false }
         let session = session ?? currentSession()
         let result = await repository.mutate(
@@ -269,16 +287,19 @@ actor ScoreCacheDiskRepository {
 
     nonisolated private static let logger = Logger(subsystem: "BIT101", category: "ScoreCache")
 
-    func recover(rows: [ScoreRow], for session: AppStorageSession) -> ScoreCacheDiskWriteResult {
+    func recover(
+        rows: [ScoreRow], labItems: [ScoreLabItem]?, for session: AppStorageSession
+    ) -> ScoreCacheDiskWriteResult {
         guard !Task.isCancelled else { return .superseded }
-        if rows.isEmpty {
+        let storedLabItems = labItems?.isEmpty == true ? nil : labItems
+        if rows.isEmpty && storedLabItems == nil {
             do {
                 try files.removeItemIfPresent(at: fileURL(for: session))
                 removeLegacyFile(for: session)
                 return .saved(ScoreCacheSnapshot())
             } catch { return .failed }
         }
-        let snapshot = ScoreCacheSnapshot(rows: rows, updatedAt: Date())
+        let snapshot = ScoreCacheSnapshot(rows: rows, labItems: storedLabItems, updatedAt: Date())
         do {
             try write(DiskSnapshot(snapshot: snapshot), for: session)
             removeLegacyFile(for: session)
@@ -340,18 +361,20 @@ actor ScoreCacheDiskRepository {
             snapshot.rows = rows
             snapshot.updatedAt = Date()
             snapshot.detailedUpdatedAt = nil
-        case .detailedRows(let rows):
+        case .detailedRows(let rows, let labItems):
             let now = Date()
             snapshot.rows = rows
+            if let labItems { snapshot.labItems = labItems }
             snapshot.updatedAt = now
             snapshot.detailedUpdatedAt = now
         case .synced(let payload, let expected):
             let current = ScoreCacheSyncPayload(
-                rows: snapshot.rows ?? [], updatedAt: snapshot.updatedAt,
-                detailedUpdatedAt: snapshot.detailedUpdatedAt)
+                rows: snapshot.rows ?? [], labItems: snapshot.labItems,
+                updatedAt: snapshot.updatedAt, detailedUpdatedAt: snapshot.detailedUpdatedAt)
             guard expected == nil || expected == current else { return .superseded }
             snapshot = ScoreCacheSnapshot(
                 rows: payload.rows,
+                labItems: payload.labItems,
                 updatedAt: payload.updatedAt,
                 detailedUpdatedAt: payload.detailedUpdatedAt
             )
@@ -375,7 +398,9 @@ actor ScoreCacheDiskRepository {
     }
 
     private struct DiskVersion: Decodable { let schemaVersion: Int? }
-    private static let snapshotKeys: Set<String> = ["rows", "updatedAt", "detailedUpdatedAt"]
+    private static let snapshotKeys: Set<String> = [
+        "rows", "labItems", "updatedAt", "detailedUpdatedAt",
+    ]
 
     private enum ExistingFileResult {
         case loaded(DiskSnapshot)

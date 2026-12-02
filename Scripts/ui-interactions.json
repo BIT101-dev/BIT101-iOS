@@ -418,6 +418,10 @@
   "Modules/ScheduleFeature/Sources/ScheduleWeekSliderView.swift": [
     "ScheduleNavigationUITests/testScheduleWeekStripScroll"
   ],
+  "Modules/ScoreFeature/Sources/ScoreDetailViews.swift": [
+    "ScoreInteractionUITests/testScoreDetailFollowsDetailedRefresh",
+    "ScoreInteractionUITests/testScoreIndividualFiltersRefreshCancel"
+  ],
   "Modules/ScoreFeature/Sources/ScoreFilterViews.swift": [
     "ScoreInteractionUITests/testScoreIndividualFiltersRefreshCancel"
   ],

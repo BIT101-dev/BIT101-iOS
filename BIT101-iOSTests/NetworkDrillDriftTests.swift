@@ -38,6 +38,10 @@ nonisolated final class NetworkDrillDriftTests: XCTestCase {
         }
         XCTAssertEqual(brief.count, detail.count)
         XCTAssertTrue(detail.contains { !$0.averageScore.isEmpty })
+        let labs = try await capture(.scoreLab) {
+            try await service.fetchLabScores()
+        }
+        XCTAssertFalse(labs.isEmpty)
     }
 
     @MainActor func testGalleryWebLoadsCurrentAccount() async throws {

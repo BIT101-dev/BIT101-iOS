@@ -78,6 +78,16 @@ public nonisolated struct ScheduleCourseData: Codable, Equatable, Sendable {
         archivedTerms.insert(term)
     }
 
+    public mutating func storeArchivedCourses(
+        _ courses: [CourseRecord], for term: String, updatedAt: Date
+    ) {
+        guard schedulesByTerm[term] == nil else { return }
+        schedulesByTerm[term] = TermScheduleSnapshot(
+            term: term, firstDayString: "", courses: courses, exams: [], updatedAt: updatedAt
+        )
+        archivedTerms.insert(term)
+    }
+
     public mutating func setRules(_ rules: [ScheduleCourseRule], for term: String) {
         manualCourseRulesByTerm[term] = rules.isEmpty ? nil : rules
     }

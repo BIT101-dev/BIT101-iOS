@@ -9,7 +9,9 @@ extension ScoreService {
         authenticationHTTPClient: HTTPClient = HTTPClient(
             transport: NetworkSessionPool.scoreAuthentication),
         nativeAuthenticator: any SchoolServiceAuthenticating = AppNativeSchoolAuthentication.shared,
-        schoolHTTPClient: HTTPClient = HTTPClient(transport: NetworkSessionPool.schoolCAS)
+        schoolHTTPClient: HTTPClient = HTTPClient(transport: NetworkSessionPool.schoolCAS),
+        teachingCenterHTTPClient: HTTPClient = HTTPClient(
+            transport: NetworkSessionPool.teachingCenter(state: AppSchoolSession.teachingCenter))
     ) {
         self.init(
             credentials: AppAccountSession.storage,
@@ -17,7 +19,8 @@ extension ScoreService {
             sensitiveHTTPClient: HTTPClient(transport: NetworkSessionPool.sensitiveDownloads),
             endpointBaseURL: AppEndpoints.bit101Login,
             nativeAuthenticator: nativeAuthenticator,
-            nativeHTTPClient: schoolHTTPClient
+            nativeHTTPClient: schoolHTTPClient,
+            teachingCenterHTTPClient: teachingCenterHTTPClient
         )
     }
 }

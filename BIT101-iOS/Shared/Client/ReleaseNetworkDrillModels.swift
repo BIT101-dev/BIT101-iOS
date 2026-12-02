@@ -140,6 +140,7 @@ enum NetworkDrillPing: String, CaseIterable, Sendable {
     case scoreAuthentication = "score.authentication"
     case scoreBrief = "score.brief"
     case scoreDetail = "score.detail"
+    case scoreLab = "score.lab"
     case transcript = "score.transcript"
     case messageComment = "message.comment"
     case messageLike = "message.like"
@@ -226,6 +227,7 @@ enum NetworkDrillPing: String, CaseIterable, Sendable {
         case .scoreAuthentication: "成绩认证接口"
         case .scoreBrief: "成绩简略列表"
         case .scoreDetail: "成绩详细列表"
+        case .scoreLab: "实验分项成绩"
         case .transcript: "可信成绩单接口"
         case .messageComment: "消息列表-comment"
         case .messageLike: "消息列表-like"
@@ -341,6 +343,7 @@ enum NetworkDrillArea: CaseIterable, Hashable, Sendable {
                 .scoreAuthentication,
                 .scoreBrief,
                 .scoreDetail,
+                .scoreLab,
             ]
         case .transcript:
             [

@@ -96,7 +96,9 @@ enum ScheduleAuthenticationContinuation: Equatable {
 
     func syncCourses(
         term: String?, showUnchangedNotice: Bool = true, selectTerm: (String) -> Void,
-        applyPayload: @escaping (CourseSyncPayload, Bool) async -> Void
+        applyPayload: @escaping (CourseSyncPayload, Bool) async -> Void,
+        missingHistoricalTerms: @escaping (String) -> [String] = { _ in [] },
+        applyArchivedCourses: @escaping ([(String, [CourseRecord])]) async -> Void = { _ in }
     ) async {
         guard case .idle = phase, !Task.isCancelled else { return }
         let requested = term?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -108,6 +110,13 @@ enum ScheduleAuthenticationContinuation: Equatable {
                 guard accepts(request, account: account) else { return }
                 await applyPayload(payload, showUnchangedNotice)
                 guard accepts(request, account: account) else { return }
+                await fetchHistoricalTermBatch(
+                    terms: missingHistoricalTerms(payload.term),
+                    request: request,
+                    account: account,
+                    applyArchivedCourses: applyArchivedCourses
+                )
+                guard accepts(request, account: account) else { return }
                 phase = .idle
             } catch {
                 guard accepts(request, account: account) else { return }
@@ -116,6 +125,48 @@ enum ScheduleAuthenticationContinuation: Equatable {
                     continuing: .courseSync(term: term, showUnchangedNotice: showUnchangedNotice))
             }
         }
+    }
+
+    func backfillHistoricalTerms(
+        _ terms: [String],
+        applyArchivedCourses: @escaping ([(String, [CourseRecord])]) async -> Void
+    ) async {
+        guard !terms.isEmpty, case .idle = phase, !Task.isCancelled else { return }
+        await perform(phase: .syncing(term: nil)) { [self] request, account in
+            await fetchHistoricalTermBatch(
+                terms: terms,
+                request: request,
+                account: account,
+                applyArchivedCourses: applyArchivedCourses
+            )
+            guard accepts(request, account: account) else { return }
+            phase = .idle
+        }
+    }
+
+    private func fetchHistoricalTermBatch(
+        terms: [String],
+        request: Int,
+        account: Int,
+        applyArchivedCourses: @escaping ([(String, [CourseRecord])]) async -> Void
+    ) async {
+        guard !terms.isEmpty else { return }
+        var fetched: [(String, [CourseRecord])] = []
+        for historicalTerm in terms {
+            guard accepts(request, account: account) else { break }
+            do {
+                guard let courses = try await service.fetchTermCourses(term: historicalTerm) else {
+                    break
+                }
+                guard accepts(request, account: account) else { break }
+                fetched.append((historicalTerm, courses))
+            } catch {
+                if TaskCancellation.matches(error) { break }
+                continue
+            }
+        }
+        guard !fetched.isEmpty, accepts(request, account: account) else { return }
+        await applyArchivedCourses(fetched)
     }
 
     func loadAvailableTerms() async {

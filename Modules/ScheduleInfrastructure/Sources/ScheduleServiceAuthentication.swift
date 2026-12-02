@@ -13,6 +13,15 @@ extension ScheduleService {
         }
     }
 
+    /// 获取指定历史学期的课程安排，供本地归档及成绩未出分匹配复用。
+    public func fetchTermCourses(term: String) async throws -> [CourseRecord]? {
+        let normalized = term.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalized.isEmpty else { return [] }
+        return try await withPreparedTeaching {
+            try await fetchParsedCourses(term: normalized).map(\.course)
+        }
+    }
+
     /// 获取学校已经开放的学期列表，供用户主动切换课表学期。
     public func fetchAvailableTerms() async throws -> [String] {
         try await withPreparedTeaching {

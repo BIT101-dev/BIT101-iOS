@@ -29,6 +29,7 @@ CLOUD_PREFERENCE_SYNC_OWNERS = frozenset(
 LIFECYCLE_FETCH_ALLOWLIST = {
     ("AppShellView", "syncInitialAcademicDataIfNeeded"): {
         "syncCourses",
+        "fetchTermCourses",
         "syncDDLEvents",
         "fetchEclassDDLEvents",
         "fetchCurrentTermOnly",
@@ -39,6 +40,7 @@ LIFECYCLE_FETCH_ALLOWLIST = {
         "prefetchClassrooms",
         "startScoreChallenge",
         "fetchScores",
+        "fetchLabScores",
     },
     ("ScheduleTermPickerPage", "loadAvailableTerms"): {
         "loadAvailableTerms",
@@ -52,9 +54,13 @@ LIFECYCLE_FETCH_ALLOWLIST = {
         "fetchClassrooms",
         "prefetchClassrooms",
     },
-    ("ScheduleRootView", "syncInitialCoursesIfNeeded"): {"syncCourses"},
+    ("ScheduleRootView", "syncInitialCoursesIfNeeded"): {"syncCourses", "fetchTermCourses"},
     ("ScheduleRootView", "syncInitialDDLIfNeeded"): {"syncDDLEvents", "fetchEclassDDLEvents"},
-    ("ScoreListPage", "syncInitialScoresIfNeeded"): {"startScoreChallenge", "fetchScores"},
+    ("ScoreListPage", "syncInitialScoresIfNeeded"): {
+        "startScoreChallenge",
+        "fetchScores",
+        "fetchLabScores",
+    },
     ("TrustedTranscriptPage", "applyIfNeeded"): {"fetchTrustedPages"},
 }
 

@@ -1,4 +1,5 @@
 import BIT101TestSupport
+import ClientCore
 import Combine
 import Foundation
 import ScheduleDomain
@@ -387,4 +388,83 @@ struct ScheduleRepositoryReconciliationTests {
         #expect(syncCalls == 3)
         #expect(!recoveredModel.needsAutomaticCourseSync)
     }
+
+    @Test(.timeLimit(.minutes(1)))
+    func enrolledTermsBackfillFromStudentIdentifier() async throws {
+        #expect(
+            AcademicTermEnrollment.enrolledTerms(
+                studentID: "1120241495", throughTerm: "2026-2027-1"
+            ) == [
+                "2024-2025-1", "2024-2025-2", "2025-2026-1", "2025-2026-2", "2026-2027-1",
+            ])
+        #expect(
+            AcademicTermEnrollment.enrolledTerms(studentID: "invalid", throughTerm: "2026-2027-1")
+                .isEmpty)
+
+        var disk = ScheduleCache()
+        disk.courseData.currentTerm = "2025-2026-1"
+        disk.courseData.store(
+            TermScheduleSnapshot(
+                term: "2025-2026-1", firstDayString: "2025-09-01", courses: [], exams: [],
+                updatedAt: Date()))
+        let repository = ScheduleRepository(
+            session: { AppStorageSession(accountIdentifier: "1120241495") },
+            load: { _ in .loaded(disk) },
+            save: { cache, _, _ in disk = cache })
+        let service = HistoricalBackfillScheduleService()
+        let model = ScheduleViewModel(
+            service: service, repository: repository, ddlService: service,
+            classroomService: service, platformActions: ModuleSchedulePlatformActions(),
+            newCustomScheduleDraft: { .init() })
+        await model.loadIfNeeded()
+        #expect(model.needsAutomaticCourseSync)
+        await model.syncInitialCoursesIfNeeded()
+        #expect(service.requestedHistoricalTerms == ["2024-2025-1", "2024-2025-2"])
+        #expect(
+            Set(disk.courseData.cachedCoursesByTerm.keys) == [
+                "2024-2025-1", "2024-2025-2", "2025-2026-1",
+            ])
+        #expect(!model.needsAutomaticCourseSync)
+    }
+}
+
+private final class HistoricalBackfillScheduleService: ScheduleServicing {
+    var requestedHistoricalTerms: [String] = []
+
+    func syncCourses(term: String?) async throws -> CourseSyncPayload {
+        let resolved = term ?? "2025-2026-1"
+        return CourseSyncPayload(
+            term: resolved, firstDayString: "2025-09-01", sourceFirstDayString: "2025-09-01",
+            normalizationOffset: 0, rawWeeksByCourse: [], courses: [], exams: [])
+    }
+
+    func fetchTermCourses(term: String) async throws -> [CourseRecord]? {
+        requestedHistoricalTerms.append(term)
+        return [
+            CourseRecord(
+                id: "hist-\(term)", term: term, name: "历史课程-\(term)", teacher: "教师",
+                classroom: "教室", description: "", weeks: [1, 2], weekday: 1, startSection: 1,
+                endSection: 2, campus: "良乡校区", number: "H-\(term)", credit: 2, hour: 32,
+                type: "必修", category: "", department: "")
+        ]
+    }
+
+    func fetchAvailableTerms() async throws -> [String] { [] }
+    func submitTeachingCode(_ code: String, for challenge: BITLoginAuthenticationChallenge)
+        async throws
+    {}
+    func fetchCurrentTermOnly() async throws -> String { "2025-2026-1" }
+    func syncDDLEvents(
+        existingEvents: [DDLEventRecord], storedURL: String,
+        schoolSMSCodeHandler: SchoolSMSCodeHandler?, onSource: DDLSyncSourceDelivery?
+    ) async throws -> DDLSyncPayload { DDLSyncPayload(url: storedURL, events: []) }
+    func refreshLexueCalendarURL(schoolSMSCodeHandler: SchoolSMSCodeHandler?) async throws
+        -> String
+    { "" }
+    func prepareTeachingAccess() async throws {}
+    func fetchCampuses() async throws -> [CampusRecord] { [] }
+    func fetchBuildings(campusCode: String?) async throws -> [BuildingRecord] { [] }
+    func fetchClassrooms(buildingID: String, term: String, date: Date) async throws
+        -> [ClassroomRecord]
+    { [] }
 }

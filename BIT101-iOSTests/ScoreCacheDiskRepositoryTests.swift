@@ -32,7 +32,7 @@ struct ScoreCacheDiskRepositoryTests {
 
         let rows = [ScoreRow(index: 0, headers: ["课程名称"], values: ["离散数学"])]
         let saved = await repository.mutate(
-            .detailedRows(rows),
+            .detailedRows(rows, nil),
             for: session,
             legacyData: .empty
         )

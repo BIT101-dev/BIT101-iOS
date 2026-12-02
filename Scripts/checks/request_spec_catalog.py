@@ -481,6 +481,16 @@ SPECS = {
             body_parameter_variants=SCHOOL_AUTHENTICATION_BODIES,
         )
     ],
+    "score.lab": [
+        teaching("/jwapp/sys/funauthapp/api/getAppConfig/sykpk-5516777468571471.do"),
+        RequestSpec(
+            SCHOOL,
+            VPN + re.escape("/jwapp/sys/sykpk/modules/syfxcjcx/cxzdxsdsycjlb.do"),
+            "POST",
+            body_parameters=frozenset({"pageSize", "pageNumber"}),
+            required_body_parameters=frozenset({"pageSize", "pageNumber"}),
+        ),
+    ],
     "score.transcript": [
         RequestSpec(
             r"login\.bit101\.flwfdd\.xyz",
@@ -582,5 +592,6 @@ NATIVE_SPECS = {
     "score.authentication": [NATIVE_JWB_LANDING],
     "score.brief": [NATIVE_SCORE_LIST],
     "score.detail": [NATIVE_SCORE_LIST],
+    "score.lab": SPECS["score.lab"],
     "score.transcript": [NATIVE_TRANSCRIPT_ENTRY, SPECS["score.transcript"][-1]],
 }

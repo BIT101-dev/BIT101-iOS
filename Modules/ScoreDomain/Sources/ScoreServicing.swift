@@ -9,10 +9,15 @@ public protocol ScoreListServicing {
         detail: Bool,
         authenticatedBy challenge: BITLoginAuthenticationChallenge
     ) async throws -> [ScoreRow]
+    func fetchLabScores() async throws -> [ScoreLabItem]
     func submitScoreCode(
         _ code: String,
         for challenge: BITLoginAuthenticationChallenge
     ) async throws -> BITLoginAuthenticationChallenge
+}
+
+extension ScoreListServicing {
+    public func fetchLabScores() async throws -> [ScoreLabItem] { [] }
 }
 
 public typealias TrustedTranscriptPageDelivery =
@@ -162,8 +167,30 @@ public protocol ScoreCaching: AnyObject {
     func loadSnapshot(for session: AppStorageSession?) async throws -> ScoreCacheSnapshot?
     func save(rows: [ScoreRow], for session: AppStorageSession?) async -> Date?
     func saveDetailed(rows: [ScoreRow], for session: AppStorageSession?) async -> Date?
+    func saveDetailed(
+        rows: [ScoreRow], labItems: [ScoreLabItem]?, for session: AppStorageSession?
+    ) async -> Date?
     /// 用户确认后以当前可用成绩重建该账号的本机缓存。
     func recover(rows: [ScoreRow], for session: AppStorageSession) async -> Date?
+    func recover(
+        rows: [ScoreRow], labItems: [ScoreLabItem]?, for session: AppStorageSession
+    ) async -> Date?
+}
+
+extension ScoreCaching {
+    public func saveDetailed(
+        rows: [ScoreRow], labItems: [ScoreLabItem]?, for session: AppStorageSession?
+    ) async -> Date? {
+        _ = labItems
+        return await saveDetailed(rows: rows, for: session)
+    }
+
+    public func recover(
+        rows: [ScoreRow], labItems: [ScoreLabItem]?, for session: AppStorageSession
+    ) async -> Date? {
+        _ = labItems
+        return await recover(rows: rows, for: session)
+    }
 }
 
 /// 云同步消费版本快照，并在写入时核对读取时的本地内容。

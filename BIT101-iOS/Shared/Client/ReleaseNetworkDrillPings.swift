@@ -136,7 +136,10 @@ extension ReleaseNetworkDrillRunner {
                 state: state, productionGuide: true),
             schoolHTTPClient: HTTPClient(
                 transport: NetworkSessionPool.schoolCASTransport(
-                    state: state, followsRedirects: true, productionGuide: true)))
+                    state: state, followsRedirects: true, productionGuide: true)),
+            teachingCenterHTTPClient: HTTPClient(
+                transport: NetworkSessionPool.teachingCenter(
+                    state: state, productionGuide: true)))
     }
 
     static func freshSchoolService(rawCourseResponseHandler: ((Data) -> Void)?)
