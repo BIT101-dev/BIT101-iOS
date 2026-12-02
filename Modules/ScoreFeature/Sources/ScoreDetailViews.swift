@@ -156,16 +156,12 @@ struct ScoreLabItemRow: View {
 
 /// 未出分课程详情页。
 ///
-/// 页面展示对应学期课程信息，总评未发布而已有实验分项成绩时在顶部呈现分项明细。
+/// 页面展示对应学期课程信息，总评待发布而已有实验分项成绩时在详细信息中单独成组展示分项明细。
 struct PendingScoreDetailView: View {
     let course: ScoreCourseSummary
 
-    private var creditSummaryText: String {
-        course.creditText != "-" ? "学分 \(course.creditText)" : "学分 -"
-    }
-
-    private var middleSummaryText: String {
-        course.labItems.isEmpty ? "均分 -" : "已出 \(course.labItems.count) 项"
+    private var formattedCreditValue: String {
+        course.creditText != "-" ? course.creditText : "-"
     }
 
     private var courseTitleText: String {
@@ -173,75 +169,69 @@ struct PendingScoreDetailView: View {
         return name.isEmpty ? "未命名课程" : name
     }
 
-    @ViewBuilder
-    private var headerSection: some View {
-        VStack(alignment: .leading, spacing: AppDesignSystem.Spacing.content) {
-            Text(courseTitleText)
-                .font(AppDesignSystem.Typography.titleEmphasis)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            HStack(spacing: AppDesignSystem.Spacing.section) {
-                Text("成绩 -")
-                Text(middleSummaryText)
-                Text(creditSummaryText)
-            }
-            .font(AppDesignSystem.Typography.body)
-            .foregroundStyle(AppDesignSystem.Foreground.secondary)
-
-            VStack(alignment: .leading, spacing: AppDesignSystem.Spacing.regular) {
-                ScoreDetailMetaRow(title: "课程号", value: course.number)
-                ScoreDetailMetaRow(title: "学期", value: course.term)
-                ScoreDetailMetaRow(title: "课程性质", value: course.type)
-            }
-            .font(AppDesignSystem.Typography.body)
+    private var hasScheduleMetadata: Bool {
+        let candidates = [
+            course.teacher, course.classroom, course.campus,
+            course.scheduleText, course.weeksText, course.hourText, course.description,
+        ]
+        return candidates.contains { raw in
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            return !trimmed.isEmpty && trimmed != "-"
         }
     }
 
     @ViewBuilder
-    private var labDetailSection: some View {
-        VStack(alignment: .leading, spacing: AppDesignSystem.Spacing.regular) {
-            Text("详细信息")
-                .font(AppDesignSystem.Typography.title)
-            ForEach(course.labItems) { item in
-                ScoreLabItemRow(item: item)
-            }
+    private var scheduleMetaRows: some View {
+        ScoreDetailMetaRow(title: "教师", value: course.teacher)
+        ScoreDetailMetaRow(title: "教室", value: course.classroom)
+        ScoreDetailMetaRow(title: "校区", value: course.campus)
+        ScoreDetailMetaRow(title: "上课时间", value: course.scheduleText)
+        ScoreDetailMetaRow(title: "教学周", value: course.weeksText)
+        ScoreDetailMetaRow(title: "学时", value: course.hourText)
+        if !course.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            ScoreDetailMetaRow(title: "备注", value: course.description)
         }
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: AppDesignSystem.Spacing.section) {
-                headerSection
-
-                if !course.labItems.isEmpty {
-                    Divider()
-                    labDetailSection
+        List {
+            Section {
+                Text(courseTitleText)
+                    .font(AppDesignSystem.Typography.title)
+                LabeledContent("成绩", value: "-")
+                if course.labItems.isEmpty {
+                    LabeledContent("平均分", value: "-")
+                } else {
+                    LabeledContent("实验分项", value: "已出 \(course.labItems.count) 项")
                 }
+                LabeledContent("学分", value: formattedCreditValue)
+            }
 
-                Divider()
+            Section("课程信息") {
+                ScoreDetailMetaRow(title: "课程号", value: course.number)
+                ScoreDetailMetaRow(title: "学期", value: course.term)
+                ScoreDetailMetaRow(title: "课程性质", value: course.type)
+            }
 
-                VStack(alignment: .leading, spacing: AppDesignSystem.Spacing.regular) {
-                    Text("课程信息")
-                        .font(AppDesignSystem.Typography.title)
-                    ScoreDetailMetaRow(title: "教师", value: course.teacher)
-                    ScoreDetailMetaRow(title: "教室", value: course.classroom)
-                    ScoreDetailMetaRow(title: "校区", value: course.campus)
-                    ScoreDetailMetaRow(title: "上课时间", value: course.scheduleText)
-                    ScoreDetailMetaRow(title: "教学周", value: course.weeksText)
-                    ScoreDetailMetaRow(title: "学时", value: course.hourText)
-                    if !course.description.trimmingCharacters(in: .whitespacesAndNewlines)
-                        .isEmpty
-                    {
-                        ScoreDetailMetaRow(title: "备注", value: course.description)
+            if course.labItems.isEmpty {
+                Section("详细信息") {
+                    scheduleMetaRows
+                }
+            } else {
+                Section("详细信息") {
+                    ForEach(course.labItems) { item in
+                        ScoreLabItemRow(item: item)
+                    }
+                }
+                if hasScheduleMetadata {
+                    Section {
+                        scheduleMetaRows
                     }
                 }
             }
-            .padding(.horizontal, AppDesignSystem.Spacing.section)
-            .padding(.top, AppDesignSystem.Spacing.section)
-            .padding(.bottom, AppDesignSystem.Spacing.section)
         }
-        .accessibilityIdentifier("interaction.PendingScoreDetailView.scroll")
-        .background(AppDesignSystem.Palette.Background.grouped)
+        .accessibilityIdentifier("interaction.PendingScoreDetailView.list")
+        .appGroupedListStyle()
         .navigationTitle("成绩详情")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -266,7 +256,7 @@ private struct ScoreDetailMetaRow: View {
 
 /// 成绩详情页。
 ///
-/// 页面以分组列表展示成绩、课程评价、课程信息和其它字段；实验分项成绩展示在详细信息顶部。
+/// 页面以分组列表展示成绩、课程评价、课程信息和其它字段；实验分项成绩作为独立列表插入现有字段列表前。
 struct ScoreDetailView: View {
     let row: ScoreRow
     let labItems: [ScoreLabItem]
@@ -294,23 +284,48 @@ struct ScoreDetailView: View {
                 LabeledContent("课程性质", value: displayValue(row.courseType))
             }
 
-            Section("详细信息") {
-                if labItems.isEmpty && remainingFields.isEmpty {
-                    Text("暂无更多信息")
-                } else {
-                    ForEach(labItems) { item in
-                        ScoreLabItemRow(item: item)
-                    }
-                    ForEach(Array(remainingFields.enumerated()), id: \.offset) { _, field in
-                        LabeledContent(field.key, value: displayValue(field.value))
-                    }
-                }
-            }
+            detailSections
         }
         .accessibilityIdentifier("interaction.ScoreDetailView.list")
         .appGroupedListStyle()
         .navigationTitle("成绩详情")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder
+    private var detailSections: some View {
+        if labItems.isEmpty {
+            Section("详细信息") {
+                remainingFieldContent
+            }
+        } else {
+            Section("详细信息") {
+                ForEach(labItems) { item in
+                    ScoreLabItemRow(item: item)
+                }
+            }
+            if !remainingFields.isEmpty {
+                Section {
+                    remainingFieldRows
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var remainingFieldContent: some View {
+        if remainingFields.isEmpty {
+            Text("暂无更多信息")
+        } else {
+            remainingFieldRows
+        }
+    }
+
+    @ViewBuilder
+    private var remainingFieldRows: some View {
+        ForEach(Array(remainingFields.enumerated()), id: \.offset) { _, field in
+            LabeledContent(field.key, value: displayValue(field.value))
+        }
     }
 
     private var courseEvaluationLink: some View {
