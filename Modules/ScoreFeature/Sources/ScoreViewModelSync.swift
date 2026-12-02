@@ -96,6 +96,7 @@ extension ScoreViewModel {
             }
             lastUpdatedAt = updatedAt
             hasCachedSnapshot = true
+            if fetchedLabItems != nil { hasCachedLabItems = true }
             if scoresAreIdentical {
                 presentUnchangedNotice()
             }
@@ -208,8 +209,8 @@ extension ScoreViewModel {
         return labItems.filter { item in
             guard normalizedFilterValue(item.term) == rowTerm else { return false }
             let itemNumber = normalizedCourseIdentity(item.courseNumber)
-            if !rowNumber.isEmpty, !itemNumber.isEmpty {
-                return rowNumber == itemNumber
+            if !rowNumber.isEmpty, rowNumber == itemNumber {
+                return true
             }
             return !rowName.isEmpty && rowName == normalizedCourseIdentity(item.courseName)
         }
@@ -280,6 +281,11 @@ extension ScoreViewModel {
             let target = number.isEmpty ? names : namesWithoutNumbers
             return target.contains("\(term)|\(name)")
         }
+
+        func containsLabCourse(term: String, number: String, name: String) -> Bool {
+            if !number.isEmpty, numbers.contains("\(term)|\(number)") { return true }
+            return !name.isEmpty && names.contains("\(term)|\(name)")
+        }
     }
 
     private func scoredCourseIdentities() -> ScoredIdentities {
@@ -323,7 +329,9 @@ extension ScoreViewModel {
             let number = normalizedCourseIdentity(item.courseNumber)
             let name = normalizedCourseIdentity(item.courseName)
             guard !number.isEmpty || !name.isEmpty else { continue }
-            guard !scored.containsCourse(term: term, number: number, name: name) else { continue }
+            guard !scored.containsLabCourse(term: term, number: number, name: name) else {
+                continue
+            }
             let identity = !number.isEmpty ? "\(term)|n|\(number)" : "\(term)|t|\(name)"
             if groupedItems[identity] == nil { groupedOrder.append(identity) }
             groupedItems[identity, default: []].append(item)
@@ -468,10 +476,12 @@ extension ScoreViewModel {
                 || snapshot.detailedUpdatedAt != nil
         else {
             hasCachedSnapshot = false
+            hasCachedLabItems = false
             state = .idle
             return
         }
         hasCachedSnapshot = true
+        hasCachedLabItems = snapshot.labItems != nil
         lastUpdatedAt = snapshot.updatedAt
         applyRows(cachedRows, labItems: cachedLabItems)
     }
@@ -506,8 +516,24 @@ extension ScoreViewModel {
         else { return }
         didRestoreCachedRows = true
         hasCachedSnapshot = true
+        hasCachedLabItems = snapshot.labItems != nil
         lastUpdatedAt = snapshot.updatedAt
         applyRows(cachedRows, labItems: cachedLabItems)
+    }
+
+    /// 本地已有总表缓存但尚未补齐实验分项成绩时，直接拉取教学中心实验分项记录并写回缓存。
+    func backfillLabScoresIfNeeded() async {
+        let session = currentScoreCacheSession()
+        let generation = accountGeneration
+        do {
+            let fetched = try await service.fetchLabScores()
+            guard isCurrent(session, generation: generation), !isRefreshing else { return }
+            hasCachedLabItems = true
+            applyRows(rows, labItems: fetched)
+            _ = await cacheStore.saveLabItems(fetched, for: session)
+        } catch {
+            return
+        }
     }
 
     func presentCacheReadFailure(_ error: Error) {
@@ -588,12 +614,14 @@ extension ScoreViewModel {
         if availableRows.isEmpty && availableLabItems.isEmpty {
             lastUpdatedAt = nil
             hasCachedSnapshot = false
+            hasCachedLabItems = false
             attemptedInitialSyncGeneration = nil
             state = .idle
             await syncInitialScoresIfNeeded()
         } else {
             lastUpdatedAt = saved
             hasCachedSnapshot = true
+            hasCachedLabItems = !availableLabItems.isEmpty
             applyRows(availableRows, labItems: availableLabItems)
         }
     }

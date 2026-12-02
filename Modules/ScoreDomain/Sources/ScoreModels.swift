@@ -182,7 +182,8 @@ public nonisolated struct ScoreDetailSelection: Hashable, Sendable {
     }
 
     private static func normalized(_ value: String) -> String {
-        value.components(separatedBy: .whitespacesAndNewlines).joined().lowercased()
+        value.precomposedStringWithCompatibilityMapping
+            .components(separatedBy: .whitespacesAndNewlines).joined().lowercased()
     }
 }
 

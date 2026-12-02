@@ -16,9 +16,10 @@ extension ScoreViewModel {
         return values
     }
 
-    /// 课程号和名称比较时忽略空白及大小写差异。
+    /// 课程号和名称比较时折算兼容字符并忽略空白及大小写差异。
     func normalizedCourseIdentity(_ value: String) -> String {
-        value.components(separatedBy: .whitespacesAndNewlines)
+        value.precomposedStringWithCompatibilityMapping
+            .components(separatedBy: .whitespacesAndNewlines)
             .joined()
             .lowercased()
     }

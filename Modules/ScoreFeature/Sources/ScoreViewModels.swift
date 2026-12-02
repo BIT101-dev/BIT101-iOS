@@ -87,8 +87,9 @@ nonisolated enum ScorePersistenceError: LocalizedError {
         !rows.isEmpty || !labItems.isEmpty || (hasCachedSnapshot && state == .loaded)
     }
     public var needsInitialScoreSync: Bool {
-        !hasCachedSnapshot && !needsStorageRecovery && verificationChallenge == nil
-            && !isRecoveringStorage && attemptedInitialSyncGeneration != accountGeneration
+        (!hasCachedSnapshot || !hasCachedLabItems) && !needsStorageRecovery
+            && verificationChallenge == nil && !isRecoveringStorage
+            && attemptedInitialSyncGeneration != accountGeneration
     }
     /// 账号切换时递增，页面与缓存写入前核对请求所属代际。
     @ObservationIgnored var accountGeneration = 0
@@ -120,6 +121,7 @@ nonisolated enum ScorePersistenceError: LocalizedError {
     @ObservationIgnored var refreshTaskID: UUID?
     @ObservationIgnored var didRestoreCachedRows = false
     @ObservationIgnored var hasCachedSnapshot = false
+    @ObservationIgnored var hasCachedLabItems = false
     @ObservationIgnored var attemptedInitialSyncGeneration: Int?
     @ObservationIgnored var didInitializeTermSelection = false
     @ObservationIgnored var didInitializeCourseTypeSelection = false
@@ -231,6 +233,7 @@ nonisolated enum ScorePersistenceError: LocalizedError {
         lastUpdatedAt = nil
         didRestoreCachedRows = false
         hasCachedSnapshot = false
+        hasCachedLabItems = false
         attemptedInitialSyncGeneration = nil
         didInitializeTermSelection = false
         didInitializeCourseTypeSelection = false
@@ -286,7 +289,11 @@ nonisolated enum ScorePersistenceError: LocalizedError {
             !isRefreshing, !isSubmittingVerificationCode
         else { return }
         attemptedInitialSyncGeneration = accountGeneration
-        await refresh()
+        if !hasCachedSnapshot {
+            await refresh()
+        } else {
+            await backfillLabScoresIfNeeded()
+        }
     }
 
     func refreshCachedCourses(

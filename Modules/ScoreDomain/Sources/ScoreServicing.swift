@@ -170,6 +170,7 @@ public protocol ScoreCaching: AnyObject {
     func saveDetailed(
         rows: [ScoreRow], labItems: [ScoreLabItem]?, for session: AppStorageSession?
     ) async -> Date?
+    func saveLabItems(_ labItems: [ScoreLabItem], for session: AppStorageSession?) async -> Date?
     /// 用户确认后以当前可用成绩重建该账号的本机缓存。
     func recover(rows: [ScoreRow], for session: AppStorageSession) async -> Date?
     func recover(
@@ -183,6 +184,13 @@ extension ScoreCaching {
     ) async -> Date? {
         _ = labItems
         return await saveDetailed(rows: rows, for: session)
+    }
+
+    public func saveLabItems(
+        _ labItems: [ScoreLabItem], for session: AppStorageSession?
+    ) async -> Date? {
+        _ = (labItems, session)
+        return nil
     }
 
     public func recover(

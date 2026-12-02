@@ -27,6 +27,7 @@ nonisolated enum ScoreCacheDiskReadResult: Sendable {
 nonisolated enum ScoreCacheMutation: Sendable {
     case rows([ScoreRow])
     case detailedRows([ScoreRow], [ScoreLabItem]?)
+    case labItems([ScoreLabItem])
     case synced(ScoreCacheSyncPayload, replacing: ScoreCacheSyncPayload?)
 }
 
@@ -163,6 +164,23 @@ public final class ScoreCacheStore: ScoreCacheSynchronizing {
         let session = session ?? currentSession()
         let result = await repository.mutate(
             .detailedRows(rows, labItems),
+            for: session,
+            legacyData: legacyData(for: session)
+        )
+        let updatedAt = finishWrite(result, for: session, syncPreference: true)
+        return Task.isCancelled ? nil : updatedAt
+    }
+
+    @discardableResult
+    public func saveLabItems(
+        _ labItems: [ScoreLabItem], for session: AppStorageSession? = nil
+    ) async -> Date? {
+        guard !Task.isCancelled else { return nil }
+        guard storageOperations.begin() else { return nil }
+        defer { storageOperations.finish() }
+        let session = session ?? currentSession()
+        let result = await repository.mutate(
+            .labItems(labItems),
             for: session,
             legacyData: legacyData(for: session)
         )
@@ -367,6 +385,9 @@ actor ScoreCacheDiskRepository {
             if let labItems { snapshot.labItems = labItems }
             snapshot.updatedAt = now
             snapshot.detailedUpdatedAt = now
+        case .labItems(let labItems):
+            snapshot.labItems = labItems
+            if snapshot.updatedAt == nil { snapshot.updatedAt = Date() }
         case .synced(let payload, let expected):
             let current = ScoreCacheSyncPayload(
                 rows: snapshot.rows ?? [], labItems: snapshot.labItems,

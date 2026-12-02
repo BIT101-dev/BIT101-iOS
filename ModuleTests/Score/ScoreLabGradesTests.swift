@@ -192,7 +192,7 @@ struct ScoreLabGradesTests {
         let headers = ["课程编号", "课程名称", "成绩", "学分", "开课学期", "课程性质", "平均分"]
         let scoredPhysicsLab1 = ScoreRow(
             index: 0, headers: headers,
-            values: ["100180060", "大学物理实验Ⅰ", "90", "1.5", "2024-2025-2", "必修", "88.0"])
+            values: ["100180080", "大学物理实验I", "85", "1", "2024-2025-2", "公共基础课程", "87.71"])
         let labItems = [
             ScoreLabItem(
                 id: "1", term: "2024-2025-2", courseNumber: "100180060",
@@ -232,12 +232,12 @@ struct ScoreLabGradesTests {
             currentScoreCacheSession: { session },
             scheduleCoursesChanges: Empty().eraseToAnyPublisher(),
             loadScheduleCourses: { _ in scheduleByTerm })
-        await model.restoreCachedDataIfNeeded()
-        await model.refresh()
+        #expect(await cache.saveDetailed(rows: [scoredPhysicsLab1]) != nil)
+        await model.syncInitialScoresIfNeeded()
 
         #expect(model.summary.selectedCourseCount == 1)
-        #expect(model.summary.totalCredit == 1.5)
-        #expect(model.summary.weightedAverageScore == 90)
+        #expect(model.summary.totalCredit == 1)
+        #expect(model.summary.weightedAverageScore == 85)
         #expect(model.labItems(for: scoredPhysicsLab1).map(\.projectName) == ["热机循环实验 大物1"])
 
         let pending = try #require(model.pendingCourses)
