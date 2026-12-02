@@ -122,7 +122,8 @@ public nonisolated struct ScheduleCache: Codable, Sendable {
             TermScheduleSnapshot(
                 term: snapshot.term, firstDayString: snapshot.firstDayString,
                 courses: unique(snapshot.courses), exams: unique(snapshot.exams),
-                updatedAt: snapshot.updatedAt, hasSmallTerm: snapshot.hasSmallTerm)
+                updatedAt: snapshot.updatedAt, hasSmallTerm: snapshot.hasSmallTerm,
+                smallTermOffsetVerified: snapshot.smallTermOffsetVerified)
         }
         courseData.manualCourseRulesByTerm = courseData.manualCourseRulesByTerm.mapValues { rules in
             unique(rules).map { rule in
@@ -151,7 +152,8 @@ public nonisolated struct ScheduleCache: Codable, Sendable {
             courseData.schedulesByTerm[term] = TermScheduleSnapshot(
                 term: term, firstDayString: snapshot.firstDayString,
                 courses: corrected, exams: snapshot.exams, updatedAt: snapshot.updatedAt,
-                hasSmallTerm: snapshot.hasSmallTerm)
+                hasSmallTerm: snapshot.hasSmallTerm,
+                smallTermOffsetVerified: snapshot.smallTermOffsetVerified)
             courseData.manualCourseRulesByTerm[term] = courseData.manualCourseRulesByTerm[term]?.map
             { rule in
                 let original = snapshot.courses.filter {

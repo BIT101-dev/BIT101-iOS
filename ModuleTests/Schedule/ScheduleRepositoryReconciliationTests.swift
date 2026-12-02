@@ -426,6 +426,54 @@ struct ScheduleRepositoryReconciliationTests {
             ])
         #expect(!model.needsAutomaticCourseSync)
     }
+
+    @Test(.timeLimit(.minutes(1)))
+    func unverifiedSmallTermResyncsOnce() async throws {
+        var legacy = ScheduleCache()
+        legacy.courseData.currentTerm = "2026-2027-1"
+        legacy.courseData.store(
+            TermScheduleSnapshot(
+                term: "2026-2027-1", firstDayString: "2026-08-17", courses: [], exams: [],
+                updatedAt: Date(timeIntervalSince1970: 1_700_000_000), hasSmallTerm: true,
+                smallTermOffsetVerified: false))
+        var raw = try #require(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(legacy)) as? [String: Any])
+        var courseData = try #require(raw["courseData"] as? [String: Any])
+        var schedules = try #require(courseData["schedulesByTerm"] as? [String: Any])
+        var snapshot = try #require(schedules["2026-2027-1"] as? [String: Any])
+        snapshot.removeValue(forKey: "smallTermOffsetVerified")
+        schedules["2026-2027-1"] = snapshot
+        courseData["schedulesByTerm"] = schedules
+        raw["courseData"] = courseData
+        var disk = try JSONDecoder().decode(
+            ScheduleCache.self, from: JSONSerialization.data(withJSONObject: raw))
+        #expect(disk.courseData.schedulesByTerm["2026-2027-1"]?.smallTermOffsetVerified == false)
+
+        let repository = ScheduleRepository(
+            session: { AppStorageSession(accountIdentifier: "upgrade-small-term") },
+            load: { _ in .loaded(disk) },
+            save: { cache, _, _ in disk = cache })
+        let service = ModuleScheduleService()
+        var syncCalls = 0
+        service.onSync = { term in
+            syncCalls += 1
+            return CourseSyncPayload(
+                term: term ?? "2026-2027-1", firstDayString: "2026-09-07",
+                sourceFirstDayString: "2026-08-17", normalizationOffset: 3,
+                rawWeeksByCourse: [], courses: [], exams: [])
+        }
+        let model = ScheduleViewModel(
+            service: service, repository: repository, ddlService: service,
+            classroomService: service, platformActions: ModuleSchedulePlatformActions(),
+            newCustomScheduleDraft: { .init() })
+        await model.loadIfNeeded()
+        #expect(model.needsAutomaticCourseSync)
+        await model.syncInitialCoursesIfNeeded()
+        #expect(syncCalls == 1)
+        #expect(disk.courseData.schedulesByTerm["2026-2027-1"]?.firstDayString == "2026-09-07")
+        #expect(disk.courseData.schedulesByTerm["2026-2027-1"]?.smallTermOffsetVerified == true)
+        #expect(!model.needsAutomaticCourseSync)
+    }
 }
 
 private final class HistoricalBackfillScheduleService: ScheduleServicing {

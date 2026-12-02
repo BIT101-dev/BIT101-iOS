@@ -21,7 +21,10 @@ extension ScheduleViewModel {
         guard !term.isEmpty, let snapshot = courseState.data.schedulesByTerm[term] else {
             return true
         }
-        return activeCourseSchedule.firstDay == nil || snapshot.updatedAt <= .distantPast
+        if activeCourseSchedule.firstDay == nil || snapshot.updatedAt <= .distantPast {
+            return true
+        }
+        return term.hasSuffix("-1") && !snapshot.smallTermOffsetVerified
     }
 
     public var needsAutomaticCourseSync: Bool {
@@ -214,7 +217,8 @@ extension ScheduleViewModel {
             courses: payload.courses,
             exams: payload.exams ?? courseState.data.schedulesByTerm[payload.term]?.exams ?? [],
             updatedAt: now,
-            hasSmallTerm: hasSmallTerm
+            hasSmallTerm: hasSmallTerm,
+            smallTermOffsetVerified: true
         )
     }
 

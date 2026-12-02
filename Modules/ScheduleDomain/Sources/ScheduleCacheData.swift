@@ -73,7 +73,8 @@ public nonisolated struct ScheduleCourseData: Codable, Equatable, Sendable {
         guard let snapshot = schedulesByTerm[term] else { return }
         schedulesByTerm[term] = TermScheduleSnapshot(
             term: term, firstDayString: "", courses: snapshot.courses,
-            exams: [], updatedAt: snapshot.updatedAt, hasSmallTerm: snapshot.hasSmallTerm
+            exams: [], updatedAt: snapshot.updatedAt, hasSmallTerm: snapshot.hasSmallTerm,
+            smallTermOffsetVerified: snapshot.smallTermOffsetVerified
         )
         archivedTerms.insert(term)
     }
@@ -660,6 +661,7 @@ public nonisolated struct TermScheduleSnapshot: Codable, Equatable, Sendable {
     public let exams: [ExamRecord]
     public let updatedAt: Date
     public let hasSmallTerm: Bool
+    public let smallTermOffsetVerified: Bool
 
     public static func defaultHasSmallTerm(for term: String) -> Bool {
         term.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("-1")
@@ -674,7 +676,7 @@ public nonisolated struct TermScheduleSnapshot: Codable, Equatable, Sendable {
     }
     public init(
         term: String, firstDayString: String, courses: [CourseRecord], exams: [ExamRecord],
-        updatedAt: Date, hasSmallTerm: Bool? = nil
+        updatedAt: Date, hasSmallTerm: Bool? = nil, smallTermOffsetVerified: Bool = true
     ) {
         self.term = term
         self.firstDayString = firstDayString
@@ -682,10 +684,11 @@ public nonisolated struct TermScheduleSnapshot: Codable, Equatable, Sendable {
         self.exams = exams
         self.updatedAt = updatedAt
         self.hasSmallTerm = hasSmallTerm ?? Self.defaultHasSmallTerm(for: term)
+        self.smallTermOffsetVerified = smallTermOffsetVerified
     }
 
     private enum CodingKeys: String, CodingKey {
-        case term, firstDayString, courses, exams, updatedAt, hasSmallTerm
+        case term, firstDayString, courses, exams, updatedAt, hasSmallTerm, smallTermOffsetVerified
     }
 
     public init(from decoder: Decoder) throws {
@@ -698,6 +701,8 @@ public nonisolated struct TermScheduleSnapshot: Codable, Equatable, Sendable {
         hasSmallTerm =
             try container.decodeIfPresent(Bool.self, forKey: .hasSmallTerm)
             ?? Self.defaultHasSmallTerm(for: term)
+        smallTermOffsetVerified =
+            try container.decodeIfPresent(Bool.self, forKey: .smallTermOffsetVerified) ?? false
     }
 }
 

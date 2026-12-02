@@ -244,7 +244,10 @@ public actor SchedulePersistenceStore {
                     courses: courses(fields["courses"]),
                     exams: records(
                         fields["exams"], as: ExamRecord.self, valid: { $0.hasValidPlacement }),
-                    updatedAt: value(fields["updatedAt"], as: Date.self) ?? .distantPast)
+                    updatedAt: value(fields["updatedAt"], as: Date.self) ?? .distantPast,
+                    hasSmallTerm: value(fields["hasSmallTerm"], as: Bool.self),
+                    smallTermOffsetVerified: value(
+                        fields["smallTermOffsetVerified"], as: Bool.self) ?? false)
             }
             course[key] = object(snapshots)
         }
@@ -450,7 +453,7 @@ public actor SchedulePersistenceStore {
             "manualFirstDayStringsByTerm",
             "manualCourseRulesByTerm", "customSchedules",
             "timeTable", "sharedSchedules", "schedulesByTerm", "archivedTerms", "firstDayString",
-            "courses", "exams", "term", "hasSmallTerm",
+            "courses", "exams", "term", "hasSmallTerm", "smallTermOffsetVerified",
             "id", "name", "teacher", "classroom", "description", "weeks", "weekday", "startSection",
             "endSection", "campus",
             "number", "credit", "hour", "type", "category", "department", "sourceIdentity",
