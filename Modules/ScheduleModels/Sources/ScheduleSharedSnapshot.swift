@@ -272,32 +272,126 @@ public nonisolated enum ScheduleExternalSnapshotCodec {
     public static let maximumCourseCount = 4_096
     public static let maximumFieldBytes = ScheduleCourseConstraints.maximumFieldBytes
 
+    private enum ValidationFailure: String {
+        case revision
+        case firstDay
+        case timeTable
+        case coursePlacement
+        case courseCount
+        case courseFieldSize
+        case customScheduleCount
+        case customScheduleRecord
+        case customScheduleDuplicateID
+        case deadlineCount
+        case deadlineRecord
+        case deadlineDuplicateID
+        case ddlAfterDay
+        case timeTableCount
+        case metadataFieldSize
+
+        var code: Int {
+            switch self {
+            case .revision: 1
+            case .firstDay: 2
+            case .timeTable: 3
+            case .coursePlacement: 4
+            case .courseCount: 5
+            case .courseFieldSize: 6
+            case .customScheduleCount: 7
+            case .customScheduleRecord: 8
+            case .customScheduleDuplicateID: 9
+            case .deadlineCount: 10
+            case .deadlineRecord: 11
+            case .deadlineDuplicateID: 12
+            case .ddlAfterDay: 13
+            case .timeTableCount: 14
+            case .metadataFieldSize: 15
+            }
+        }
+    }
+
+    private static func invalidValue(_ reason: ValidationFailure) -> CocoaError {
+        CocoaError(
+            .coderInvalidValue,
+            userInfo: [
+                NSUnderlyingErrorKey: NSError(
+                    domain: "BIT101.ScheduleExternalSnapshot.\(reason.rawValue)",
+                    code: reason.code
+                )
+            ]
+        )
+    }
+
     private static func validate(_ snapshot: ScheduleExternalSnapshot) throws {
-        guard snapshot.revision < UInt64.max,
-            !snapshot.isLoggedIn || snapshot.courses.isEmpty
-                || ScheduleOccurrenceResolver.hasValidCourses(snapshot),
-            snapshot.courses.count <= maximumCourseCount,
-            snapshot.customSchedules.count <= maximumCourseCount,
-            snapshot.customSchedules.allSatisfy(\.hasValidRecord),
-            Set(snapshot.customSchedules.map(\.id)).count == snapshot.customSchedules.count,
-            snapshot.deadlines.count <= maximumCourseCount,
-            snapshot.deadlines.allSatisfy(\.hasValidRecord),
-            Set(snapshot.deadlines.map(\.id)).count == snapshot.deadlines.count,
-            (0...30).contains(snapshot.ddlAfterDay),
-            snapshot.timeTable.count <= ScheduleCourseConstraints.maximumSection,
+        guard snapshot.revision < UInt64.max else { throw invalidValue(.revision) }
+        try validateCourses(snapshot)
+        try validateCustomSchedules(snapshot)
+        try validateDeadlines(snapshot)
+        guard (0...30).contains(snapshot.ddlAfterDay) else { throw invalidValue(.ddlAfterDay) }
+        guard snapshot.timeTable.count <= ScheduleCourseConstraints.maximumSection else {
+            throw invalidValue(.timeTableCount)
+        }
+        guard
             [snapshot.studentID, snapshot.firstDayString].allSatisfy({
                 $0.utf8.count <= maximumFieldBytes
             }),
             snapshot.timeTable.allSatisfy({
                 $0.start.utf8.count <= maximumFieldBytes && $0.end.utf8.count <= maximumFieldBytes
-            }),
+            })
+        else { throw invalidValue(.metadataFieldSize) }
+        try validateTotalBytes(snapshot)
+    }
+
+    private static func validateCourses(_ snapshot: ScheduleExternalSnapshot) throws {
+        guard snapshot.courses.count <= maximumCourseCount else {
+            throw invalidValue(.courseCount)
+        }
+        guard
             snapshot.courses.allSatisfy({ course in
                 course.weeks.count <= ScheduleCourseConstraints.maximumWeek * 2
                     && [course.id, course.name, course.classroom, course.teacher].allSatisfy {
                         $0.utf8.count <= maximumFieldBytes
                     }
             })
-        else { throw CocoaError(.coderInvalidValue) }
+        else { throw invalidValue(.courseFieldSize) }
+        guard snapshot.isLoggedIn, !snapshot.courses.isEmpty else { return }
+        guard ScheduleSharedDateCodec.parseDate(snapshot.firstDayString) != nil else {
+            throw invalidValue(.firstDay)
+        }
+        let uniqueSlots = Set(snapshot.timeTable.map(\.id))
+        guard uniqueSlots.count == snapshot.timeTable.count else {
+            throw invalidValue(.timeTable)
+        }
+        guard ScheduleOccurrenceResolver.hasValidCourses(snapshot) else {
+            throw invalidValue(.coursePlacement)
+        }
+    }
+
+    private static func validateCustomSchedules(_ snapshot: ScheduleExternalSnapshot) throws {
+        guard snapshot.customSchedules.count <= maximumCourseCount else {
+            throw invalidValue(.customScheduleCount)
+        }
+        guard snapshot.customSchedules.allSatisfy(\.hasValidRecord) else {
+            throw invalidValue(.customScheduleRecord)
+        }
+        guard Set(snapshot.customSchedules.map(\.id)).count == snapshot.customSchedules.count else {
+            throw invalidValue(.customScheduleDuplicateID)
+        }
+    }
+
+    private static func validateDeadlines(_ snapshot: ScheduleExternalSnapshot) throws {
+        guard snapshot.deadlines.count <= maximumCourseCount else {
+            throw invalidValue(.deadlineCount)
+        }
+        guard snapshot.deadlines.allSatisfy(\.hasValidRecord) else {
+            throw invalidValue(.deadlineRecord)
+        }
+        guard Set(snapshot.deadlines.map(\.id)).count == snapshot.deadlines.count else {
+            throw invalidValue(.deadlineDuplicateID)
+        }
+    }
+
+    private static func validateTotalBytes(_ snapshot: ScheduleExternalSnapshot) throws {
         var totalBytes = snapshot.studentID.utf8.count + snapshot.firstDayString.utf8.count
         for slot in snapshot.timeTable {
             totalBytes += slot.start.utf8.count + slot.end.utf8.count

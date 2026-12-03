@@ -182,7 +182,8 @@ enum ScheduleWidgetExporter {
         AppErrorPresenter.shared.present(
             AppAlert(
                 title: "外部课表同步失败",
-                message: "课表保留在本机。Widget 和 Watch 更新失败：\(error.localizedDescription)"))
+                message: "课表保留在本机。Widget 和 Watch 更新失败：\(error.localizedDescription)",
+                underlyingError: error))
     }
 
     private static func content(of snapshot: ScheduleExternalSnapshot) -> ScheduleExternalSnapshot {

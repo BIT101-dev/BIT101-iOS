@@ -320,6 +320,29 @@ struct ScheduleSharedStoreTests {
         #expect(try store.writeIfNewer(snapshot()))
         #expect(try store.read() != nil)
     }
+
+    @Test func invalidExternalSnapshotReportsReasonDomain() {
+        let course = ScheduleExternalCourseSnapshot(
+            id: "course-1", name: "高等数学", classroom: "理教", teacher: "教师",
+            weeks: [1], weekday: 1, startSection: 1, endSection: 2)
+        let missingFirstDay = ScheduleExternalSnapshot(
+            revision: 1, isLoggedIn: true, studentID: "owner", firstDayString: "",
+            timeTable: [
+                .init(id: 1, start: "08:00", end: "08:45"),
+                .init(id: 2, start: "08:50", end: "09:35"),
+            ],
+            courses: [course])
+        do {
+            _ = try ScheduleExternalSnapshotCodec.encode(missingFirstDay)
+            Issue.record("缺少首周日期的外部快照应拒绝编码。")
+        } catch let error as CocoaError {
+            let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError
+            #expect(error.code == .coderInvalidValue)
+            #expect(underlying?.domain == "BIT101.ScheduleExternalSnapshot.firstDay")
+        } catch {
+            Issue.record("预期返回 CocoaError(.coderInvalidValue)，实际为 \(error)。")
+        }
+    }
 }
 
 struct ScheduleTimestampPublicSpecTests {
