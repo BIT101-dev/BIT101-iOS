@@ -11,6 +11,7 @@ struct LoginService {
     private let storage: LoginStorage
     private let apiClient: BIT101APIClient
     private let verifySchoolIdentity: (String, String) async throws -> SchoolIdentityVerification
+    private let requestSMSCode: @MainActor (SchoolSMSCodeRequest) async throws -> String
     var sessionChanges: AnyPublisher<Void, Never> {
         storage.changes.map { _ in () }.eraseToAnyPublisher()
     }
@@ -22,11 +23,15 @@ struct LoginService {
         storage: LoginStorage, apiClient: BIT101APIClient,
         verifySchoolIdentity:
             @escaping (String, String) async throws -> SchoolIdentityVerification =
-            AppNativeSchoolAuthentication.verifyIdentity
+            AppNativeSchoolAuthentication.verifyIdentity,
+        requestSMSCode: @escaping @MainActor (SchoolSMSCodeRequest) async throws -> String = {
+            try await SchoolSMSPrompt.shared.requestCode($0)
+        }
     ) {
         self.storage = storage
         self.apiClient = apiClient
         self.verifySchoolIdentity = verifySchoolIdentity
+        self.requestSMSCode = requestSMSCode
     }
 
     /// 当前本地保存的学号。
@@ -242,10 +247,36 @@ struct LoginService {
     {
         let context = try await apiClient.webVPNVerifyInit(studentID: studentID)
         guard context.captcha.isEmpty else { throw LoginServiceError.schoolCaptchaRequired }
-        return try await apiClient.webVPNVerify(
-            studentID: studentID,
-            password: LoginCrypto.encryptPassword(password, saltBase64: context.salt),
-            execution: context.execution, cookie: context.cookie, salt: context.salt)
+        let encryptedPassword = try LoginCrypto.encryptPassword(password, saltBase64: context.salt)
+        let encryptedCaptcha = try LoginCrypto.encryptPassword("{}", saltBase64: context.salt)
+        do {
+            return try await apiClient.webVPNVerify(
+                studentID: studentID,
+                password: encryptedPassword,
+                execution: context.execution,
+                cookie: context.cookie,
+                salt: context.salt,
+                fingerprint: context.fingerprint,
+                captcha: encryptedCaptcha)
+        } catch LoginServiceError.webVPNSMSRequired(let challenge, let maskedPhone) {
+            return try await completeWebVPNSMS(challenge: challenge, maskedPhone: maskedPhone)
+        }
+    }
+
+    private func completeWebVPNSMS(
+        challenge: String, maskedPhone: String
+    ) async throws -> WebVPNVerifyResponse {
+        let phone = maskedPhone.isEmpty ? "绑定手机" : maskedPhone
+        for attempt in 0..<3 {
+            let code = try await requestSMSCode(
+                SchoolSMSCodeRequest(maskedPhone: phone, purpose: "webvpn_verify"))
+            do {
+                return try await apiClient.webVPNVerifySMS(challenge: challenge, code: code)
+            } catch LoginServiceError.schoolSMSCodeInvalid where attempt < 2 {
+                continue
+            }
+        }
+        throw LoginServiceError.invalidServerResponse
     }
 
     func registerAccount(

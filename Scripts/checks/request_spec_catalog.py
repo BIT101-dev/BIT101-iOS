@@ -202,7 +202,9 @@ def community(
         elif path == "/user/webvpn_verify_init":
             body = {"sid"}
         elif path == "/user/webvpn_verify":
-            body = {"sid", "password", "execution", "cookie", "salt", "captcha"}
+            body = {"sid", "password", "execution", "cookie", "salt", "fingerprint", "captcha"}
+        elif path == "/user/webvpn_verify_sms":
+            body = {"challenge", "code"}
     required = body if path.startswith(("/posters", "/papers")) else set()
     if path.startswith("/papers") and method == "POST":
         required = body - {"last_time"}
@@ -214,9 +216,11 @@ def community(
         "/reaction/like",
         "/subscriptions",
         "/user/webvpn_verify_init",
-        "/user/webvpn_verify",
+        "/user/webvpn_verify_sms",
     }:
         required = body
+    elif path == "/user/webvpn_verify":
+        required = body - {"fingerprint"}
     variants = (
         (frozenset(), frozenset({"reply_obj", "reply_uid"}))
         if path == "/reaction/comments" and method == "POST"

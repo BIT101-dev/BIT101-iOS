@@ -128,7 +128,11 @@ def auxiliary_specs(
     if community_session:
         rows.extend(
             community(path, method="POST")
-            for path in ("/user/webvpn_verify_init", "/user/webvpn_verify")
+            for path in (
+                "/user/webvpn_verify_init",
+                "/user/webvpn_verify",
+                "/user/webvpn_verify_sms",
+            )
         )
     if community_session or school_session:
         rows.extend(

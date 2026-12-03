@@ -41,6 +41,7 @@ struct WebVPNVerifyInitResponse: Decodable {
     let cookie: String
     let execution: String
     let salt: String
+    let fingerprint: String?
 }
 
 /// WebVPN 校验请求体。
@@ -50,7 +51,20 @@ struct WebVPNVerifyRequest: Encodable {
     let execution: String
     let cookie: String
     let salt: String
+    let fingerprint: String?
     let captcha: String
+}
+
+/// WebVPN 短信校验请求体。
+struct WebVPNVerifySMSRequest: Encodable {
+    let challenge: String
+    let code: String
+}
+
+/// WebVPN 短信二次验证挑战。
+struct WebVPNVerifySMSChallenge: Decodable {
+    let challenge: String
+    let maskedPhone: String?
 }
 
 /// WebVPN 校验结果。
@@ -314,7 +328,8 @@ struct BIT101APIClient {
 
     /// 提交 WebVPN 校验。
     func webVPNVerify(
-        studentID: String, password: String, execution: String, cookie: String, salt: String
+        studentID: String, password: String, execution: String, cookie: String, salt: String,
+        fingerprint: String? = nil, captcha: String = ""
     ) async throws -> WebVPNVerifyResponse {
         do {
             return try await sendJSONRequest(
@@ -326,11 +341,28 @@ struct BIT101APIClient {
                     execution: execution,
                     cookie: cookie,
                     salt: salt,
-                    captcha: ""
+                    fingerprint: fingerprint,
+                    captcha: captcha
                 )
             )
         } catch let error as LoginServerResponseError where error.indicatesCredentialFailure {
             throw LoginServiceError.invalidCredentials
+        }
+    }
+
+    /// 提交 WebVPN 短信二次验证。
+    func webVPNVerifySMS(challenge: String, code: String) async throws -> WebVPNVerifyResponse {
+        do {
+            return try await sendJSONRequest(
+                url: bit101BaseURL.appending(path: "user/webvpn_verify_sms"),
+                method: "POST",
+                body: WebVPNVerifySMSRequest(challenge: challenge, code: code)
+            )
+        } catch let error as LoginServerResponseError
+            where error.message?.contains("短信验证码错误") == true
+            || error.message?.contains("验证码") == true
+        {
+            throw LoginServiceError.schoolSMSCodeInvalid(error.message ?? "短信验证码错误或已失效。")
         }
     }
 
@@ -435,6 +467,13 @@ struct BIT101APIClient {
         let data = wire.data
         let response = wire.response
         guard (200..<300).contains(response.statusCode) else {
+            if url.path == "/user/webvpn_verify", response.statusCode == 409,
+                let sms = try? decoder.decode(WebVPNVerifySMSChallenge.self, from: data),
+                !sms.challenge.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            {
+                throw LoginServiceError.webVPNSMSRequired(
+                    challenge: sms.challenge, maskedPhone: sms.maskedPhone ?? "")
+            }
             let message = responseMessage(from: data)
             let fallback =
                 url.path == "/user/webvpn_verify" && response.statusCode == 409

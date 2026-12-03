@@ -35,6 +35,7 @@ enum LoginServiceError: LocalizedError {
     case schoolCredentialsRequired
     case schoolCaptchaRequired
     case schoolSMSRequired(SchoolSecondFactorContext)
+    case webVPNSMSRequired(challenge: String, maskedPhone: String)
     case schoolSMSCodeInvalid(String)
     case schoolSMSUnavailable(String)
     case unableToRestoreSchoolSession
@@ -65,7 +66,7 @@ enum LoginServiceError: LocalizedError {
             return "请填写学校统一身份认证密码，以继续使用学校服务。"
         case .schoolCaptchaRequired:
             return "学校要求图形验证码，请选择校园邮箱完成身份验证。"
-        case .schoolSMSRequired:
+        case .schoolSMSRequired, .webVPNSMSRequired:
             return "学校统一身份认证需要短信验证。"
         case .schoolSMSCodeInvalid(let message):
             return message

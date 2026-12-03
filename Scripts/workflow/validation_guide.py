@@ -208,6 +208,7 @@ SERVICE_CAPABILITY_RULES: dict[
             "loginSchool": ("first-login", "registered-account"),
             "webVPNVerifyInit": ("first-login", "registered-account"),
             "webVPNVerify": ("first-login", "registered-account"),
+            "webVPNVerifySMS": ("first-login", "registered-account"),
             "loginCommunity": ("first-login", "registered-account"),
             "register": ("first-login", "new-account-registration"),
             "mailVerify": ("first-login", "new-account-registration"),

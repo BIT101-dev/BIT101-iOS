@@ -14,6 +14,9 @@ extension LoginStorageTests {
         var registerBody: String?
         var loginStatus = 200
         var captcha = ""
+        var fingerprint: String?
+        var webVPNStatus = 200
+        var smsAttempts = 0
         var beforeResponse: (() async -> Void)?
         func data(for request: URLRequest) async throws -> (Data, URLResponse) {
             let url = try #require(request.url)
@@ -23,20 +26,39 @@ extension LoginStorageTests {
             requests.append((url.path, payload))
             await beforeResponse?()
             let body: String
+            var status = 200
             switch url.path {
             case "/user/mail_verify": body = #"{"token":"mail-proof"}"#
             case "/user/webvpn_verify_init":
+                var fields: [String: String] = [
+                    "salt": "AAAAAAAAAAAAAAAAAAAAAA==",
+                    "cookie": "preset",
+                    "execution": "preset",
+                    "captcha": captcha,
+                ]
+                if let fingerprint { fields["fingerprint"] = fingerprint }
+                body = String(
+                    decoding: try JSONSerialization.data(withJSONObject: fields), as: UTF8.self)
+            case "/user/webvpn_verify":
+                status = webVPNStatus
                 body =
-                    #"""
-                    {"salt":"AAAAAAAAAAAAAAAAAAAAAA==","cookie":"preset","execution":"preset\#
-                    ","captcha":""}
-                    """#
-                    .replacingOccurrences(of: #""captcha":"""#, with: #""captcha":"\#(captcha)""#)
-            case "/user/webvpn_verify": body = #"{"token":"school-proof","code":"123456"}"#
+                    webVPNStatus == 409
+                    ? #"{"challenge":"sms-ch","masked_phone":"138****0000","msg":"需要短信验证"}"#
+                    : #"{"token":"school-proof","code":"123456"}"#
+            case "/user/webvpn_verify_sms":
+                smsAttempts += 1
+                if smsAttempts == 1 {
+                    status = 400
+                    body = #"{"msg":"短信验证码错误或已失效"}"#
+                } else {
+                    body = #"{"token":"sms-proof","code":"654321"}"#
+                }
             case "/user/register":
                 if let registerFailure { throw registerFailure }
+                status = registerStatus
                 body = registerBody ?? #"{"fake_cookie":"registered-cookie"}"#
             case "/user/login":
+                status = loginStatus
                 body =
                     loginStatus == 200
                     ? #"{"fake_cookie":"registered-cookie"}"# : #"{"msg":"用户名或密码错误Orz"}"#
@@ -47,8 +69,7 @@ extension LoginStorageTests {
                 try #require(
                     HTTPURLResponse(
                         url: url,
-                        statusCode: url.path == "/user/register"
-                            ? registerStatus : url.path == "/user/login" ? loginStatus : 200,
+                        statusCode: status,
                         httpVersion: nil, headerFields: nil))
             )
         }
@@ -295,5 +316,41 @@ extension LoginStorageTests {
         } catch { #expect(TaskCancellation.matches(error) == superseded) }
         #expect(storage.fakeCookie == (superseded ? "new-cookie" : "old-cookie"))
         #expect(try storage.loadCommunityDigest() == nil)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func webVPNVerifyHandlesFingerprintAndSMS() async throws {
+        let domain = "BIT101Tests.webvpn-verify-sms"
+        let defaults = try #require(UserDefaults(suiteName: domain))
+        defaults.removePersistentDomain(forName: domain)
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let storage = LoginStorage(
+            defaults: defaults, credentials: Credentials(), clearSchoolCookies: { _ in })
+        let transport = RegistrationResponses()
+        transport.fingerprint = "fp-token"
+        transport.webVPNStatus = 409
+        let http = HTTPClient(transport: transport, observer: nil)
+        var smsPrompts: [String] = []
+        let service = LoginService(
+            storage: storage,
+            apiClient: BIT101APIClient(httpClient: http, noRedirectHTTPClient: http),
+            requestSMSCode: { request in
+                smsPrompts.append(request.maskedPhone)
+                return smsPrompts.count == 1 ? "000000" : "654321"
+            })
+        let proof = try await service.verifyRegistration(
+            studentID: "1120260001", password: "school-password")
+        #expect(proof.token == "sms-proof" && proof.code == "654321")
+        #expect(smsPrompts == ["138****0000", "138****0000"])
+        let verifyRequest = try #require(
+            transport.requests.first { $0.0 == "/user/webvpn_verify" }?.1)
+        let expectedCaptcha = try LoginCrypto.encryptPassword(
+            "{}", saltBase64: "AAAAAAAAAAAAAAAAAAAAAA==")
+        #expect(verifyRequest["fingerprint"] as? String == "fp-token")
+        #expect(verifyRequest["captcha"] as? String == expectedCaptcha)
+        let smsRequests = transport.requests.filter { $0.0 == "/user/webvpn_verify_sms" }
+        #expect(smsRequests.count == 2)
+        #expect(smsRequests.last?.1["challenge"] as? String == "sms-ch")
+        #expect(smsRequests.last?.1["code"] as? String == "654321")
     }
 }
