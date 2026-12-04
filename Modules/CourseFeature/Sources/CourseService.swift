@@ -157,4 +157,9 @@ public struct CourseService {
         return result
     }
 
+    /// 删除课程评论或回复。
+    public func deleteComment(id: Int) async throws {
+        try await api.requestVoid(path: "reaction/comments/\(id)", method: "DELETE")
+    }
+
 }

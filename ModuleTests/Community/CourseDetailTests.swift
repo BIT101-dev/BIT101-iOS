@@ -199,6 +199,8 @@ struct CourseDetailTests {
         var submitted: (String, String, String?, Int?, Bool, Int?)?
         var submissionError: (any Error)?
         var submissionCount = 0
+        var deletedCommentIDs: [Int] = []
+        var deleteCommentError: (any Error)?
         var firstDetailLatch: Latch?
         var commentLatch: Latch?
         var commentReadLatch: Latch?
@@ -263,6 +265,10 @@ struct CourseDetailTests {
             try Task.checkCancellation()
             if let submissionError { throw submissionError }
             return CourseDetailTests.comment(9)
+        }
+        func deleteComment(id: Int) async throws {
+            deletedCommentIDs.append(id)
+            if let deleteCommentError { throw deleteCommentError }
         }
     }
 
@@ -588,5 +594,26 @@ struct CourseDetailTests {
             await viewModel.submitComment(
                 text: "功能验收", anonymous: false, rate: rate, target: .course(courseID: 42)) == false)
         #expect(service.submitted == nil && viewModel.alert?.title == "请选择评分")
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func deleteOwnCourseCommentRemovesItem() async throws {
+        let service = Service()
+        let own = Self.comment(11)
+        let other = CommunityComment(
+            id: 12, obj: "course42", images: [], user: .placeholder(id: 9, nickname: "他人"),
+            anonymous: false, createTime: "", updateTime: "", like: false, likeNum: 0,
+            commentNum: 0, own: false, rate: 8, replyUser: .placeholder(id: 0, nickname: ""),
+            replyObj: "", text: "他人评价", sub: [])
+        service.commentResult = .success([own, other])
+        let viewModel = model(service)
+        await viewModel.refresh()
+        await viewModel.deleteComment(other)
+        #expect(service.deletedCommentIDs.isEmpty)
+        service.commentResult = .success([other])
+        await viewModel.deleteComment(own)
+        #expect(service.deletedCommentIDs == [11])
+        #expect(viewModel.commentState.items.map(\.id) == [12])
+        #expect(viewModel.deletingCommentIDs.isEmpty)
     }
 }

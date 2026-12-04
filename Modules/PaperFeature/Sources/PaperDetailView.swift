@@ -90,6 +90,7 @@ private struct PaperDetailViewScene: View {
                     paginationError: viewModel.commentState.paginationError,
                     selectedOrder: viewModel.commentOrder,
                     likingCommentIDs: viewModel.likingCommentIDs,
+                    deletingCommentIDs: viewModel.deletingCommentIDs,
                     onSelectOrder: { order in
                         viewModel.pendingOperations.enqueue {
                             await viewModel.setCommentOrder(order)
@@ -101,6 +102,11 @@ private struct PaperDetailViewScene: View {
                     onLikeComment: { comment in
                         viewModel.pendingOperations.enqueue {
                             await viewModel.likeComment(comment)
+                        }
+                    },
+                    onDeleteComment: { comment in
+                        viewModel.pendingOperations.enqueue {
+                            await viewModel.deleteComment(comment)
                         }
                     },
                     onOpenImage: { index, images in

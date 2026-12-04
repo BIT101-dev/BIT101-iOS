@@ -315,4 +315,9 @@ public struct PaperService {
         try await api.requestVoid(path: "papers/\(id)", method: "DELETE")
     }
 
+    /// 删除文章评论或回复。
+    public func deleteComment(id: Int) async throws {
+        try await api.requestVoid(path: "reaction/comments/\(id)", method: "DELETE")
+    }
+
 }

@@ -17,6 +17,7 @@ struct GalleryPosterCommentsSection: View {
     let canContinue: Bool
     let selectedOrder: CommunityCommentOrder
     let likingCommentIDs: Set<Int>
+    let deletingCommentIDs: Set<Int>
     let onSelectOrder: @MainActor (CommunityCommentOrder) -> Void
     let onReply: (CommunityCommentComposerTarget) -> Void
     let onLikeComment: (CommunityComment) -> Void
@@ -33,6 +34,7 @@ struct GalleryPosterCommentsSection: View {
             GalleryCommentRow(
                 comment: comment,
                 likingCommentIDs: likingCommentIDs,
+                deletingCommentIDs: deletingCommentIDs,
                 onReply: onReply,
                 onLikeComment: onLikeComment,
                 onReportComment: onReportComment,
@@ -108,6 +110,7 @@ struct GalleryPosterCommentsSection: View {
 private struct GalleryCommentRow: View {
     let comment: CommunityComment
     let likingCommentIDs: Set<Int>
+    let deletingCommentIDs: Set<Int>
     let onReply: (CommunityCommentComposerTarget) -> Void
     let onLikeComment: (CommunityComment) -> Void
     let onReportComment: (CommunityComment) -> Void
@@ -167,12 +170,18 @@ private struct GalleryCommentRow: View {
                 likeCount: comment.likeNum,
                 isLiked: comment.like,
                 isLiking: likingCommentIDs.contains(comment.id),
+                isDeleting: deletingCommentIDs.contains(comment.id),
                 onReply: {
                     onReply(.comment(mainComment: self.comment, targetComment: comment))
                 },
                 onLike: {
                     onLikeComment(comment)
-                }
+                },
+                onDelete: comment.own
+                    ? {
+                        pendingDeleteComment = comment
+                        isShowingDeleteConfirmation = true
+                    } : nil
             )
         }
         .contextMenu {

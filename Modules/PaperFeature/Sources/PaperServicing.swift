@@ -31,6 +31,7 @@ public protocol PaperDetailServicing {
         lastUpdatedAt: String
     ) async throws
     func deletePaper(id: Int) async throws
+    func deleteComment(id: Int) async throws
 }
 
 extension PaperDetailServicing {

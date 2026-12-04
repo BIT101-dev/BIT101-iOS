@@ -71,6 +71,7 @@ struct CommunityRecoveryCompositionTests {
             publicEdit: Bool, lastUpdatedAt: String
         ) async throws { throw URLError(.unsupportedURL) }
         func deletePaper(id: Int) async throws { throw URLError(.unsupportedURL) }
+        func deleteComment(id: Int) async throws { throw URLError(.unsupportedURL) }
     }
 
     private var paperSummary: PaperSummary {

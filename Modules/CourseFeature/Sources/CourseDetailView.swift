@@ -85,12 +85,18 @@ private struct CourseDetailViewScene: View {
                     isLoadingMore: viewModel.commentState.isLoadingMore,
                     paginationError: viewModel.commentState.paginationError,
                     likingCommentIDs: viewModel.likingCommentIDs,
+                    deletingCommentIDs: viewModel.deletingCommentIDs,
                     onReply: { target in
                         composerTarget = target
                     },
                     onLikeComment: { comment in
                         viewModel.pendingOperations.enqueue {
                             await viewModel.likeComment(comment)
+                        }
+                    },
+                    onDeleteComment: { comment in
+                        viewModel.pendingOperations.enqueue {
+                            await viewModel.deleteComment(comment)
                         }
                     },
                     onOpenImage: { index, images in

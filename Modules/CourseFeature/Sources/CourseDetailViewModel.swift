@@ -18,6 +18,7 @@ import TransportCore
     private(set) var historyGradeStatus: CourseHistoryGradeLoadStatus = .idle
     private(set) var historyGradesAllowsDiagnostics = true
     private(set) var likingCommentIDs: Set<Int> = []
+    private(set) var deletingCommentIDs: Set<Int> = []
     private(set) var isSubmittingComment = false
     var alert: AppAlert?
 
@@ -405,6 +406,21 @@ import TransportCore
             if Task.isCancelled || TaskCancellation.matches(error) { return false }
             alert = AppAlert(title: "发送失败", error: error)
             return false
+        }
+    }
+
+    func deleteComment(_ comment: CommunityComment) async {
+        guard comment.own, !deletingCommentIDs.contains(comment.id) else { return }
+        deletingCommentIDs.insert(comment.id)
+        defer { deletingCommentIDs.remove(comment.id) }
+
+        do {
+            try await service.deleteComment(id: comment.id)
+            commentState.recordDeleted(comment.id)
+            pendingOperations.enqueue { [weak self] in await self?.refresh() }
+        } catch {
+            if TaskCancellation.matches(error) { return }
+            alert = AppAlert(title: "删除评论失败", error: error)
         }
     }
 

@@ -331,6 +331,7 @@ private struct GalleryPosterDetailViewScene: View {
                         && viewModel.commentState.needsContinuation,
                     selectedOrder: viewModel.commentOrder,
                     likingCommentIDs: viewModel.likingCommentIDs,
+                    deletingCommentIDs: viewModel.deletingCommentIDs,
                     onSelectOrder: { order in
                         viewModel.pendingOperations.enqueue {
                             await viewModel.setCommentOrder(order)

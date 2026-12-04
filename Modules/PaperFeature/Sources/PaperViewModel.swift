@@ -374,6 +374,7 @@ final class PaperSearchViewModel: PaperCollectionViewModel {
     private(set) var isLikingPaper = false
     private(set) var isDeletingPaper = false
     private(set) var likingCommentIDs: Set<Int> = []
+    private(set) var deletingCommentIDs: Set<Int> = []
     private(set) var isSubmittingComment = false
     var alert: AppAlert?
 
@@ -684,6 +685,21 @@ final class PaperSearchViewModel: PaperCollectionViewModel {
             if Task.isCancelled || TaskCancellation.matches(error) { return false }
             alert = AppAlert(title: "发送失败", error: error)
             return false
+        }
+    }
+
+    func deleteComment(_ comment: CommunityComment) async {
+        guard comment.own, !deletingCommentIDs.contains(comment.id) else { return }
+        deletingCommentIDs.insert(comment.id)
+        defer { deletingCommentIDs.remove(comment.id) }
+
+        do {
+            try await service.deleteComment(id: comment.id)
+            commentState.recordDeleted(comment.id)
+            pendingOperations.enqueue { [weak self] in await self?.refreshAll() }
+        } catch {
+            if TaskCancellation.matches(error) { return }
+            alert = AppAlert(title: "删除评论失败", error: error)
         }
     }
 

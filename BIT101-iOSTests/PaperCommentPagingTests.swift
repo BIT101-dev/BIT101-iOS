@@ -71,6 +71,8 @@ struct PaperCommentPagingTests {
     private final class RevalidatingService: PaperDetailServicing {
         var pending: CheckedContinuation<PaperDetail, any Error>?
         var likeRequests = 0
+        var comments: [CommunityComment] = []
+        var deletedCommentIDs: [Int] = []
         func cachedPaper(id: Int) async -> PaperDetail? {
             PaperCommentPagingTests.revalidationPaper(id, title: "缓存正文")
         }
@@ -79,7 +81,7 @@ struct PaperCommentPagingTests {
         }
         func fetchComments(paperID: Int, order: CommunityCommentOrder, page: Int?) async throws
             -> [CommunityComment]
-        { [] }
+        { page == nil ? comments : [] }
         func likePaper(id: Int) async throws -> CommunityLikeResult {
             likeRequests += 1
             throw URLError(.unsupportedURL)
@@ -95,6 +97,7 @@ struct PaperCommentPagingTests {
             publicEdit: Bool, lastUpdatedAt: String
         ) async throws { throw URLError(.unsupportedURL) }
         func deletePaper(id: Int) async throws { throw URLError(.unsupportedURL) }
+        func deleteComment(id: Int) async throws { deletedCommentIDs.append(id) }
     }
 
     @Test(.timeLimit(.minutes(1)))
@@ -126,6 +129,34 @@ struct PaperCommentPagingTests {
         service.pending = nil
         await second.value
         #expect(model.paper?.content == "新正文" && model.paperStatus == .loaded)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func deleteOwnPaperCommentRemovesItem() async throws {
+        let service = RevalidatingService()
+        let own = CommunityComment(
+            id: 21, obj: "paper1", images: [], user: .placeholder(id: 1, nickname: "自己"),
+            anonymous: false, createTime: "", updateTime: "", like: false, likeNum: 0,
+            commentNum: 0, own: true, rate: 0, replyUser: .placeholder(id: 0, nickname: ""),
+            replyObj: "", text: "文章评论", sub: [])
+        let other = CommunityComment(
+            id: 22, obj: "paper1", images: [], user: .placeholder(id: 2, nickname: "他人"),
+            anonymous: false, createTime: "", updateTime: "", like: false, likeNum: 0,
+            commentNum: 0, own: false, rate: 0, replyUser: .placeholder(id: 0, nickname: ""),
+            replyObj: "", text: "他人评论", sub: [])
+        service.comments = [own, other]
+        let model = PaperDetailViewModel(
+            initialPaper: .init(
+                id: 1, title: "文章", intro: "", likeNum: 0, commentNum: 2, updateTime: ""),
+            service: service)
+        await model.refreshComments()
+        await model.deleteComment(other)
+        #expect(service.deletedCommentIDs.isEmpty)
+        service.comments = [other]
+        await model.deleteComment(own)
+        #expect(service.deletedCommentIDs == [21])
+        #expect(model.commentState.items.map(\.id) == [22])
+        #expect(model.deletingCommentIDs.isEmpty)
     }
 
     @Test(.timeLimit(.minutes(1)))

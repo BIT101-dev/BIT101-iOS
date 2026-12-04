@@ -293,7 +293,11 @@ SERVICE_CAPABILITY_RULES: dict[
     ),
     "CourseFeature.CourseService": (
         "network",
-        {"like": "community-writes", "createComment": "community-writes"},
+        {
+            "like": "community-writes",
+            "createComment": "community-writes",
+            "deleteComment": "community-writes",
+        },
     ),
     "GalleryFeature.GalleryService": (
         "network",
@@ -319,6 +323,7 @@ SERVICE_CAPABILITY_RULES: dict[
             "likePaper": "community-writes",
             "sendLike": "community-writes",
             "createComment": "community-writes",
+            "deleteComment": "community-writes",
             "createPaper": "community-writes",
             "updatePaper": "community-writes",
             "deletePaper": "community-writes",

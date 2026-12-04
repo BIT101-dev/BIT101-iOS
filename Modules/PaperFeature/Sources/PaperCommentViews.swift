@@ -4,6 +4,7 @@ import MediaKit
 import CommunityCore
 import DesignSystemKit
 import SwiftUI
+import UIKit
 
 struct PaperCommentsSection: View {
     let comments: [CommunityComment]
@@ -13,9 +14,11 @@ struct PaperCommentsSection: View {
     let paginationError: String?
     let selectedOrder: CommunityCommentOrder
     let likingCommentIDs: Set<Int>
+    let deletingCommentIDs: Set<Int>
     let onSelectOrder: @MainActor (CommunityCommentOrder) -> Void
     let onReply: (CommunityCommentComposerTarget) -> Void
     let onLikeComment: (CommunityComment) -> Void
+    let onDeleteComment: (CommunityComment) -> Void
     let onOpenImage: (Int, [CommunityImage]) -> Void
     let onLoadMore: (CommunityComment?) -> Void
     let onRetry: () -> Void
@@ -30,8 +33,10 @@ struct PaperCommentsSection: View {
             PaperCommentRow(
                 comment: comment,
                 likingCommentIDs: likingCommentIDs,
+                deletingCommentIDs: deletingCommentIDs,
                 onReply: onReply,
                 onLikeComment: onLikeComment,
+                onDeleteComment: onDeleteComment,
                 onOpenImage: onOpenImage
             )
 
@@ -105,14 +110,35 @@ struct PaperCommentsSection: View {
 private struct PaperCommentRow: View {
     let comment: CommunityComment
     let likingCommentIDs: Set<Int>
+    let deletingCommentIDs: Set<Int>
     let onReply: (CommunityCommentComposerTarget) -> Void
     let onLikeComment: (CommunityComment) -> Void
+    let onDeleteComment: (CommunityComment) -> Void
     let onOpenImage: (Int, [CommunityImage]) -> Void
+    @State private var pendingDeleteComment: CommunityComment?
+    @State private var isShowingDeleteConfirmation = false
 
     var body: some View {
         AppCommentThread(comment: comment, subcomments: comment.flattenedReplies) {
             comment, isSubComment in
             commentBubble(comment, isSubComment: isSubComment)
+        }
+        .alert(
+            "删除评论",
+            isPresented: $isShowingDeleteConfirmation,
+            presenting: pendingDeleteComment
+        ) { comment in
+            Button("取消", role: .cancel) {
+                pendingDeleteComment = nil
+            }
+            .accessibilityIdentifier("ui.paper-comment-row.cancel")
+            Button("删除", role: .destructive) {
+                pendingDeleteComment = nil
+                onDeleteComment(comment)
+            }
+            .accessibilityIdentifier("ui.paper-comment-row.delete")
+        } message: { _ in
+            Text("确定删除这条评论吗？删除后无法恢复。")
         }
     }
 
@@ -143,14 +169,32 @@ private struct PaperCommentRow: View {
                 isLiked: comment.like,
                 isLiking: likingCommentIDs.contains(comment.id),
                 isLikeEnabled: comment.isViewerAuthenticated,
+                isDeleting: deletingCommentIDs.contains(comment.id),
                 onReply: {
                     onReply(.comment(mainComment: self.comment, targetComment: comment))
                 },
                 onLike: {
                     onLikeComment(comment)
-                }
+                },
+                onDelete: comment.own
+                    ? {
+                        pendingDeleteComment = comment
+                        isShowingDeleteConfirmation = true
+                    } : nil
             )
         }
+        .contextMenu {
+            Button("复制评论", systemImage: "doc.on.doc") {
+                UIPasteboard.general.string = comment.text
+            }
+            if comment.own {
+                Button("删除评论", systemImage: "trash", role: .destructive) {
+                    pendingDeleteComment = comment
+                    isShowingDeleteConfirmation = true
+                }
+            }
+        }
+        .accessibilityIdentifier("paper.comment-menu.\(comment.id)")
     }
 }
 

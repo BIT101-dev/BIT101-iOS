@@ -82,26 +82,32 @@ public struct AppCommentIdentityHeader: View {
     }
 }
 
-/// 评论区使用这个操作行展示回复和点赞操作。
+/// 评论区使用这个操作行展示回复、点赞和删除操作。
 public struct AppCommentActionBar: View {
     public init(
         likeCount: Int, isLiked: Bool, isLiking: Bool, isLikeEnabled: Bool = true,
-        onReply: @escaping () -> Void, onLike: @escaping () -> Void
+        isDeleting: Bool = false,
+        onReply: @escaping () -> Void, onLike: @escaping () -> Void,
+        onDelete: (() -> Void)? = nil
     ) {
         self.likeCount = likeCount
         self.isLiked = isLiked
         self.isLiking = isLiking
         self.isLikeEnabled = isLikeEnabled
+        self.isDeleting = isDeleting
         self.onReply = onReply
         self.onLike = onLike
+        self.onDelete = onDelete
     }
 
     let likeCount: Int
     let isLiked: Bool
     let isLiking: Bool
     let isLikeEnabled: Bool
+    let isDeleting: Bool
     let onReply: () -> Void
     let onLike: () -> Void
+    let onDelete: (() -> Void)?
 
     public var body: some View {
         HStack(spacing: AppDesignSystem.Spacing.regular) {
@@ -119,9 +125,40 @@ public struct AppCommentActionBar: View {
 
             likeButton
 
+            if let onDelete {
+                deleteButton(action: onDelete)
+            }
+
             Spacer(minLength: AppDesignSystem.Spacing.none)
         }
         .padding(.top, AppDesignSystem.Spacing.micro)
+    }
+
+    @ViewBuilder
+    private func deleteButton(action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label {
+                Text("删除")
+                    .font(AppDesignSystem.Typography.captionEmphasis)
+            } icon: {
+                if isDeleting {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    Image(systemName: "trash")
+                }
+            }
+            .foregroundStyle(AppDesignSystem.Palette.Status.danger)
+            .frame(
+                minWidth: AppDesignSystem.Size.Control.touchTarget,
+                minHeight: AppDesignSystem.Size.Control.touchTarget
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isDeleting)
+        .accessibilityLabel("删除评论")
+        .accessibilityIdentifier("ui.app-comment-action-bar.delete")
     }
 
     @ViewBuilder

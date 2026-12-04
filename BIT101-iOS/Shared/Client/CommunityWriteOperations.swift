@@ -168,6 +168,7 @@ extension CommunityWriteDrill {
                 }
             }
         ) -> Self {
+            var commentKinds: [Int: Kind] = [:]
             return Self(
                 identity: { AppAccountSession.storage.communityCredentials.identity },
                 account: { try await mine.fetchMyInfo().user.id },
@@ -307,9 +308,17 @@ extension CommunityWriteDrill {
                             throw URLError(.cannotParseResponse)
                         }
                     }
+                    commentKinds[value.id] = destination.kind
                     try await Task.sleep(for: .seconds(1))
                     return value
-                }, deleteComment: { try await gallery.deleteComment(id: $0) },
+                },
+                deleteComment: { id in
+                    switch commentKinds[id] {
+                    case .course: try await courses.deleteComment(id: id)
+                    case .paper: try await papers.deleteComment(id: id)
+                    case .poster, nil: try await gallery.deleteComment(id: id)
+                    }
+                },
                 like: { kind, id in
                     let value: Bool
                     switch kind {

@@ -17,6 +17,7 @@ public protocol CourseDetailServicing {
         anonymous: Bool,
         rate: Int?
     ) async throws -> CommunityComment
+    func deleteComment(id: Int) async throws
 }
 
 extension CourseService: CourseListServicing, CourseDetailServicing {}
