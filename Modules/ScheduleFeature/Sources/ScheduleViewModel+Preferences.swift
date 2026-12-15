@@ -282,7 +282,7 @@ extension ScheduleViewModel {
 
         var candidate = persistenceSnapshot
         candidate.timeTable = timeTable
-        guard candidate.hasSupportedCourseSections else {
+        guard candidate.hasSupportedCourseSections, candidate.allActiveCoursesMatchTimeTable else {
             throw scheduleValidationError("已有课程使用了超出新时间表的节次，请先调整课程节次。")
         }
         courseState.timeTable = timeTable

@@ -76,7 +76,9 @@ struct CourseScheduleCalendarView: View {
             let outsideHeight =
                 groups.outside.isEmpty ? 0 : AppDesignSystem.Size.Control.touchTarget
             let usableHeight = max(proxy.size.height - headerHeight - outsideHeight, 1)
-            let rowHeight = usableHeight / CGFloat(max(timeTable.count, 1))
+            let sectionCount = max(
+                timeTable.count, Int(ceil(entries.map(\.endSection).max() ?? 0)), 1)
+            let rowHeight = usableHeight / CGFloat(sectionCount)
             let visibleWeekdays = (1...7).filter {
                 if $0 == 6 { return showSaturday }
                 if $0 == 7 { return showSunday }
@@ -124,6 +126,7 @@ struct CourseScheduleCalendarView: View {
                     )
 
                     quantizedTimeGrid(
+                        sectionCount: sectionCount,
                         leftWidth: leftWidth,
                         dayWidth: dayWidth,
                         rowHeight: rowHeight,
@@ -131,7 +134,7 @@ struct CourseScheduleCalendarView: View {
                     )
                 }
 
-                ForEach(0...timeTable.count, id: \.self) { row in
+                ForEach(0...sectionCount, id: \.self) { row in
                     Rectangle()
                         .fill(
                             row == 0
@@ -228,7 +231,7 @@ struct CourseScheduleCalendarView: View {
                     touchContentBounds: CGRect(
                         x: leftWidth, y: headerHeight,
                         width: proxy.size.width - leftWidth,
-                        height: rowHeight * CGFloat(timeTable.count))
+                        height: rowHeight * CGFloat(sectionCount))
                 )
                 .frame(width: proxy.size.width, height: proxy.size.height)
                 .zIndex(1)
@@ -365,15 +368,16 @@ struct CourseScheduleCalendarView: View {
     }
 
     private func quantizedTimeGrid(
+        sectionCount: Int,
         leftWidth: CGFloat,
         dayWidth: CGFloat,
         rowHeight: CGFloat,
         visibleWeekdays: [Int]
     ) -> some View {
-        ForEach(Array(timeTable.enumerated()), id: \.offset) { index, slot in
+        ForEach(0..<sectionCount, id: \.self) { index in
             quantizedTimeRow(
                 index: index,
-                slot: slot,
+                slot: index < timeTable.count ? timeTable[index] : nil,
                 leftWidth: leftWidth,
                 dayWidth: dayWidth,
                 rowHeight: rowHeight,
@@ -384,7 +388,7 @@ struct CourseScheduleCalendarView: View {
 
     private func quantizedTimeRow(
         index: Int,
-        slot: TimeSlot,
+        slot: TimeSlot?,
         leftWidth: CGFloat,
         dayWidth: CGFloat,
         rowHeight: CGFloat,
@@ -399,26 +403,34 @@ struct CourseScheduleCalendarView: View {
             }
             .buttonStyle(ScheduleTimeSlotButtonStyle())
             .accessibilityIdentifier("schedule.calendar.time-slot-\(section)")
-            .accessibilityLabel(timeColumnMode.accessibilityLabel(section: section, slot: slot))
+            .accessibilityLabel(
+                slot.map { timeColumnMode.accessibilityLabel(section: section, slot: $0) }
+                    ?? "第\(section)节"
+            )
 
             Color.clear
                 .frame(width: dayWidth * CGFloat(visibleWeekdays.count), height: rowHeight)
         }
     }
 
-    private func quantizedTimeCellContent(section: Int, slot: TimeSlot) -> some View {
-        ZStack {
-            if timeColumnMode == .startTime {
-                VStack(spacing: AppDesignSystem.Schedule.Grid.cellSpacing) {
-                    quantizedTimeValueLabel(slot.start, isEndTime: false)
-                    quantizedSectionNumberLabel(section)
-                }
-            } else {
-                VStack(spacing: AppDesignSystem.Schedule.Grid.cellSpacing) {
-                    quantizedSectionNumberLabel(section)
-                    quantizedTimeValueLabel(slot.end, isEndTime: true)
+    @ViewBuilder
+    private func quantizedTimeCellContent(section: Int, slot: TimeSlot?) -> some View {
+        if let slot {
+            ZStack {
+                if timeColumnMode == .startTime {
+                    VStack(spacing: AppDesignSystem.Schedule.Grid.cellSpacing) {
+                        quantizedTimeValueLabel(slot.start, isEndTime: false)
+                        quantizedSectionNumberLabel(section)
+                    }
+                } else {
+                    VStack(spacing: AppDesignSystem.Schedule.Grid.cellSpacing) {
+                        quantizedSectionNumberLabel(section)
+                        quantizedTimeValueLabel(slot.end, isEndTime: true)
+                    }
                 }
             }
+        } else {
+            quantizedSectionNumberLabel(section)
         }
     }
 

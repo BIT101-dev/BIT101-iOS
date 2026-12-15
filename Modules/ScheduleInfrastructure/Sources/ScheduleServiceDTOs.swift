@@ -157,7 +157,7 @@ nonisolated extension CourseResponse {
     /// `ZCMC` 是学校为当前行返回的周次字段。`YPSJDD` 汇总了同一课程的全部安排，
     /// 作为描述文本保存，当前行周次沿用 `ZCMC`。
     var parsedCourses: [ParsedCourse] {
-        datas.cxxszhxqkb.rows.map(Self.parseCourse)
+        Self.deduplicateParsedCourses(datas.cxxszhxqkb.rows.map(Self.parseCourse))
     }
 
     func parsedCoursesCancellable() throws -> [ParsedCourse] {
@@ -170,7 +170,32 @@ nonisolated extension CourseResponse {
             }
             courses.append(Self.parseCourse(row))
         }
-        return courses
+        return Self.deduplicateParsedCourses(courses)
+    }
+
+    /// 去除教务返回的完全重复排课行，并为同标识的差异排课行附加稳定序号。
+    private static func deduplicateParsedCourses(_ items: [ParsedCourse]) -> [ParsedCourse] {
+        var result: [ParsedCourse] = []
+        result.reserveCapacity(items.count)
+        var seenExact: Set<CourseRecord> = []
+        var idCounts: [String: Int] = [:]
+        for item in items {
+            guard seenExact.insert(item.course).inserted else { continue }
+            let baseID = item.course.id
+            let count = (idCounts[baseID] ?? 0) + 1
+            idCounts[baseID] = count
+            guard count > 1 else {
+                result.append(item)
+                continue
+            }
+            result.append(
+                ParsedCourse(
+                    course: item.course.replacingID("\(baseID)-#\(count)"),
+                    rawWeeks: item.rawWeeks,
+                    sourceDisplayWeeks: item.sourceDisplayWeeks
+                ))
+        }
+        return result
     }
 
     private static func parseCourse(_ row: CourseRow) -> ParsedCourse {

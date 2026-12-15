@@ -255,6 +255,29 @@ public nonisolated struct CourseRecord: Codable, Identifiable, Hashable, Sendabl
             department: department
         )
     }
+
+    /// 仅替换课程标识，供教务重复排课行去重区分使用。
+    public nonisolated func replacingID(_ id: String) -> CourseRecord {
+        CourseRecord(
+            id: id,
+            term: term,
+            name: name,
+            teacher: teacher,
+            classroom: classroom,
+            description: description,
+            weeks: weeks,
+            weekday: weekday,
+            startSection: startSection,
+            endSection: endSection,
+            campus: campus,
+            number: number,
+            credit: credit,
+            hour: hour,
+            type: type,
+            category: category,
+            department: department
+        )
+    }
     public init(
         id: String,
         term: String,

@@ -259,8 +259,20 @@ public nonisolated struct ScheduleCache: Codable, Sendable {
             ).courses
         }
         return coursesByTerm.allSatisfy { hasUniqueIdentities($0.map(\.id)) }
-            && TimeSlot.supports(coursesByTerm.flatMap { $0 }, in: timeTable)
-            && sharedSchedules.allSatisfy { TimeSlot.supports($0.courses, in: $0.timeTable) }
+    }
+
+    /// 活跃课程是否全部落在当前节次时间表内。
+    public var allActiveCoursesMatchTimeTable: Bool {
+        let terms = Set(courseData.schedulesByTerm.keys).subtracting(courseData.archivedTerms)
+            .union(manualCourseRulesByTerm.keys)
+        let courses = terms.flatMap { term in
+            ScheduleCourseEditor.reconcile(
+                rules: manualCourseRulesByTerm[term] ?? [],
+                with: courseData.archivedTerms.contains(term)
+                    ? [] : courseData.schoolCourses(for: term)
+            ).courses
+        }
+        return TimeSlot.supports(courses, in: timeTable)
     }
 
     public func encode(to encoder: Encoder) throws {

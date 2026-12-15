@@ -738,10 +738,10 @@ private struct LinearScheduleCanvasView: View {
     }
 
     private func fallbackMinute(for section: CGFloat, start: Int, end: Int) -> Int {
-        start
-            + Int(
-                (section / CGFloat(max(configuration.timeTable.count, 1)))
-                    * CGFloat(end - start))
+        let sectionCount = max(
+            configuration.timeTable.count,
+            Int(ceil(configuration.entries.map(\.endSection).max() ?? 0)), 1)
+        return start + Int((section / CGFloat(sectionCount)) * CGFloat(end - start))
     }
 
     private func yPosition(

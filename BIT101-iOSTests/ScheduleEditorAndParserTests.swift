@@ -82,6 +82,27 @@ struct CourseScheduleRowParserTests {
                 .courseData == restored.courseData)
     }
 
+    @Test("Duplicate school course rows keep unique identities")
+    func deduplicatesAndDisambiguatesSchoolRows() throws {
+        let first: [String: Any] = [
+            "XNXQDM": "2026-2027-1", "KCM": "综合实验", "KCH": "LAB101", "SKJS": "张老师",
+            "JASMC": "实验楼101", "SKXQ": 2, "KSJC": 11, "JSJC": 14,
+            "SKZC": "1100", "ZCMC": "1-2周",
+        ]
+        let coTaught: [String: Any] = [
+            "XNXQDM": "2026-2027-1", "KCM": "综合实验", "KCH": "LAB101", "SKJS": "李老师",
+            "JASMC": "实验楼101", "SKXQ": 2, "KSJC": 11, "JSJC": 14,
+            "SKZC": "1100", "ZCMC": "1-2周",
+        ]
+        let data = try JSONSerialization.data(withJSONObject: [
+            "datas": ["cxxszhxqkb": ["rows": [first, first, coTaught]]]
+        ])
+        let courses = try JSONDecoder().decode(CourseResponse.self, from: data).courseRecords
+        #expect(courses.count == 2)
+        #expect(Set(courses.map(\.id)).count == 2)
+        #expect(courses.map(\.teacher) == ["张老师", "李老师"])
+    }
+
     @Test("School row weeks and identities come from ZCMC")
     func decodesRowSpecificWeeksFromCourseResponse() throws {
         let data = Data(

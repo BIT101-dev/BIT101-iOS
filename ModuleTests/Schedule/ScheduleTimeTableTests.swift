@@ -196,18 +196,19 @@ struct ScheduleTimeTableTests {
         #expect(await repository.persistAndWait())
         let writesBeforeSync = writes
         await model.syncCourses(term: "term")
-        #expect(writes == writesBeforeSync && repository.persistenceSnapshot.courses.isEmpty)
-        #expect(repository.persistenceSnapshot.coursesUpdatedAt == .distantPast)
-        #expect(model.notice?.title == "请调整节次时间表")
+        #expect(writes > writesBeforeSync && repository.persistenceSnapshot.courses == incoming)
+        #expect(
+            repository.persistenceSnapshot.timeTable == [.init(id: 1, start: "08:00", end: "08:45")]
+        )
+        #expect(model.notice?.title == "课表已更新")
+        #expect(!repository.persistenceSnapshot.allActiveCoursesMatchTimeTable)
         try model.setTimeTable(
             from: TimeSlot.default.map { "\($0.start),\($0.end)" }.joined(separator: "\n"))
         #expect(await repository.persistAndWait())
-        await model.syncCourses(term: "term")
-        #expect(repository.persistenceSnapshot.courses == incoming)
-        #expect(repository.persistenceSnapshot.hasSupportedCourseSections)
+        #expect(repository.persistenceSnapshot.allActiveCoursesMatchTimeTable)
     }
 
-    @Test(.timeLimit(.minutes(1))) func incompatibleCourseSectionsSnapshot() async throws {
+    @Test(.timeLimit(.minutes(1))) func extraCourseSectionsPersistSnapshot() async throws {
         let files = ModuleScoreFiles()
         let store = SchedulePersistenceStore(
             files: files, storageRoot: URL(fileURLWithPath: "/time-table"),
@@ -219,23 +220,22 @@ struct ScheduleTimeTableTests {
                 cache, accountIdentifier: account.accountStorageIdentifier,
                 legacyAccountIdentifier: account.legacyAccountDirectoryNameForMigration,
                 source: .cloud, expectedUpdatedAt: nil))
-        let url = store.cacheFileURL(for: account.accountStorageIdentifier)
-        let bytes = try files.readData(at: url)
-        var invalid = saved
-        invalid.currentTerm = "term"
-        invalid.timeTable = [.init(id: 1, start: "08:00", end: "08:45")]
+        var extended = saved
+        extended.currentTerm = "term"
+        extended.timeTable = [.init(id: 1, start: "08:00", end: "08:45")]
         let courses = try ScheduleCourseEditor.adding(
             CourseDraft(title: "晚间课程", weeksText: "1", selectedSections: [12]),
             to: [], term: "term", id: "course")
-        invalid.courseData.store(
+        extended.courseData.store(
             .init(term: "term", firstDayString: "", courses: courses, exams: [], updatedAt: Date()))
-        #expect(
+        let persisted = try #require(
             await store.write(
-                invalid, accountIdentifier: account.accountStorageIdentifier,
+                extended, accountIdentifier: account.accountStorageIdentifier,
                 legacyAccountIdentifier: account.legacyAccountDirectoryNameForMigration,
                 source: .local,
-                expectedUpdatedAt: saved.updatedAt) == nil)
-        #expect(try files.readData(at: url) == bytes)
+                expectedUpdatedAt: saved.updatedAt))
+        #expect(persisted.courses == courses)
+        #expect(persisted.timeTable == [.init(id: 1, start: "08:00", end: "08:45")])
     }
 
     @Test(.timeLimit(.minutes(1))) func classroomCalculatorRunsInBackground() async {
@@ -282,12 +282,12 @@ struct ScheduleTimeTableTests {
     }
 
     @Test(.timeLimit(.minutes(1)), arguments: ["school", "manual", "shared"])
-    func incompatibleCachedCourseBlocksWaitRecovery(source: String) async throws {
+    func extraSectionCachedCoursesLoadDirectly(source: String) async throws {
         let files = ModuleScoreFiles()
         let store = SchedulePersistenceStore(
             files: files, storageRoot: URL(fileURLWithPath: "/time-table"),
             userStateMatches: { _, _ in true })
-        let account = AppStorageSession(accountIdentifier: "invalid-sections")
+        let account = AppStorageSession(accountIdentifier: "extra-sections")
         let courses = try ScheduleCourseEditor.adding(
             CourseDraft(title: "晚间课程", weeksText: "1", selectedSections: [7]),
             to: [], term: "term", id: "course")
@@ -308,7 +308,7 @@ struct ScheduleTimeTableTests {
                 cache.manualCourseRulesByTerm = [
                     "term": [
                         .init(
-                            id: "rule", sourceIdentity: "", sourceCourses: [],
+                            id: "rule", sourceIdentity: "course", sourceCourses: [],
                             replacementCourses: courses)
                     ]
                 ]
@@ -333,12 +333,8 @@ struct ScheduleTimeTableTests {
                 else { throw CocoaError(.fileWriteUnknown) }
             })
         await repository.loadIfNeeded()
-        #expect(!repository.isWritable && repository.requiresRecoveryConfirmation)
-        #expect(await store.load(for: account).cacheIfReadable?.isValidForPersistence == true)
-        #expect(try files.readData(at: url) == bytes)
-        await repository.confirmRecovery()
         #expect(repository.isWritable && !repository.requiresRecoveryConfirmation)
-        #expect(try files.readData(at: url) != bytes)
+        #expect(await store.load(for: account).cacheIfReadable?.isValidForPersistence == true)
     }
 
     @Test(.timeLimit(.minutes(1))) func dayBorderHasOneSpec() async throws {

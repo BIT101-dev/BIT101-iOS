@@ -172,10 +172,11 @@ extension ScheduleViewModel {
         candidate.courseData.store(snapshot)
         guard candidate.hasSupportedCourseSections else {
             notice = .userInput(
-                title: "请调整节次时间表",
-                message: "新课程使用了当前时间表以外的节次。已有课表已保留，请在课表设置中补齐节次时间后重新同步。")
+                title: "课表同步失败",
+                message: "学校返回的课程标识存在冲突，已有课表已保留，请稍后重试。")
             return
         }
+        let hasSectionsOutsideTimeTable = !candidate.allActiveCoursesMatchTimeTable
         repository.resolveCurrentTerm(payload.term)
         courseState.data.store(snapshot)
 
@@ -185,7 +186,12 @@ extension ScheduleViewModel {
         trimTermSnapshots(preserving: Set([payload.term]))
         guard await persistAndWait(), accountGeneration == generation else { return }
 
-        let warnings = payload.warnings.joined(separator: "\n")
+        var allWarnings = payload.warnings
+        if hasSectionsOutsideTimeTable {
+            allWarnings.append(
+                "部分课程超出当前节次时间表，已按节次展示；可在课表设置中补充对应节次时间。")
+        }
+        let warnings = allWarnings.joined(separator: "\n")
         if !reconciliation.invalidRules.isEmpty {
             let names = uniqueCourseNames(from: reconciliation.invalidRules)
             let courseText = names.isEmpty ? "相关课程" : names.joined(separator: "、")
