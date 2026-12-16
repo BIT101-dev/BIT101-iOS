@@ -411,15 +411,20 @@ extension View {
         listRowBackground(AppDesignSystem.Palette.Background.secondaryGrouped)
     }
 
-    /// 在实际列表行上设置内容边距。
+    /// 仅收紧列表行上下留白，保持系统默认水平内容边距。
+    @ViewBuilder
     public func appListRowInsets() -> some View {
-        listRowInsets(
-            EdgeInsets(
-                top: AppDesignSystem.Spacing.tiny,
-                leading: AppDesignSystem.Spacing.content,
-                bottom: AppDesignSystem.Spacing.tiny,
-                trailing: AppDesignSystem.Spacing.content
-            ))
+        if #available(iOS 26.0, macOS 26.0, watchOS 26.0, *) {
+            listRowInsets(.vertical, AppDesignSystem.Spacing.tiny)
+        } else {
+            listRowInsets(
+                EdgeInsets(
+                    top: AppDesignSystem.Spacing.tiny,
+                    leading: AppDesignSystem.Spacing.section,
+                    bottom: AppDesignSystem.Spacing.tiny,
+                    trailing: AppDesignSystem.Spacing.section
+                ))
+        }
     }
 
     public func appCommentSectionStyle() -> some View {

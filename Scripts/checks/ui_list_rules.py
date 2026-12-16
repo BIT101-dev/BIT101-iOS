@@ -392,7 +392,7 @@ def list_row_size_findings(syntax: dict[str, dict]) -> list[str]:
     for path, facts in syntax.items():
         calls = facts.get("invocations", [])
         for call in calls:
-            reason = list_row_size_issue(call, facts)
+            reason = list_row_size_issue(call, facts) or list_row_horizontal_inset_issue(path, call)
             if reason:
                 line = facts["source"].encode()[: call["start"]].count(b"\n") + 1
                 findings.append(f"{path}:{line}: {reason}")
@@ -402,6 +402,24 @@ def list_row_size_findings(syntax: dict[str, dict]) -> list[str]:
                 line = facts["source"].encode()[: row["start"]].count(b"\n") + 1
                 findings.append(f"{path}:{line}: {reason}")
     return findings
+
+
+def list_row_horizontal_inset_issue(path: Path, call: dict) -> str | None:
+    if call_name(call["calledExpression"]) != "listRowInsets":
+        return None
+    if Path(path).name == "AppSurfaceComponents.swift":
+        return None
+    args = [mask_comments(arg).strip() for arg in call.get("arguments", [])]
+    if not args:
+        return None
+    if len(args) == 2 and re.search(r"\.(horizontal|leading|trailing|all)\b", args[0]):
+        return "列表行保持系统水平内容边距，禁止自定义水平 listRowInsets"
+    if len(args) == 1 and args[0].startswith("EdgeInsets("):
+        for side in ("leading", "trailing"):
+            match = re.search(rf"\b{side}\s*:\s*([^,)]+)", args[0])
+            if match and match[1].strip() not in {"0", "0.0", "AppDesignSystem.Spacing.none"}:
+                return "列表行保持系统水平内容边距，禁止在 listRowInsets 中自定义非零水平边距"
+    return None
 
 
 def list_picker_row_issue(row: dict, facts: dict) -> str | None:
