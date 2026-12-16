@@ -24,7 +24,7 @@ extension ScheduleViewModel {
         }
         let anchorIdentity = scheduleCourseIdentity(anchor)
         let relatedCourses = courses.filter {
-            scheduleCourseIdentity($0) == anchorIdentity
+            scheduleCourseIdentity($0) == anchorIdentity && !$0.weeks.isEmpty
         }
         var groups: [[CourseRecord]] = []
         for course in relatedCourses {

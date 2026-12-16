@@ -408,7 +408,8 @@ extension ScheduleService {
             path: "/jwapp/sys/wdkbby/modules/jshkcb/dqxnxq.do"
         )
 
-        guard let term = response.datas.dqxnxq.rows.first?.code, !term.isEmpty else {
+        guard let term = response.datas.dqxnxq.rows.compactMap(\.code).first(where: { !$0.isEmpty })
+        else {
             throw ScheduleServiceError.invalidResponse
         }
 
@@ -466,7 +467,7 @@ extension ScheduleService {
             body: [("requestParamStr", requestParam)]
         )
 
-        guard let firstDay = response.data.first(where: { $0.week == 1 })?.date,
+        guard let firstDay = response.data.first(where: { $0.week == 1 }).flatMap(\.date),
             ScheduleDateCodec.parseDate(firstDay) != nil
         else {
             throw ScheduleServiceError.invalidResponse

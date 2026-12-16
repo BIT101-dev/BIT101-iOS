@@ -29,7 +29,7 @@ extension ScheduleService {
                 path: "/jwapp/sys/wdkbby/modules/jshkcb/xnxqcx.do"
             )
             return Array(
-                Set(response.datas.xnxqcx.rows.map(\.code).filter { !$0.isEmpty })
+                Set(response.datas.xnxqcx.rows.compactMap(\.code).filter { !$0.isEmpty })
             ).sorted { $0.localizedStandardCompare($1) == .orderedDescending }
         }
     }

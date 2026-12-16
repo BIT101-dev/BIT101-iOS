@@ -145,6 +145,8 @@ public nonisolated enum ScheduleCloudStateMerge {
             case .conflict:
                 if earliestDate, let local = lhs[key] as? String, let remote = rhs[key] as? String {
                     result[key] = min(local, remote)
+                } else if let resolution {
+                    result[key] = resolution == .keepLocal ? lhs[key] : rhs[key]
                 } else {
                     return .conflict
                 }

@@ -189,16 +189,32 @@ extension ScheduleViewModel {
         if clearedConflictingRules {
             courseState.manualCourseRulesByTerm.removeValue(forKey: payload.term)
         }
+        if !candidate.isValidForPersistence {
+            var withoutClassroomCache = candidate
+            withoutClassroomCache.classroomData.cachedClassroomQueriesByBuildingID = nil
+            withoutClassroomCache.classroomData.nextDayClassroomQueriesByBuildingID = nil
+            if withoutClassroomCache.isValidForPersistence {
+                repository.classroomState.cachedClassroomQueriesByBuildingID = nil
+                repository.classroomState.nextDayClassroomQueriesByBuildingID = nil
+            }
+        }
         repository.resolveCurrentTerm(payload.term)
+        if courseState.data.schedulesByTerm[courseState.currentTerm] == nil {
+            courseState.currentTerm = payload.term
+        }
         courseState.data.store(snapshot)
 
         if courseState.currentTerm == payload.term {
             selectedWeek = resolvedAutomaticWeek()
         }
         trimTermSnapshots(preserving: Set([payload.term]))
-        guard await persistAndWait(), accountGeneration == generation else { return }
+        let persisted = await persistAndWait()
+        guard accountGeneration == generation else { return }
 
         var allWarnings = payload.warnings
+        if !persisted {
+            allWarnings.append("课表已展示，本地缓存暂未写入，请检查存储状态后重试。")
+        }
         if clearedConflictingRules {
             allWarnings.append("部分手动调课与新课表标识冲突，已恢复为学校最新课程安排。")
         }

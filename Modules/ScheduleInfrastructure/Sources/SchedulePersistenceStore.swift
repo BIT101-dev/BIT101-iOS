@@ -155,15 +155,18 @@ public actor SchedulePersistenceStore {
                 }
                 return .damaged
             }
-            if cache.currentTerm.isEmpty,
-                let snapshot = cache.termSchedulesByTerm.values
-                    .filter({ $0.hasDisplayableData && $0.firstDay != nil })
+            if cache.currentTerm.isEmpty {
+                let displayable = cache.termSchedulesByTerm.values
+                    .filter(\.hasDisplayableData)
                     .sorted(by: {
                         $0.updatedAt == $1.updatedAt
                             ? $0.term > $1.term : $0.updatedAt > $1.updatedAt
-                    }).first
-            {
-                cache.currentTerm = snapshot.term
+                    })
+                if let snapshot = displayable.first(where: { $0.firstDay != nil })
+                    ?? displayable.first
+                {
+                    cache.currentTerm = snapshot.term
+                }
             }
             return recovered ? .recovered(cache) : .loaded(cache)
         } catch {
@@ -228,10 +231,8 @@ public actor SchedulePersistenceStore {
             }
         }
         var course = structured ? root["courseData"] as? [String: Any] ?? [:] : root
-        let rawTable = value(course["timeTable"], as: [TimeSlot].self)
-        let table = rawTable.flatMap { TimeSlot.isValidTable($0) ? $0 : nil } ?? TimeSlot.default
         func courses(_ raw: Any?) -> [CourseRecord] {
-            records(raw, as: CourseRecord.self, valid: { TimeSlot.supports([$0], in: table) })
+            records(raw, as: CourseRecord.self, valid: { $0.hasValidPlacement })
         }
         for key in ["schedulesByTerm", "termSchedulesByTerm"] {
             guard let entries = course[key] as? [String: Any] else { continue }
@@ -346,8 +347,16 @@ public actor SchedulePersistenceStore {
         cache.iCloudSyncEnabled =
             consent.flatMap { try? makeDecoder().decode(Bool.self, from: $0) } ?? false
         let ddl = structured ? root["ddlData"] as? [String: Any] ?? [:] : root
+        var remainingDDLImageBytes = DDLImageGuide.maximumTotalBytes
         cache.ddlEvents = records(
-            ddl["ddlEvents"], as: DDLEventRecord.self, valid: { $0.hasValidRecord })
+            ddl["ddlEvents"], as: DDLEventRecord.self,
+            valid: { event in
+                guard event.hasValidRecord else { return false }
+                let bytes = DDLImageGuide.totalBytes(in: [event])
+                guard bytes <= remainingDDLImageBytes else { return false }
+                remainingDDLImageBytes -= bytes
+                return true
+            })
         for (term, values) in (course["manualCourseRulesByTerm"] as? [String: Any] ?? [:]) {
             let candidates = records(
                 values, as: ScheduleCourseRule.self,

@@ -127,7 +127,11 @@ public nonisolated enum SmallTermWeekNormalizer {
     }
 
     private static func shiftingWeeks(of course: CourseRecord, by delta: Int) -> CourseRecord {
-        course.replacingWeeks(course.weeks.map { $0 < 1 ? $0 : $0 + delta })
+        let shifted = course.weeks.compactMap { week -> Int? in
+            let next = week < 1 ? week : shiftingWeek(week, byWeekOffset: delta)
+            return ScheduleCourseConstraints.isValidWeek(next) ? next : nil
+        }
+        return replacingWeeksSafely(of: course, with: shifted)
     }
 
     public static func shiftingWeek(_ week: Int, byWeekOffset delta: Int) -> Int {
@@ -141,12 +145,28 @@ public nonisolated enum SmallTermWeekNormalizer {
     {
         guard delta != 0 else { return courses }
         return courses.map { course in
-            course.replacingWeeks(
-                course.weeks.compactMap { week in
-                    let shifted = shiftingWeek(week, byWeekOffset: delta)
-                    return ScheduleCourseConstraints.isValidWeek(shifted) ? shifted : nil
-                })
+            let shifted = course.weeks.compactMap { week -> Int? in
+                let next = shiftingWeek(week, byWeekOffset: delta)
+                return ScheduleCourseConstraints.isValidWeek(next) ? next : nil
+            }
+            return replacingWeeksSafely(of: course, with: shifted)
         }
+    }
+
+    private static func replacingWeeksSafely(of course: CourseRecord, with weeks: [Int])
+        -> CourseRecord
+    {
+        guard weeks.isEmpty, !course.weeks.isEmpty else {
+            return course.replacingWeeks(weeks)
+        }
+        return CourseRecord(
+            id: course.id, term: course.term, name: course.name, teacher: course.teacher,
+            classroom: course.classroom, description: course.description,
+            weeks: [], weekday: 0, startSection: 0, endSection: 0,
+            campus: course.campus, number: course.number, credit: course.credit,
+            hour: course.hour, type: course.type, category: course.category,
+            department: course.department
+        )
     }
 
     public static func shiftingFirstDayString(_ firstDayString: String, byWeeks delta: Int)

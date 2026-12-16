@@ -459,7 +459,13 @@ public actor ScheduleCloudSyncManager {
                         remote: ScheduleCloudSyncState(cache: conflict.remoteCache),
                         anchor: anchor, resolution: resolution)
                 else { throw CocoaError(.coderReadCorrupt) }
-                merged.apply(to: &cache)
+                var candidate = cache
+                merged.apply(to: &candidate)
+                if candidate.isValidForPersistence {
+                    cache = candidate
+                } else if resolution == .useCloud {
+                    cache = cache.applyingCloudSyncState(from: conflict.remoteCache)
+                }
             } else if resolution == .useCloud {
                 cache = cache.applyingCloudSyncState(from: conflict.remoteCache)
             }

@@ -400,6 +400,11 @@ import TransportCore
         else { return nil }
         var merged = local
         state.apply(to: &merged)
+        if !merged.isValidForPersistence {
+            guard let resolution else { return nil }
+            merged = resolution == .useCloud ? local.applyingCloudSyncState(from: remote) : local
+            guard merged.isValidForPersistence else { return nil }
+        }
         merged.cloudSyncAnchorAt = remote.cloudSyncAnchorAt
         merged.cloudSyncAnchorRecordTag = remote.cloudSyncAnchorRecordTag
         merged.syncData.cloudSyncAnchorUserState = remote.syncData.cloudSyncAnchorUserState

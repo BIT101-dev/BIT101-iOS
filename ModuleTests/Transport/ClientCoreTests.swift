@@ -236,6 +236,20 @@ struct ScheduleInfrastructureTests {
         #expect(Set(exams.map(\.id)).count == 3)
         #expect(exams.allSatisfy { $0.hasValidPlacement })
         #expect(exams.contains { $0.name == "实验" && $0.isPendingArrangement })
+
+        let stringTypedCourse = Data(
+            """
+            {"datas":{"cxxszhxqkb":{"extParams":{"code":"1"},"rows":[\
+            {"KCM":"线代","KCH":10001234,"SKXQ":"2","KSJC":"3",\
+            "JSJC":"4","XS":"32.0","ZCMC":"1-2周"}]}}}
+            """.utf8)
+        let typedResult = try await service(
+            transport: SequenceTransport([(200, stringTypedCourse)])
+        ).fetchParsedCoursesWithWarnings(term: "2026-2027-1")
+        let typedCourse = try #require(typedResult.courses.first?.course)
+        #expect(typedCourse.number == "10001234" && typedCourse.weekday == 2)
+        #expect(typedCourse.startSection == 3 && typedCourse.endSection == 4)
+        #expect(typedCourse.hour == 32 && typedResult.warnings.isEmpty)
     }
 
     @Test(.timeLimit(.minutes(1))) func schoolTransportProjectsSecureUrLsForms() async throws {

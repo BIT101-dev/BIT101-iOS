@@ -17,7 +17,12 @@ nonisolated struct CurrentTermResponse: Decodable, Sendable {
             case code = "DM"
         }
 
-        let code: String
+        let code: String?
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            code = try container.decodeIfPresent(String.self, forKey: .code)
+        }
     }
 
     let datas: Datas
@@ -38,7 +43,12 @@ nonisolated struct TermsResponse: Decodable, Sendable {
             case code = "DM"
         }
 
-        let code: String
+        let code: String?
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            code = try container.decodeIfPresent(String.self, forKey: .code)
+        }
     }
 
     let datas: Datas
@@ -53,8 +63,18 @@ nonisolated struct CourseResponse: Decodable, Sendable {
         }
 
         nonisolated struct ExtParams: Decodable, Sendable {
+            enum CodingKeys: String, CodingKey {
+                case code, msg
+            }
+
             let code: Int?
             let msg: String?
+
+            init(from decoder: Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                code = container.decodeOptionalInt(forKey: .code)
+                msg = container.decodeLossyOptionalString(forKey: .msg)
+            }
         }
 
         let cxxszhxqkb: Rows
@@ -101,24 +121,23 @@ nonisolated struct CourseResponse: Decodable, Sendable {
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
-            term = try container.decodeIfPresent(String.self, forKey: .term)
-            name = try container.decodeIfPresent(String.self, forKey: .name)
-            teacher = try container.decodeIfPresent(String.self, forKey: .teacher)
-            classroom = try container.decodeIfPresent(String.self, forKey: .classroom)
-            scheduleDescription = try container.decodeIfPresent(
-                String.self, forKey: .scheduleDescription)
-            rawWeeks = try container.decodeIfPresent(String.self, forKey: .rawWeeks)
-            displayWeeks = try container.decodeIfPresent(String.self, forKey: .displayWeeks)
-            weekday = try container.decodeIfPresent(Int.self, forKey: .weekday)
-            startSection = try container.decodeIfPresent(Int.self, forKey: .startSection)
-            endSection = try container.decodeIfPresent(Int.self, forKey: .endSection)
-            campus = try container.decodeIfPresent(String.self, forKey: .campus)
-            courseNumber = try container.decodeIfPresent(String.self, forKey: .courseNumber)
+            term = container.decodeLossyOptionalString(forKey: .term)
+            name = container.decodeLossyOptionalString(forKey: .name)
+            teacher = container.decodeLossyOptionalString(forKey: .teacher)
+            classroom = container.decodeLossyOptionalString(forKey: .classroom)
+            scheduleDescription = container.decodeLossyOptionalString(forKey: .scheduleDescription)
+            rawWeeks = container.decodeLossyOptionalString(forKey: .rawWeeks)
+            displayWeeks = container.decodeLossyOptionalString(forKey: .displayWeeks)
+            weekday = container.decodeOptionalInt(forKey: .weekday)
+            startSection = container.decodeOptionalInt(forKey: .startSection)
+            endSection = container.decodeOptionalInt(forKey: .endSection)
+            campus = container.decodeLossyOptionalString(forKey: .campus)
+            courseNumber = container.decodeLossyOptionalString(forKey: .courseNumber)
             credit = container.decodeOptionalDouble(forKey: .credit)
-            hour = try container.decodeIfPresent(Int.self, forKey: .hour)
-            type = try container.decodeIfPresent(String.self, forKey: .type)
-            category = try container.decodeIfPresent(String.self, forKey: .category)
-            department = try container.decodeIfPresent(String.self, forKey: .department)
+            hour = container.decodeOptionalInt(forKey: .hour)
+            type = container.decodeLossyOptionalString(forKey: .type)
+            category = container.decodeLossyOptionalString(forKey: .category)
+            department = container.decodeLossyOptionalString(forKey: .department)
         }
     }
 
@@ -140,6 +159,41 @@ nonisolated
             number.isFinite
         {
             return number
+        }
+        return nil
+    }
+
+    fileprivate func decodeOptionalInt(forKey key: Key) -> Int? {
+        if let value = try? decodeIfPresent(Int.self, forKey: key) {
+            return value
+        }
+        if let value = try? decodeIfPresent(Double.self, forKey: key), value.isFinite,
+            value.rounded(.towardZero) == value,
+            value >= Double(Int.min), value <= Double(Int.max)
+        {
+            return Int(value)
+        }
+        if let raw = try? decodeIfPresent(String.self, forKey: key) {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let value = Int(trimmed) { return value }
+            if let value = Double(trimmed), value.isFinite, value.rounded(.towardZero) == value,
+                value >= Double(Int.min), value <= Double(Int.max)
+            {
+                return Int(value)
+            }
+        }
+        return nil
+    }
+
+    fileprivate func decodeLossyOptionalString(forKey key: Key) -> String? {
+        if let value = try? decodeIfPresent(String.self, forKey: key) {
+            return value
+        }
+        if let value = try? decodeIfPresent(Int.self, forKey: key) {
+            return String(value)
+        }
+        if let value = try? decodeIfPresent(Double.self, forKey: key), value.isFinite {
+            return value.rounded(.towardZero) == value ? String(Int(value)) : String(value)
         }
         return nil
     }
@@ -348,6 +402,19 @@ nonisolated struct ExamResponse: Decodable, Sendable {
         let courseName: String?
         let teacherName: String?
         let courseID: String?
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            location = container.decodeLossyOptionalString(forKey: .location)
+            timeDescription = container.decodeLossyOptionalString(forKey: .timeDescription)
+            dateString = container.decodeLossyOptionalString(forKey: .dateString)
+            seatID = container.decodeLossyOptionalString(forKey: .seatID)
+            examMode = container.decodeLossyOptionalString(forKey: .examMode)
+            termCode = container.decodeLossyOptionalString(forKey: .termCode)
+            courseName = container.decodeLossyOptionalString(forKey: .courseName)
+            teacherName = container.decodeLossyOptionalString(forKey: .teacherName)
+            courseID = container.decodeLossyOptionalString(forKey: .courseID)
+        }
     }
 
     let datas: Datas
@@ -361,8 +428,14 @@ nonisolated struct WeekDateResponse: Decodable, Sendable {
             case date = "RQ"
         }
 
-        let week: Int
-        let date: String
+        let week: Int?
+        let date: String?
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            week = container.decodeOptionalInt(forKey: .week)
+            date = container.decodeLossyOptionalString(forKey: .date)
+        }
     }
 
     let data: [WeekDateRow]
