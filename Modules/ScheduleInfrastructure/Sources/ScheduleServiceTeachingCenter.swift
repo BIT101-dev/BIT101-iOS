@@ -415,8 +415,10 @@ extension ScheduleService {
         return term
     }
 
-    /// 拉取课程行及其周次证据，供同步流程计算小学期偏移。
-    func fetchParsedCourses(term: String) async throws -> [CourseResponse.ParsedCourse] {
+    /// 拉取课程行及其周次证据，供同步流程计算小学期偏移；单条异常行降级处理以保证其余课程可用。
+    func fetchParsedCoursesWithWarnings(term: String) async throws -> (
+        courses: [CourseResponse.ParsedCourse], warnings: [String]
+    ) {
         let response: CourseResponse = try await sendJSONRequest(
             path: "/jwapp/sys/wdkbby/modules/xskcb/cxxszhxqkb.do",
             method: "POST",
@@ -424,21 +426,22 @@ extension ScheduleService {
         )
 
         let result = response.datas.cxxszhxqkb
-        guard
-            result.rows.allSatisfy({ row in
-                !(row.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    || !(row.courseNumber ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                        .isEmpty
-            })
-        else {
+        let sanitized = try await response.sanitizedCoursesInBackground()
+        if !result.rows.isEmpty && sanitized.courses.isEmpty {
             throw ScheduleServiceError.invalidResponse
         }
+        var warnings: [String] = []
+        if sanitized.normalizedPendingCount > 0 {
+            warnings.append("有 \(sanitized.normalizedPendingCount) 门课程缺少完整上课时间，已归入待排课程。")
+        }
+        if sanitized.skippedCount > 0 {
+            warnings.append("已跳过 \(sanitized.skippedCount) 条异常课程记录，其余正常课程已展示。")
+        }
+        return (sanitized.courses, warnings)
+    }
 
-        let parsed = try await response.parsedCoursesInBackground()
-        guard parsed.allSatisfy({ $0.course.hasValidPlacement }) else {
-            throw ScheduleServiceError.invalidResponse
-        }
-        return parsed
+    func fetchParsedCourses(term: String) async throws -> [CourseResponse.ParsedCourse] {
+        try await fetchParsedCoursesWithWarnings(term: term).courses
     }
 
     /// 拉取指定目标学期的考试安排。

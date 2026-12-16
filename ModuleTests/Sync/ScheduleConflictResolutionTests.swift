@@ -168,27 +168,27 @@ extension ScheduleSyncTests {
         local.cache.courseData.store(
             .init(term: "term", firstDayString: "", courses: courses, exams: [], updatedAt: Date()))
         local.cache.hasUnpushedCloudChanges = dirty
+        let shortTable = [TimeSlot(id: 1, start: "08:00", end: "08:45")]
         let cloud = Cloud(
-            remote: try record(
-                title: "remote", updatedAt: 40,
-                timeTable: [.init(id: 1, start: "08:00", end: "08:45")]))
+            remote: try record(title: "remote", updatedAt: 40, timeTable: shortTable))
         let manager = local.manager(cloud)
         await manager.refreshFromCloudIfNeeded()
+        if !dirty {
+            #expect(local.statuses.last == .synchronized)
+            #expect(local.cache.courses == courses && local.cache.timeTable == shortTable)
+            #expect(local.sources == [.cloud] && local.resolutions.isEmpty)
+            return
+        }
         #expect(local.statuses.last == .conflict && local.sources.isEmpty)
         let resolve = try #require(local.resolutions.first)
         await resolve(choice)
         #expect(local.cache.courses == courses)
-        #expect(local.cache.timeTable == TimeSlot.default)
+        #expect(local.statuses.last == .synchronized)
         if choice == .useCloud {
-            if case .failed(let message)? = local.statuses.last {
-                #expect(message.contains("保留本机版本"))
-            } else {
-                Issue.record("节次差异需要发布调整时间表的失败状态")
-            }
-            #expect(local.sources.isEmpty)
+            #expect(local.cache.timeTable == shortTable && local.sources == [.cloud])
             #expect(await cloud.saved.isEmpty)
         } else {
-            #expect(local.statuses.last == .synchronized)
+            #expect(local.cache.timeTable == TimeSlot.default)
             #expect(await cloud.saved.count == 1)
         }
     }

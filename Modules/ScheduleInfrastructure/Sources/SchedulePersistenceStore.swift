@@ -360,8 +360,7 @@ public actor SchedulePersistenceStore {
             cache.manualCourseRulesByTerm[term] = recoveredRules(
                 candidates,
                 schoolCourses: cache.courseData.archivedTerms.contains(term)
-                    ? [] : cache.courseData.schoolCourses(for: term),
-                timeTable: cache.timeTable)
+                    ? [] : cache.courseData.schoolCourses(for: term))
         }
         if let rawDate = root["updatedAt"],
             let bytes = try? JSONSerialization.data(
@@ -375,8 +374,7 @@ public actor SchedulePersistenceStore {
 
     /// 逐条维护课程身份，隔离互相冲突的规则并保留其余记录。
     private nonisolated static func recoveredRules(
-        _ rules: [ScheduleCourseRule], schoolCourses: [CourseRecord],
-        timeTable: [TimeSlot]
+        _ rules: [ScheduleCourseRule], schoolCourses: [CourseRecord]
     ) -> [ScheduleCourseRule] {
         let schoolBySource = Dictionary(grouping: schoolCourses, by: courseSourceIdentity)
         var projectedBySource = schoolBySource.mapValues { $0.map(\.id) }
@@ -386,7 +384,6 @@ public actor SchedulePersistenceStore {
                 rule.isLocalAddition
                 || courseSourcesEqual(schoolBySource[rule.sourceIdentity] ?? [], rule.sourceCourses)
             guard active else { return true }
-            guard TimeSlot.supports(rule.replacementCourses, in: timeTable) else { return false }
             let removed = rule.isLocalAddition ? [] : projectedBySource[rule.sourceIdentity] ?? []
             let replacementIDs = Set(rule.replacementCourses.map(\.id))
             let removedIDs = Set(removed)

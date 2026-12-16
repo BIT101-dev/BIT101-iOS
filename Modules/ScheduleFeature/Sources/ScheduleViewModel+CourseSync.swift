@@ -170,6 +170,15 @@ extension ScheduleViewModel {
         let snapshot = makeTermSnapshot(from: payload, now: now)
         var candidate = persistenceSnapshot
         candidate.courseData.store(snapshot)
+        var clearedConflictingRules = false
+        if !candidate.hasSupportedCourseSections,
+            !(candidate.manualCourseRulesByTerm[payload.term] ?? []).isEmpty
+        {
+            candidate.manualCourseRulesByTerm.removeValue(forKey: payload.term)
+            if candidate.hasSupportedCourseSections {
+                clearedConflictingRules = true
+            }
+        }
         guard candidate.hasSupportedCourseSections else {
             notice = .userInput(
                 title: "课表同步失败",
@@ -177,6 +186,9 @@ extension ScheduleViewModel {
             return
         }
         let hasSectionsOutsideTimeTable = !candidate.allActiveCoursesMatchTimeTable
+        if clearedConflictingRules {
+            courseState.manualCourseRulesByTerm.removeValue(forKey: payload.term)
+        }
         repository.resolveCurrentTerm(payload.term)
         courseState.data.store(snapshot)
 
@@ -187,6 +199,9 @@ extension ScheduleViewModel {
         guard await persistAndWait(), accountGeneration == generation else { return }
 
         var allWarnings = payload.warnings
+        if clearedConflictingRules {
+            allWarnings.append("部分手动调课与新课表标识冲突，已恢复为学校最新课程安排。")
+        }
         if hasSectionsOutsideTimeTable {
             allWarnings.append(
                 "部分课程超出当前节次时间表，已按节次展示；可在课表设置中补充对应节次时间。")
@@ -217,9 +232,13 @@ extension ScheduleViewModel {
         let hasSmallTerm =
             payload.normalizationOffset == SmallTermWeekNormalizer.correctionOffset
             || payload.courses.contains { $0.weeks.contains { $0 < 0 } }
+        let resolvedFirstDay =
+            payload.firstDayString.isEmpty
+            ? (courseState.data.schedulesByTerm[payload.term]?.firstDayString ?? "")
+            : payload.firstDayString
         return TermScheduleSnapshot(
             term: payload.term,
-            firstDayString: payload.firstDayString,
+            firstDayString: resolvedFirstDay,
             courses: payload.courses,
             exams: payload.exams ?? courseState.data.schedulesByTerm[payload.term]?.exams ?? [],
             updatedAt: now,

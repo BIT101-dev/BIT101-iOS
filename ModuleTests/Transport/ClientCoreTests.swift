@@ -182,18 +182,60 @@ struct ScheduleInfrastructureTests {
             (#"{"KCM":"课程","ZCMC":"1周"}"#, false),
         ])
     func schoolCoursePlacementSpecPreservesRows(preset: (String, Bool)) async throws {
-        let (row, valid) = preset
+        let (row, originallyValid) = preset
         let data = Data((#"{"datas":{"cxxszhxqkb":{"rows":["# + row + #"]}}}"#).utf8)
         let transport = SequenceTransport([(200, data)])
-        if valid {
-            #expect(
-                try await service(transport: transport).fetchParsedCourses(term: "2026-2027-1")
-                    .count == 1)
+        let result = try await service(transport: transport).fetchParsedCoursesWithWarnings(
+            term: "2026-2027-1")
+        let course = try #require(result.courses.first?.course)
+        #expect(result.courses.count == 1 && course.hasValidPlacement)
+        if originallyValid {
+            #expect(result.warnings.isEmpty)
         } else {
-            await #expect(throws: ScheduleServiceError.self) {
-                try await service(transport: transport).fetchParsedCourses(term: "2026-2027-1")
-            }
+            #expect(course.weeks.isEmpty && course.weekday == 0 && course.startSection == 0)
+            #expect(!result.warnings.isEmpty)
         }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func courseAndExamParsingIsolateAnomalies() async throws {
+        let mixedCourses = Data(
+            """
+            {"datas":{"cxxszhxqkb":{"rows":[\
+            {"KCM":"高数","SKXQ":1,"KSJC":1,"JSJC":2,"ZCMC":"1-2周"},\
+            {"KCM":"异常课","SKXQ":9,"KSJC":1,"JSJC":2,"ZCMC":"1周"},\
+            {"SKXQ":2,"KSJC":3,"JSJC":4}]}}}
+            """.utf8)
+        let courseResult = try await service(transport: SequenceTransport([(200, mixedCourses)]))
+            .fetchParsedCoursesWithWarnings(term: "2026-2027-1")
+        #expect(courseResult.courses.count == 2)
+        #expect(courseResult.courses.allSatisfy { $0.course.hasValidPlacement })
+        #expect(courseResult.warnings.count == 2)
+
+        let emptyNamed = Data(
+            #"{"datas":{"cxxszhxqkb":{"rows":[{"SKXQ":2,"KSJC":3,"JSJC":4}]}}}"#.utf8)
+        await #expect(throws: ScheduleServiceError.self) {
+            try await service(transport: SequenceTransport([(200, emptyNamed)]))
+                .fetchParsedCourses(term: "2026-2027-1")
+        }
+
+        let examsData = Data(
+            """
+            {"datas":{"cxxsksap":{"rows":[\
+            {"XNXQDM_DISPLAY":"2026-2027-1","KCM":"[高数]001","KCH":"001",\
+            "KSRQ":"2026-12-20","KSSJMS":"08:30-10:30","ZWH":"1"},\
+            {"XNXQDM_DISPLAY":"2026-2027-1","KCM":"[高数]001","KCH":"001",\
+            "KSRQ":"2026-12-20","KSSJMS":"08:30-10:30","ZWH":"2"},\
+            {"XNXQDM_DISPLAY":"2026-2027-1","KCM":"[实验]002","KCH":"002",\
+            "KSRQ":"","KSSJMS":"另行通知"},\
+            {"XNXQDM_DISPLAY":"2026-2027-1","KCM":"","KCH":"",\
+            "KSRQ":"bad-date","KSSJMS":"08:30-10:30"}]}}}
+            """.utf8)
+        let exams = try await service(transport: SequenceTransport([(200, examsData)]))
+            .fetchExams(term: "2026-2027-1")
+        #expect(exams.count == 3)
+        #expect(Set(exams.map(\.id)).count == 3)
+        #expect(exams.allSatisfy { $0.hasValidPlacement })
+        #expect(exams.contains { $0.name == "实验" && $0.isPendingArrangement })
     }
 
     @Test(.timeLimit(.minutes(1))) func schoolTransportProjectsSecureUrLsForms() async throws {

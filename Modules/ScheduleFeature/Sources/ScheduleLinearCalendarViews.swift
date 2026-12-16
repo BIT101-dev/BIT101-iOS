@@ -14,7 +14,7 @@ struct LinearScheduleCalendarView: View {
     let availableWeeks: [Int]
     let displayMode: ScheduleDisplayMode
     let cardContentMode: ScheduleCardContentMode
-    let firstDay: Date
+    let firstDay: Date?
     let timeTable: [TimeSlot]
     let currentWeek: Int
     let showSaturday: Bool
@@ -88,7 +88,7 @@ private struct LinearScheduleHeader: View {
     let currentWeek: Int
     let availableWeeks: [Int]
     let displayMode: ScheduleDisplayMode
-    let firstDay: Date
+    let firstDay: Date?
     let showSaturday: Bool
     let showSunday: Bool
     let onSelectDay: (Date, Int) -> Void
@@ -96,13 +96,16 @@ private struct LinearScheduleHeader: View {
 
     var body: some View {
         let visibleWeekdays = visibleWeekdayValues
-        let weekDates = visibleWeekdays.compactMap {
-            ScheduleDateCodec.calendar.date(
-                byAdding: .day,
-                value: ($0 - 1) + ScheduleWeekCodec.weekOffset(forWeekNumber: week) * 7,
-                to: firstDay
-            )
-        }
+        let weekDates: [Date] =
+            firstDay.map { base in
+                visibleWeekdays.compactMap {
+                    ScheduleDateCodec.calendar.date(
+                        byAdding: .day,
+                        value: ($0 - 1) + ScheduleWeekCodec.weekOffset(forWeekNumber: week) * 7,
+                        to: base
+                    )
+                }
+            } ?? []
         VStack(spacing: AppDesignSystem.Spacing.none) {
             if displayMode == .weekly {
                 ScheduleInlineWeekSlider(
@@ -139,8 +142,20 @@ private struct LinearScheduleHeader: View {
                     .frame(width: dayWidth, height: dateHeaderHeight)
                     .background(AppDesignSystem.Palette.Background.secondaryGrouped)
 
-                ForEach(Array(weekDates.enumerated()), id: \.offset) { index, date in
-                    dateHeaderCell(date: date, weekday: visibleWeekdays[index], dayWidth: dayWidth)
+                if weekDates.count == visibleWeekdays.count {
+                    ForEach(Array(weekDates.enumerated()), id: \.offset) { index, date in
+                        dateHeaderCell(
+                            date: date, weekday: visibleWeekdays[index], dayWidth: dayWidth)
+                    }
+                } else {
+                    ForEach(visibleWeekdays, id: \.self) { weekday in
+                        Text(weekdayTitle(weekday))
+                            .font(AppDesignSystem.Typography.caption)
+                            .foregroundStyle(AppDesignSystem.Foreground.primary)
+                            .frame(width: dayWidth, height: dateHeaderHeight)
+                            .background(AppDesignSystem.Palette.Background.secondaryGrouped)
+                            .accessibilityLabel("第\(week)周，\(weekdayTitle(weekday))")
+                    }
                 }
             }
         }

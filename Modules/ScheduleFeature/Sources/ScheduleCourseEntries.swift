@@ -44,8 +44,18 @@ extension CourseScheduleTabView {
     }
 
     private func makeScheduleEntries() -> [ScheduleCalendarEntry] {
+        let courseEntries: [ScheduleCalendarEntry]
+        switch viewModel.presentationPreferences.scheduleDisplayMode {
+        case .weekly:
+            courseEntries = activeSchedule.courses
+                .filter { $0.weeks.contains(viewModel.selectedWeek) }
+                .map { courseEntry(for: $0) }
+        case .allWeeks:
+            courseEntries = makeAllWeeksCourseEntries(from: activeSchedule.courses)
+        }
+
         guard let firstDay = activeSchedule.firstDay else {
-            return []
+            return courseEntries
         }
 
         // 课表网格按当前周展示，课程、考试和自定义日程统一转换为日历块模型。
@@ -58,16 +68,6 @@ extension CourseScheduleTabView {
         let weekEnd =
             ScheduleDateCodec.calendar.date(byAdding: .day, value: 7, to: weekStart)
             ?? weekStart
-
-        let courseEntries: [ScheduleCalendarEntry]
-        switch viewModel.presentationPreferences.scheduleDisplayMode {
-        case .weekly:
-            courseEntries = activeSchedule.courses
-                .filter { $0.weeks.contains(viewModel.selectedWeek) }
-                .map { courseEntry(for: $0) }
-        case .allWeeks:
-            courseEntries = makeAllWeeksCourseEntries(from: activeSchedule.courses)
-        }
 
         let examEntries =
             viewModel.presentationPreferences.showExamInfo

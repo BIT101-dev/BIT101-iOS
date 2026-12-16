@@ -17,7 +17,7 @@ struct CourseScheduleCalendarView: View {
     let cardContentMode: ScheduleCardContentMode
     let axisMode: ScheduleCalendarAxisMode
     @Binding var axisZoomScale: CGFloat
-    let firstDay: Date
+    let firstDay: Date?
     let timeTable: [TimeSlot]
     let timeColumnMode: ScheduleTimeColumnMode
     let currentWeek: Int
@@ -87,19 +87,22 @@ struct CourseScheduleCalendarView: View {
             let columnWidth = max(proxy.size.width / CGFloat(visibleWeekdays.count + 1), 1)
             let leftWidth = columnWidth
             let dayWidth = columnWidth
-            let weekDates = visibleWeekdays.compactMap {
-                ScheduleDateCodec.calendar.date(
-                    byAdding: .day,
-                    value: ($0 - 1) + ScheduleWeekCodec.weekOffset(forWeekNumber: week) * 7,
-                    to: firstDay
-                )
-            }
+            let weekDates: [Date] =
+                firstDay.map { base in
+                    visibleWeekdays.compactMap {
+                        ScheduleDateCodec.calendar.date(
+                            byAdding: .day,
+                            value: ($0 - 1) + ScheduleWeekCodec.weekOffset(forWeekNumber: week) * 7,
+                            to: base
+                        )
+                    }
+                } ?? []
             let highlightWeekday =
-                currentWeek == week
+                firstDay != nil && currentWeek == week
                 ? ScheduleDateCodec.weekdayIndex(from: currentDate)
                 : nil
             let timeLineSection =
-                currentWeek == week
+                firstDay != nil && currentWeek == week
                 ? convertMinutesToSection(
                     minutes: scheduleMinuteOfDay(for: currentDate), timeTable: timeTable)
                 : nil
@@ -311,13 +314,24 @@ struct CourseScheduleCalendarView: View {
                     .frame(width: leftWidth, height: dateHeaderHeight)
                     .background(AppDesignSystem.Palette.Background.secondaryGrouped)
 
-                ForEach(Array(weekDates.enumerated()), id: \.offset) { index, date in
-                    quantizedDayHeaderButton(
-                        date: date,
-                        weekday: visibleWeekdays[index],
-                        dayWidth: dayWidth,
-                        height: dateHeaderHeight
-                    )
+                if weekDates.count == visibleWeekdays.count {
+                    ForEach(Array(weekDates.enumerated()), id: \.offset) { index, date in
+                        quantizedDayHeaderButton(
+                            date: date,
+                            weekday: visibleWeekdays[index],
+                            dayWidth: dayWidth,
+                            height: dateHeaderHeight
+                        )
+                    }
+                } else {
+                    ForEach(visibleWeekdays, id: \.self) { weekday in
+                        Text("周\(weekdayText(for: weekday))")
+                            .font(AppDesignSystem.Typography.caption)
+                            .foregroundStyle(AppDesignSystem.Foreground.primary)
+                            .frame(width: dayWidth, height: dateHeaderHeight)
+                            .background(AppDesignSystem.Palette.Background.secondaryGrouped)
+                            .accessibilityLabel("第\(week)周，周\(weekdayText(for: weekday))")
+                    }
                 }
             }
         }
@@ -356,13 +370,13 @@ struct CourseScheduleCalendarView: View {
                 .frame(width: leftWidth, height: headerHeight)
                 .background(AppDesignSystem.Palette.Background.secondaryGrouped)
 
-            ForEach(Array(weekDates.enumerated()), id: \.offset) { index, _ in
-                Text("周\(weekdayText(for: visibleWeekdays[index]))")
+            ForEach(visibleWeekdays, id: \.self) { weekday in
+                Text("周\(weekdayText(for: weekday))")
                     .font(AppDesignSystem.Typography.caption)
                     .foregroundStyle(AppDesignSystem.Foreground.primary)
                     .frame(width: dayWidth, height: headerHeight)
                     .background(AppDesignSystem.Palette.Background.secondaryGrouped)
-                    .accessibilityLabel("周\(weekdayText(for: visibleWeekdays[index]))")
+                    .accessibilityLabel("周\(weekdayText(for: weekday))")
             }
         }
     }

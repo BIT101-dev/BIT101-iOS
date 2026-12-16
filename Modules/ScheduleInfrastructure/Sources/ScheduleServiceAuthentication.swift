@@ -81,18 +81,28 @@ extension ScheduleService {
         let owner = credentials.schoolSessionIdentity
         let normalizedTerm = requestedTerm?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let term = normalizedTerm.isEmpty ? try await fetchCurrentTerm() : normalizedTerm
-        async let coursesTask = fetchParsedCourses(term: term)
+        async let coursesTask = fetchParsedCoursesWithWarnings(term: term)
         async let examsTask = fetchExamsForCourseSync(term: term)
-        async let firstDayTask = fetchFirstDayString(term: term)
-        let (parsedCourses, exams, firstDayString) = try await (
+        async let firstDayTask = fetchFirstDayForCourseSync(term: term)
+        let (coursesResult, exams, firstDay) = try await (
             coursesTask, examsTask, firstDayTask
         )
         let payload = try await Self.makeCourseSyncPayload(
-            term: term, parsedCourses: parsedCourses, exams: exams.records,
-            warnings: exams.warnings, firstDayString: firstDayString
+            term: term, parsedCourses: coursesResult.courses, exams: exams.records,
+            warnings: coursesResult.warnings + firstDay.warnings + exams.warnings,
+            firstDayString: firstDay.firstDayString
         )
         try validateAuthOwner(owner)
         return payload
+    }
+
+    private func fetchFirstDayForCourseSync(term: String) async throws -> (
+        firstDayString: String, warnings: [String]
+    ) {
+        do { return (try await fetchFirstDayString(term: term), []) } catch {
+            if TaskCancellation.matches(error) { throw error }
+            return ("", ["课程已更新，校历首周日期暂不可用，日期标尺待恢复。"])
+        }
     }
 
     private func fetchExamsForCourseSync(term: String) async throws -> (

@@ -173,6 +173,74 @@ nonisolated extension CourseResponse {
         return Self.deduplicateParsedCourses(courses)
     }
 
+    nonisolated struct SanitizedCoursesResult: Sendable {
+        let courses: [ParsedCourse]
+        let skippedCount: Int
+        let normalizedPendingCount: Int
+    }
+
+    func sanitizedCoursesCancellable() throws -> SanitizedCoursesResult {
+        let rows = datas.cxxszhxqkb.rows
+        var courses: [ParsedCourse] = []
+        courses.reserveCapacity(rows.count)
+        var skippedCount = 0
+        var normalizedPendingCount = 0
+        for (index, row) in rows.enumerated() {
+            if index.isMultiple(of: 64) { try Task.checkCancellation() }
+            let name = (row.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let number = (row.courseNumber ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty || !number.isEmpty else {
+                skippedCount += 1
+                continue
+            }
+            let parsed = Self.parseCourse(row)
+            if parsed.course.hasValidPlacement {
+                courses.append(parsed)
+                continue
+            }
+            if let repaired = Self.repairCoursePlacement(parsed) {
+                if repaired.course.weeks.isEmpty { normalizedPendingCount += 1 }
+                courses.append(repaired)
+            } else {
+                skippedCount += 1
+            }
+        }
+        return SanitizedCoursesResult(
+            courses: Self.deduplicateParsedCourses(courses),
+            skippedCount: skippedCount,
+            normalizedPendingCount: normalizedPendingCount
+        )
+    }
+
+    private static func repairCoursePlacement(_ parsed: ParsedCourse) -> ParsedCourse? {
+        let course = parsed.course
+        let validWeeks = course.weeks.filter(ScheduleCourseConstraints.isValidWeek)
+        let hasValidCoordinates =
+            !validWeeks.isEmpty
+            && (1...7).contains(course.weekday)
+            && course.startSection > 0
+            && course.endSection >= course.startSection
+            && course.endSection <= ScheduleCourseConstraints.maximumSection
+        let repairedCourse = CourseRecord(
+            id: course.id, term: course.term, name: course.name, teacher: course.teacher,
+            classroom: course.classroom, description: course.description,
+            weeks: hasValidCoordinates ? validWeeks : [],
+            weekday: hasValidCoordinates ? course.weekday : 0,
+            startSection: hasValidCoordinates ? course.startSection : 0,
+            endSection: hasValidCoordinates ? course.endSection : 0,
+            campus: course.campus, number: course.number,
+            credit: course.credit.isFinite ? course.credit : 0,
+            hour: course.hour, type: course.type, category: course.category,
+            department: course.department
+        )
+        guard repairedCourse.hasValidPlacement else { return nil }
+        return ParsedCourse(
+            course: repairedCourse,
+            rawWeeks: hasValidCoordinates ? parsed.rawWeeks : [],
+            sourceDisplayWeeks: parsed.sourceDisplayWeeks
+        )
+    }
+
     /// 去除教务返回的完全重复排课行，并为同标识的差异排课行附加稳定序号。
     private static func deduplicateParsedCourses(_ items: [ParsedCourse]) -> [ParsedCourse] {
         var result: [ParsedCourse] = []
@@ -272,7 +340,7 @@ nonisolated struct ExamResponse: Decodable, Sendable {
         }
 
         let location: String?
-        let timeDescription: String
+        let timeDescription: String?
         let dateString: String?
         let seatID: String?
         let examMode: String?
@@ -422,6 +490,13 @@ extension CourseResponse {
         try Task.checkCancellation()
         return courses
     }
+    @concurrent
+    func sanitizedCoursesInBackground() async throws -> CourseResponse.SanitizedCoursesResult {
+        try Task.checkCancellation()
+        let result = try sanitizedCoursesCancellable()
+        try Task.checkCancellation()
+        return result
+    }
 }
 
 extension ExamResponse {
@@ -432,6 +507,8 @@ extension ExamResponse {
     func examRecords() async throws -> [ExamRecord] {
         var exams: [ExamRecord] = []
         exams.reserveCapacity(datas.cxxsksap.rows.count)
+        var seenExact: Set<ExamRecord> = []
+        var idCounts: [String: Int] = [:]
         for (index, row) in datas.cxxsksap.rows.enumerated() {
             if index.isMultiple(of: 64) {
                 try Task.checkCancellation()
@@ -445,34 +522,46 @@ extension ExamResponse {
                 .last
                 .map(String.init) ?? rawCourseName
 
-            let times = row.timeDescription.captureGroups(regex: Self.examTimeExpression)
-            let beginTime = times.first ?? ""
-            let endTime = times.dropFirst().first ?? ""
-            let timeDescription = row.timeDescription.trimmingCharacters(
-                in: .whitespacesAndNewlines)
-            guard times.count == 2 || timeDescription.isEmpty || timeDescription == "待定"
-            else { throw ScheduleServiceError.invalidResponse }
+            let timeDescription = row.timeDescription ?? ""
+            let times = timeDescription.captureGroups(regex: Self.examTimeExpression)
+            let beginTime = times.count == 2 ? (times.first ?? "") : ""
+            let endTime = times.count == 2 ? (times.dropFirst().first ?? "") : ""
             let courseID = (row.courseID ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
 
             let term = row.termCode ?? ""
             let reference = courseID.isEmpty ? name : courseID
             let date = row.dateString ?? ""
+            let baseID = "\(term)-\(reference)-\(date)-\(timeDescription)"
+            let normalizedDate =
+                date.split(separator: " ").first.map(String.init) ?? date
             let exam = ExamRecord(
-                id: "\(term)-\(reference)-\(date)-\(row.timeDescription)",
-                term: row.termCode ?? "",
+                id: baseID,
+                term: term,
                 name: name,
                 courseID: courseID,
                 teacher: row.teacherName ?? "",
                 classroom: row.location ?? "",
-                dateString: (row.dateString ?? "").split(separator: " ").first.map(String.init)
-                    ?? (row.dateString ?? ""),
+                dateString: normalizedDate,
                 beginTime: beginTime,
                 endTime: endTime,
                 examMode: row.examMode ?? "",
                 seatID: row.seatID ?? ""
             )
-            guard exam.hasValidPlacement else { throw ScheduleServiceError.invalidResponse }
-            exams.append(exam)
+            guard exam.hasValidPlacement else { continue }
+            guard seenExact.insert(exam).inserted else { continue }
+            let count = (idCounts[baseID] ?? 0) + 1
+            idCounts[baseID] = count
+            guard count > 1 else {
+                exams.append(exam)
+                continue
+            }
+            exams.append(
+                ExamRecord(
+                    id: "\(baseID)-#\(count)", term: exam.term, name: exam.name,
+                    courseID: exam.courseID, teacher: exam.teacher, classroom: exam.classroom,
+                    dateString: exam.dateString, beginTime: exam.beginTime, endTime: exam.endTime,
+                    examMode: exam.examMode, seatID: exam.seatID
+                ))
         }
         try Task.checkCancellation()
         return exams

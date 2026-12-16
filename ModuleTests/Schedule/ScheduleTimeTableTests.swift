@@ -500,4 +500,44 @@ struct ScheduleTimeTableTests {
         state.observeTimeChange(schedules: schedules, now: nextDay)
         #expect(state.resolvedMode(for: shared, now: nextDay) == .startTime)
     }
+
+    @Test(.timeLimit(.minutes(1)))
+    func syncToleratesMissingFirstDayAndConflict() async throws {
+        var cache = ScheduleCache()
+        cache.currentTerm = "2026-2027-1"
+        let colliding = try ScheduleCourseEditor.adding(
+            CourseDraft(title: "高数", weeksText: "1", selectedSections: [1, 2]),
+            to: [], term: "2026-2027-1", id: "dup-id")
+        cache.courseData.store(
+            .init(
+                term: "2026-2027-1", firstDayString: "2026-09-07", courses: [], exams: [],
+                updatedAt: Date()))
+        cache.manualCourseRulesByTerm["2026-2027-1"] = [
+            .init(
+                id: "local-add", sourceIdentity: "", sourceCourses: [],
+                replacementCourses: colliding)
+        ]
+        var writes = 0
+        let repository = ScheduleRepository(
+            session: { .init(accountIdentifier: "avail-sync") },
+            load: { _ in .loaded(cache) }, save: { _, _, _ in writes += 1 })
+        await repository.loadIfNeeded()
+        let service = ModuleScheduleService()
+        service.onSync = { _ in
+            CourseSyncPayload(
+                term: "2026-2027-1", firstDayString: "", sourceFirstDayString: "",
+                normalizationOffset: 0, rawWeeksByCourse: colliding.map(\.weeks),
+                courses: colliding, exams: [],
+                warnings: ["课程已更新，校历首周日期暂不可用，日期标尺待恢复。"])
+        }
+        let model = ScheduleViewModel(
+            service: service, repository: repository, ddlService: service,
+            classroomService: service, platformActions: ModuleSchedulePlatformActions(),
+            newCustomScheduleDraft: { .init() })
+        await model.syncCourses(term: "2026-2027-1")
+        #expect(writes > 0 && repository.persistenceSnapshot.courses == colliding)
+        #expect(repository.persistenceSnapshot.firstDayString == "2026-09-07")
+        #expect(repository.persistenceSnapshot.manualCourseRulesByTerm["2026-2027-1"] == nil)
+        #expect(model.notice?.title == "课表已更新")
+    }
 }

@@ -237,7 +237,7 @@ struct CourseScheduleTabView: View {
 
     private func calendarSurface(height: CGFloat) -> some View {
         Group {
-            if let firstDay = activeSchedule.firstDay {
+            if activeSchedule.firstDay != nil || !activeSchedule.courses.isEmpty {
                 CourseScheduleCalendarView(
                     entries: scheduleEntries,
                     week: viewModel.selectedWeek,
@@ -246,11 +246,13 @@ struct CourseScheduleTabView: View {
                     cardContentMode: viewModel.presentationPreferences.scheduleCardContentMode,
                     axisMode: calendarAxisMode,
                     axisZoomScale: $calendarAxisZoomScale,
-                    firstDay: firstDay,
+                    firstDay: activeSchedule.firstDay,
                     timeTable: activeSchedule.timeTable,
                     timeColumnMode: timeColumnState.resolvedMode(
                         for: activeSchedule, now: currentDate),
-                    currentWeek: resolvedCurrentWeek(firstDay: firstDay, now: currentDate),
+                    currentWeek: activeSchedule.firstDay.map {
+                        resolvedCurrentWeek(firstDay: $0, now: currentDate)
+                    } ?? 0,
                     showSaturday: viewModel.presentationPreferences.showSaturday,
                     showSunday: viewModel.presentationPreferences.showSunday,
                     onSelect: { entry in
@@ -349,7 +351,10 @@ struct CourseScheduleTabView: View {
             .padding(.horizontal, AppDesignSystem.Spacing.regular)
         }
         .accessibilityIdentifier("interaction.CourseScheduleTabView.list")
-        .scrollDisabled(calendarAxisMode == .quantized || activeSchedule.firstDay != nil)
+        .scrollDisabled(
+            calendarAxisMode == .quantized || activeSchedule.firstDay != nil
+                || !activeSchedule.courses.isEmpty
+        )
         .frame(height: listHeight, alignment: .top)
         .zIndex(0)
         .onPreferenceChange(ScheduleRefreshStatusHeightKey.self) { height in
