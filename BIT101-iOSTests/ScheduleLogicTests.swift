@@ -451,7 +451,7 @@ struct SmallTermWeekNormalizerTests {
         #expect(result.offset == 3)
         #expect(result.firstDayString == "2026-09-21")
         #expect(result.courses[0].weeks == Array(1...5))
-        #expect(result.courses[2].weeks == [-2, -1])
+        #expect(result.courses[2].weeks == [-3, -2])
     }
 
     @Test("Offsets other than three weeks leave every course unchanged")

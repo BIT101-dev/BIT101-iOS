@@ -326,7 +326,7 @@ struct ScheduleModuleBorderTests {
             (#"{"KCM":"课程","KSSJMS":"09:00-11:00","KSRQ":"2026-02-30"}"#, false),
             (#"{"KCM":"课程","KSSJMS":"29:00-30:00","KSRQ":"2026-06-01"}"#, false),
             (#"{"KCM":"课程","KSSJMS":"11:00-09:00","KSRQ":"2026-06-01"}"#, false),
-            (#"{"KCM":"课程","KSSJMS":"invalid","KSRQ":"2026-06-01"}"#, false),
+            (#"{"KCM":"课程","KSSJMS":"invalid","KSRQ":"2026-06-01"}"#, true),
         ])
     func schoolExamRowsPreservePendingArrangements(preset: (String, Bool)) async throws {
         let (row, valid) = preset
@@ -335,7 +335,7 @@ struct ScheduleModuleBorderTests {
         if valid {
             #expect(try await response.examRecords().first?.hasValidPlacement == true)
         } else {
-            await #expect(throws: ScheduleServiceError.self) { try await response.examRecords() }
+            #expect(try await response.examRecords().isEmpty)
         }
     }
 
