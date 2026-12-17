@@ -244,10 +244,9 @@ struct AppShellView: View {
     @Environment(AppCommunityDestinations.self) private var destinations
     private static let startupNoticeTitle = "\(AppSettingsStore.currentStartupNoticeVersion) 版本更新"
     private static let startupNoticeBody = """
-        新增实验分项成绩查询，详情页顶部独立展示实验子项，总评待发布时归入未出分。
-        按学号自动补齐历史学期课表缓存，新增小学期负周次开关，优化课表与空教室布局。
-        协调启动自动同步与学校短信验证恢复，登录页新增反馈入口。
-        改进横竖屏与分栏适配、深色模式样式、图片预览与缓存恢复体验。
+        提升课表与考试异常容错，优先保障课表正常显示。
+        修复 WebVPN 登录与注册时的短信验证流程。
+        课程评价、文章与帖子新增删除入口，优化设置页对齐与小学期缓存校对。
         """
     private static let linuxDoThanksTitle = "特别鸣谢 LINUX DO"
     static let linuxDoThanksBody =
