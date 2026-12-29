@@ -31,7 +31,10 @@ nonisolated enum NativeSchoolScoreParser {
     }
 
     static func parse(_ html: String) throws -> Table {
-        guard let table = tables(html).first else { throw ScoreServiceError.invalidResponse }
+        guard let table = tables(html).first else {
+            if html.contains("评教") { throw ScoreServiceError.evaluationRequired }
+            throw ScoreServiceError.invalidResponse
+        }
         let rows = captures(rowExpression, in: table)
         guard let header = rows.first else { throw ScoreServiceError.invalidResponse }
         let headers = cells(header).map(text)
@@ -46,7 +49,9 @@ nonisolated enum NativeSchoolScoreParser {
             let raw = cells(row)
             if raw.count == 1, row.range(of: #"\bcolspan\s*="#, options: .regularExpression) != nil
             {
-                guard rows.count == 2, text(raw[0]) == "未查询到数据" else {
+                let message = text(raw[0])
+                if message.contains("评教") { throw ScoreServiceError.evaluationRequired }
+                guard rows.count == 2, message == "未查询到数据" else {
                     throw ScoreServiceError.invalidResponse
                 }
                 continue
@@ -274,7 +279,12 @@ struct NativeSchoolScoreReader {
         }
         try validate()
         let value = try await response.validated { data, http in
-            guard http.url == request.url else { throw ScoreServiceError.invalidResponse }
+            if http.url != request.url {
+                if let html = String(data: data, encoding: .utf8), html.contains("评教") {
+                    throw ScoreServiceError.evaluationRequired
+                }
+                throw ScoreServiceError.invalidResponse
+            }
             return try await decode(data)
         }
         try validate()

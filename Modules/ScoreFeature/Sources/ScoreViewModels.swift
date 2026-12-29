@@ -74,6 +74,17 @@ nonisolated enum ScorePersistenceError: LocalizedError {
         verificationChallenge != nil || isSubmittingVerificationCode
     }
     var alert: AppAlert?
+    var isEvaluationSheetPresented = false
+    var isLoadingEvaluations = false
+    var pendingEvaluations: [TeachingEvaluationItem] = []
+    var evaluationDrafts: [String: TeachingEvaluationDraft] = [:]
+    var submittingEvaluationID: String?
+    var isSubmittingAllEvaluations = false
+    var evaluationProgressText: String?
+    var evaluationError: String?
+    var isSubmittingEvaluation: Bool {
+        submittingEvaluationID != nil || isSubmittingAllEvaluations
+    }
     var needsStorageRecovery = false
     var isRecoveringStorage = false
     var isStorageRecoveryPresented = false
@@ -228,6 +239,14 @@ nonisolated enum ScorePersistenceError: LocalizedError {
         verificationChallenge = nil
         verificationError = nil
         isSubmittingVerificationCode = false
+        isEvaluationSheetPresented = false
+        isLoadingEvaluations = false
+        pendingEvaluations = []
+        evaluationDrafts = [:]
+        submittingEvaluationID = nil
+        isSubmittingAllEvaluations = false
+        evaluationProgressText = nil
+        evaluationError = nil
         refreshPhase = .idle
         syncStatusText = "同步中"
         lastUpdatedAt = nil
@@ -290,7 +309,7 @@ nonisolated enum ScorePersistenceError: LocalizedError {
         else { return }
         attemptedInitialSyncGeneration = accountGeneration
         if !hasCachedSnapshot {
-            await refresh()
+            await refreshInitialScores()
         } else {
             await backfillLabScoresIfNeeded()
         }
@@ -341,6 +360,25 @@ nonisolated enum ScorePersistenceError: LocalizedError {
         }
     }
 
+    func refreshInitialScores() async {
+        guard !Task.isCancelled, !isRefreshing, !isSubmittingVerificationCode,
+            verificationChallenge == nil, !isRecoveringStorage, refreshTask == nil
+        else { return }
+        let id = UUID()
+        let task = Task { @MainActor [weak self] in
+            defer {
+                if self?.refreshTaskID == id {
+                    self?.refreshTask = nil
+                    self?.refreshTaskID = nil
+                }
+            }
+            _ = await self?.performRefreshCore(showErrors: false, taskID: id)
+        }
+        refreshTaskID = id
+        refreshTask = task
+        await task.value
+    }
+
     /// 刷新成绩列表。
     ///
     /// 页面已有内容时在原列表上刷新数据。
@@ -364,9 +402,18 @@ nonisolated enum ScorePersistenceError: LocalizedError {
     }
 
     func performRefresh(showErrors: Bool, taskID: UUID) async {
+        let session = currentScoreCacheSession()
+        let generation = accountGeneration
+        let requiresEvaluation = await performRefreshCore(showErrors: showErrors, taskID: taskID)
+        if requiresEvaluation {
+            await presentPendingEvaluations(session: session, generation: generation)
+        }
+    }
+
+    private func performRefreshCore(showErrors: Bool, taskID: UUID) async -> Bool {
         guard !isRefreshing, !isSubmittingVerificationCode, verificationChallenge == nil,
             !isRecoveringStorage
-        else { return }
+        else { return false }
         alert = nil
         presentationGeneration &+= 1
 
@@ -394,18 +441,27 @@ nonisolated enum ScorePersistenceError: LocalizedError {
                 try await service.startScoreChallenge()
             }
             let challenge = try await awaitTrackedRequest(challengeTask)
-            guard isCurrent(session, generation: generation) else { return }
+            guard isCurrent(session, generation: generation) else { return false }
             try await synchronizeScores(
                 authenticatedBy: challenge,
                 session: session,
                 generation: generation
             )
+            return false
+        } catch ScoreServiceError.evaluationRequired {
+            guard isCurrent(session, generation: generation) else { return false }
+            allowsDiagnostics = false
+            failureCause = ScoreServiceError.evaluationRequired
+            let message = ScoreServiceError.evaluationRequired.localizedDescription
+            state = hasContent ? .loaded : .failed(message)
+            return true
         } catch ScoreServiceError.secondFactorRequired(let challenge) {
-            guard isCurrent(session, generation: generation) else { return }
+            guard isCurrent(session, generation: generation) else { return false }
             verificationChallenge = challenge
             state = hasContent ? .loaded : .loading
+            return false
         } catch ScoreServiceError.challengeInvalid(let message) {
-            guard isCurrent(session, generation: generation) else { return }
+            guard isCurrent(session, generation: generation) else { return false }
             failureCause = ScoreServiceError.challengeInvalid(message)
             verificationChallenge = nil
             verificationError = nil
@@ -423,9 +479,10 @@ nonisolated enum ScorePersistenceError: LocalizedError {
                         title: "验证已失效", message: message, underlyingError: failureCause)
                 }
             }
+            return false
         } catch {
             guard isCurrent(session, generation: generation), refreshTaskID == taskID else {
-                return
+                return false
             }
             if TaskCancellation.matches(error) {
                 if !hasCachedSnapshot, rows.isEmpty {
@@ -433,7 +490,7 @@ nonisolated enum ScorePersistenceError: LocalizedError {
                 }
                 allowsDiagnostics = false
                 state = hasContent ? .loaded : .failed("成绩查询已取消，请重新查询。")
-                return
+                return false
             }
 
             if case ScoreServiceError.missingCredentials = error, !hasCachedSnapshot, rows.isEmpty {
@@ -444,7 +501,7 @@ nonisolated enum ScorePersistenceError: LocalizedError {
                 failureCause = error
                 state = rows.isEmpty ? .failed(error.localizedDescription) : .loaded
                 if showErrors { alert = AppAlert(title: "成绩保存失败", error: error) }
-                return
+                return false
             }
 
             if hasContent {
@@ -452,7 +509,7 @@ nonisolated enum ScorePersistenceError: LocalizedError {
                 if showErrors {
                     alert = AppAlert(title: "成绩刷新失败", error: error)
                 }
-                return
+                return false
             }
 
             rows = []
@@ -465,6 +522,7 @@ nonisolated enum ScorePersistenceError: LocalizedError {
             if showErrors {
                 alert = AppAlert(title: "成绩查询失败", error: error)
             }
+            return false
         }
     }
 
@@ -529,6 +587,15 @@ nonisolated enum ScorePersistenceError: LocalizedError {
                 session: session,
                 generation: generation
             )
+        } catch ScoreServiceError.evaluationRequired {
+            guard isCurrent(session, generation: generation) else { return }
+            verificationChallenge = nil
+            verificationError = nil
+            allowsDiagnostics = false
+            failureCause = ScoreServiceError.evaluationRequired
+            let message = ScoreServiceError.evaluationRequired.localizedDescription
+            state = hasContent ? .loaded : .failed(message)
+            await presentPendingEvaluations(session: session, generation: generation)
         } catch ScoreServiceError.secondFactorRequired(let challenge) {
             guard isCurrent(session, generation: generation) else { return }
             verificationChallenge = challenge
@@ -560,5 +627,124 @@ nonisolated enum ScorePersistenceError: LocalizedError {
                     title: error is ScorePersistenceError ? "成绩保存失败" : "成绩查询失败", error: error)
             }
         }
+    }
+
+    func evaluationDraft(for item: TeachingEvaluationItem) -> TeachingEvaluationDraft {
+        evaluationDrafts[item.id] ?? TeachingEvaluationDraft()
+    }
+
+    func setEvaluationStars(_ stars: Int, for item: TeachingEvaluationItem) {
+        var draft = evaluationDraft(for: item)
+        draft.stars = min(max(stars, 1), 5)
+        evaluationDrafts[item.id] = draft
+    }
+
+    func setEvaluationComment(_ comment: String, for item: TeachingEvaluationItem) {
+        var draft = evaluationDraft(for: item)
+        draft.comment = comment
+        evaluationDrafts[item.id] = draft
+    }
+
+    func dismissEvaluationSheet() {
+        guard !isSubmittingEvaluation else { return }
+        isEvaluationSheetPresented = false
+        evaluationProgressText = nil
+        evaluationError = nil
+    }
+
+    func presentPendingEvaluations(session: AppStorageSession, generation: Int) async {
+        isEvaluationSheetPresented = true
+        isLoadingEvaluations = true
+        evaluationError = nil
+        evaluationProgressText = nil
+        defer {
+            if isCurrent(session, generation: generation) {
+                isLoadingEvaluations = false
+            }
+        }
+        do {
+            let items = try await service.fetchPendingEvaluations()
+            guard isCurrent(session, generation: generation) else { return }
+            pendingEvaluations = items
+            for item in items where evaluationDrafts[item.id] == nil {
+                evaluationDrafts[item.id] = TeachingEvaluationDraft()
+            }
+        } catch {
+            guard isCurrent(session, generation: generation), !TaskCancellation.matches(error)
+            else { return }
+            evaluationError = error.localizedDescription
+        }
+    }
+
+    func submitEvaluation(for item: TeachingEvaluationItem) async {
+        guard !isSubmittingEvaluation else { return }
+        let session = currentScoreCacheSession()
+        let generation = accountGeneration
+        let draft = evaluationDraft(for: item)
+        submittingEvaluationID = item.id
+        evaluationError = nil
+        evaluationProgressText = "正在提交 \(item.teacherName) 的评教"
+        defer {
+            if isCurrent(session, generation: generation) {
+                submittingEvaluationID = nil
+                evaluationProgressText = nil
+            }
+        }
+        do {
+            try await service.submitEvaluation(item, stars: draft.stars, comment: draft.comment)
+            guard isCurrent(session, generation: generation) else { return }
+            pendingEvaluations.removeAll { $0.id == item.id }
+            evaluationDrafts.removeValue(forKey: item.id)
+            if pendingEvaluations.isEmpty {
+                await finishEvaluationAndRefreshScores()
+            }
+        } catch {
+            guard isCurrent(session, generation: generation), !TaskCancellation.matches(error)
+            else { return }
+            evaluationError =
+                "\(item.courseName)（\(item.teacherName)）提交失败：\(error.localizedDescription)"
+        }
+    }
+
+    func submitAllPendingEvaluations() async {
+        guard !isSubmittingEvaluation, !pendingEvaluations.isEmpty else { return }
+        let session = currentScoreCacheSession()
+        let generation = accountGeneration
+        let targets = pendingEvaluations
+        isSubmittingAllEvaluations = true
+        evaluationError = nil
+        defer {
+            if isCurrent(session, generation: generation) {
+                isSubmittingAllEvaluations = false
+                evaluationProgressText = nil
+            }
+        }
+        for (index, item) in targets.enumerated() {
+            guard isCurrent(session, generation: generation) else { return }
+            let draft = evaluationDraft(for: item)
+            evaluationProgressText = "正在评教 \(index + 1)/\(targets.count)：\(item.teacherName)"
+            do {
+                try await service.submitEvaluation(item, stars: draft.stars, comment: draft.comment)
+                guard isCurrent(session, generation: generation) else { return }
+                pendingEvaluations.removeAll { $0.id == item.id }
+                evaluationDrafts.removeValue(forKey: item.id)
+            } catch {
+                guard isCurrent(session, generation: generation), !TaskCancellation.matches(error)
+                else { return }
+                evaluationError =
+                    "\(item.courseName)（\(item.teacherName)）提交失败：\(error.localizedDescription)"
+                return
+            }
+        }
+        if pendingEvaluations.isEmpty {
+            await finishEvaluationAndRefreshScores()
+        }
+    }
+
+    func finishEvaluationAndRefreshScores() async {
+        isEvaluationSheetPresented = false
+        evaluationProgressText = nil
+        evaluationError = nil
+        await refresh(showErrors: true)
     }
 }

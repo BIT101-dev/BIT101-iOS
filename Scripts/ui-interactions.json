@@ -160,6 +160,9 @@
     "CalendarInteractionUITests/testSchoolTermsClassroomPickersRefresh",
     "ScheduleLayoutUITests/testRefreshStatusRowsUseConsistentGeometry"
   ],
+  "Modules/DesignSystemKit/Sources/AppStarRatingView.swift": [
+    "CommunityInteractionUITests/testCourseCommentPublishSearch"
+  ],
   "Modules/DesignSystemKit/Sources/AppStateComponents.swift": [
     "CalendarInteractionUITests/testSchoolTermsClassroomPickersRefresh",
     "CommunityEditingRecoveryUITests/testPosterCommentsRetryInPlace",
@@ -435,5 +438,8 @@
     "ScoreInteractionUITests/testScoreStorageRecoveryConfirmation",
     "ScoreInteractionUITests/testTrustedTranscriptKeepsAvailablePages",
     "ScoreInteractionUITests/testTrustedTranscriptSmsRetryPreview"
+  ],
+  "Modules/ScoreFeature/Sources/TeachingEvaluationSheet.swift": [
+    "ScoreInteractionUITests/testScoreDetailFollowsDetailedRefresh"
   ]
 }

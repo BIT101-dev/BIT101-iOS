@@ -2,7 +2,7 @@ import Foundation
 import TransportCore
 
 public nonisolated enum SchoolServiceTarget: Sendable, CaseIterable {
-    case teachingCenter, grades, transcript, webVPN
+    case teachingCenter, grades, transcript, evaluation, webVPN
 
     public static let teachingCenterWebVPNURL = AppURL.required(
         """
@@ -16,6 +16,7 @@ public nonisolated enum SchoolServiceTarget: Sendable, CaseIterable {
         case .teachingCenter: AppURL.required("https://jxzxehallapp.bit.edu.cn")
         case .grades: AppURL.required("https://jwms.bit.edu.cn")
         case .transcript: AppURL.required("https://jwb.bit.edu.cn")
+        case .evaluation: AppURL.required("https://pj.bit.edu.cn")
         case .webVPN: AppURL.required("https://webvpn.bit.edu.cn")
         }
     }
@@ -29,6 +30,13 @@ public nonisolated enum SchoolServiceTarget: Sendable, CaseIterable {
                 """
                 https://webvpn.bit.edu.cn/http/77726476706e69737468656265737421\
                 fae04c8f69326144300d8db9d6562d
+                """
+            )
+        case .evaluation:
+            return AppURL.required(
+                """
+                https://webvpn.bit.edu.cn/https/77726476706e69737468656265737421\
+                e0fd0f9e2e2426557a1dc7af96
                 """
             )
         case .transcript, .webVPN:
@@ -184,6 +192,13 @@ public final class NativeSchoolAuthenticator: SchoolServiceAuthenticating {
             AppURL.required(
                 "https://sso.bit.edu.cn/cas/login?service=http%3A%2F%2Fjwms.bit.edu.cn%2F")
         case .transcript: target.baseURL.appending(path: "cjd/Account/ExternalLogin")
+        case .evaluation:
+            AppURL.required(
+                """
+                https://sso.bit.edu.cn/cas/login?service=https%3A%2F%2Fpj.bit.edu.cn%2Fpjxt2.0\
+                %2Fwelcome
+                """
+            )
         case .webVPN: target.baseURL
         }
     }
@@ -341,6 +356,9 @@ public final class NativeSchoolAuthenticator: SchoolServiceAuthenticating {
             base = mapped
         case "jwms.bit.edu.cn":
             guard let mapped = SchoolServiceTarget.grades.webVPNBaseURL else { return url }
+            base = mapped
+        case "pj.bit.edu.cn":
+            guard let mapped = SchoolServiceTarget.evaluation.webVPNBaseURL else { return url }
             base = mapped
         default: return url
         }

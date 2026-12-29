@@ -189,7 +189,13 @@ SERVICE_CAPABILITY_RULES: dict[
     "MediaKit.CachedRemoteImageStore": ("network", {}),
     "ScoreInfrastructure.LabScoreReader": ("network", {"fetch": "network"}),
     "ScoreInfrastructure.NativeSchoolScoreReader": ("network", {"fetch": "network"}),
-    "ScoreInfrastructure.ScoreService": ("network", {}),
+    "ScoreInfrastructure.ScoreService": (
+        "network",
+        {
+            "fetchPendingEvaluations": ("web-interactions", "teaching-evaluation"),
+            "submitEvaluation": ("web-interactions", "teaching-evaluation"),
+        },
+    ),
     "ClientCore.NativeSchoolAuthenticator": (
         ("first-login", "registered-account"),
         {

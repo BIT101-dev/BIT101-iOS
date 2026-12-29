@@ -214,6 +214,18 @@ public struct ScoreListPage: View {
                 isCaptcha: challenge.isCaptcha, captchaImage: challenge.captchaImageData
             )
         }
+        .sheet(
+            isPresented: Binding(
+                get: { isPageVisible && viewModel.isEvaluationSheetPresented },
+                set: { presented in
+                    if isPageVisible, !presented {
+                        viewModel.dismissEvaluationSheet()
+                    }
+                }
+            )
+        ) {
+            TeachingEvaluationSheet(viewModel: viewModel)
+        }
     }
 
     @ViewBuilder

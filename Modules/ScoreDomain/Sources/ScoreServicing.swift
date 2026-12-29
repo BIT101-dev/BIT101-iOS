@@ -10,6 +10,12 @@ public protocol ScoreListServicing {
         authenticatedBy challenge: BITLoginAuthenticationChallenge
     ) async throws -> [ScoreRow]
     func fetchLabScores() async throws -> [ScoreLabItem]
+    func fetchPendingEvaluations() async throws -> [TeachingEvaluationItem]
+    func submitEvaluation(
+        _ item: TeachingEvaluationItem,
+        stars: Int,
+        comment: String
+    ) async throws
     func submitScoreCode(
         _ code: String,
         for challenge: BITLoginAuthenticationChallenge
@@ -18,6 +24,14 @@ public protocol ScoreListServicing {
 
 extension ScoreListServicing {
     public func fetchLabScores() async throws -> [ScoreLabItem] { [] }
+    public func fetchPendingEvaluations() async throws -> [TeachingEvaluationItem] { [] }
+    public func submitEvaluation(
+        _ item: TeachingEvaluationItem,
+        stars: Int,
+        comment: String
+    ) async throws {
+        throw ScoreServiceError.queryFailed("当前环境暂不支持在线提交评教。")
+    }
 }
 
 public typealias TrustedTranscriptPageDelivery =
@@ -99,6 +113,7 @@ public nonisolated enum ScoreServiceError: LocalizedError, SchoolServiceFailureP
     case missingCredentials
     case invalidResponse
     case requestTimedOut
+    case evaluationRequired
     case secondFactorRequired(BITLoginAuthenticationChallenge)
     case challengeInvalid(String)
     case queryFailed(String)
@@ -131,6 +146,8 @@ public nonisolated enum ScoreServiceError: LocalizedError, SchoolServiceFailureP
             return "服务返回了无法识别的数据。"
         case .requestTimedOut:
             return "请求超时，请稍后重试。"
+        case .evaluationRequired:
+            return "您有尚未完成的课程评教，请先完成评教后再查询成绩。"
         case .secondFactorRequired:
             return "需要完成学校验证码验证才能继续执行此操作。"
         case .challengeInvalid(let message):

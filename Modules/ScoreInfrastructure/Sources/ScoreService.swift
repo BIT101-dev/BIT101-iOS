@@ -198,6 +198,7 @@ public struct ScoreService {
                 try validateOwner(owner)
                 if TaskCancellation.matches(error) || error is PartialScoreResult
                     || SchoolServiceFailure.from(error) != nil
+                    || isEvaluationRequired(error)
                 {
                     throw error
                 }
@@ -692,9 +693,11 @@ public struct ScoreService {
         }
 
         guard (200..<300).contains(response.statusCode) else {
-            throw ScoreServiceError.queryFailed(
-                BITLoginChallengeSupport.errorMessage(from: data) ?? "成绩查询失败。"
-            )
+            let message = BITLoginChallengeSupport.errorMessage(from: data)
+            if let message, message.contains("评教") {
+                throw ScoreServiceError.evaluationRequired
+            }
+            throw ScoreServiceError.queryFailed(message ?? "成绩查询失败。")
         }
         let rows = try await wire.validated { data, _ in try await Self.decodeScoreRowsOffMain(data)
         }
@@ -891,6 +894,53 @@ public struct ScoreService {
             rows.append(record)
         }
         return rows
+    }
+
+    /// 读取教务评教系统当前待评教的课程与任课教师列表。
+    public func fetchPendingEvaluations() async throws -> [TeachingEvaluationItem] {
+        try await withEvaluationSession { client, session in
+            try await client.fetchPendingEvaluations(session: session)
+        }
+    }
+
+    /// 按指定星级（1...5）与评语提交单个老师的教务评教。
+    public func submitEvaluation(
+        _ item: TeachingEvaluationItem,
+        stars: Int,
+        comment: String
+    ) async throws {
+        try await withEvaluationSession { client, session in
+            try await client.submitEvaluation(
+                item, stars: stars, comment: comment, session: session)
+        }
+    }
+
+    private func withEvaluationSession<Value: Sendable>(
+        _ operation: (TeachingEvaluationClient, SchoolAuthenticatedSession) async throws -> Value
+    ) async throws -> Value {
+        guard let nativeAuthenticator else {
+            throw ScoreServiceError.queryFailed("当前环境暂不支持在线评教。")
+        }
+        let owner = credentials.schoolSessionIdentity
+        let client = TeachingEvaluationClient(
+            client: nativeHTTPClient, validate: { try validateOwner(owner) })
+        func runOnce() async throws -> Value {
+            let session = try await nativeAuthenticator.authenticate(.evaluation)
+            try validateOwner(owner)
+            guard session.owner == owner else { throw CancellationError() }
+            return try await operation(client, session)
+        }
+        do {
+            return try await runOnce()
+        } catch SchoolServiceFailure.sessionExpired {
+            try validateOwner(owner)
+            return try await runOnce()
+        }
+    }
+
+    private func isEvaluationRequired(_ error: any Error) -> Bool {
+        if case ScoreServiceError.evaluationRequired = error { return true }
+        return false
     }
 
 }

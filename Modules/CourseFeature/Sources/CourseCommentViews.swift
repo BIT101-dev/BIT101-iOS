@@ -292,14 +292,7 @@ struct CourseCommentComposerSheet: View {
 
     @ViewBuilder
     private var starRatingRow: some View {
-        HStack(spacing: AppDesignSystem.Spacing.tiny) {
-            ForEach(1...5, id: \.self) { value in
-                Image(systemName: starSymbol(for: value))
-                    .font(AppDesignSystem.Typography.title)
-                    .foregroundStyle(AppDesignSystem.Course.accent)
-                    .accessibilityHidden(true)
-            }
-        }
+        AppStarRatingRow(rating: rating, supportsHalfStars: true)
     }
 
     @ViewBuilder
@@ -334,17 +327,6 @@ struct CourseCommentComposerSheet: View {
     private var rawRating: Int? {
         guard supportsCourseRating, rating > 0 else { return nil }
         return rating
-    }
-
-    private func starSymbol(for value: Int) -> String {
-        let fullStarThreshold = value * 2
-        if rating >= fullStarThreshold {
-            return "star.fill"
-        }
-        if rating == fullStarThreshold - 1 {
-            return "star.leadinghalf.filled"
-        }
-        return "star"
     }
 
 }

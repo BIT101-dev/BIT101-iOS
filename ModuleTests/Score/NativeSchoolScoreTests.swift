@@ -705,4 +705,118 @@ struct NativeSchoolScoreTests {
             try NativeSchoolScoreParser.detail("<html>CAS</html>")
         }
     }
+
+    @Test func scoreParserDetectsPendingEvaluation() {
+        let bareNotice = "<html><body><div>请先完成本学期课程评教后再查询成绩</div></body></html>"
+        #expect {
+            try NativeSchoolScoreParser.parse(bareNotice)
+        } throws: { error in
+            if case ScoreServiceError.evaluationRequired = error { return true }
+            return false
+        }
+        let tableNotice = """
+            <table id="dataList">
+            <tr><th>开课学期</th><th>课程编号</th><th>课程名称</th><th>成绩</th><th>学分</th></tr>
+            <tr><td colspan="5">您有未评教课程，请先完成评教</td></tr>
+            </table>
+            """
+        #expect {
+            try NativeSchoolScoreParser.parse(tableNotice)
+        } throws: { error in
+            if case ScoreServiceError.evaluationRequired = error { return true }
+            return false
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func evaluationRequiredDoesNotFallbackToRelay() async throws {
+        let credentials = Credentials()
+        let transport = Transport()
+        transport.nativeBody = "<html><body>请先完成课程评教后再查看成绩</body></html>"
+        let authenticator = Authenticator(credentials.schoolSessionIdentity)
+        let service = service(credentials, transport, authenticator)
+        let challenge = try await service.startScoreChallenge()
+        await #expect {
+            try await service.fetchScores(detail: false, authenticatedBy: challenge)
+        } throws: { error in
+            if case ScoreServiceError.evaluationRequired = error { return true }
+            return false
+        }
+        #expect(transport.requests.count == 1)
+        #expect(transport.requests.first?.url?.host == "jwms.bit.edu.cn")
+    }
+
+    @Test func evalParserExtractsPendingTeachers() throws {
+        func row(_ code: String, _ name: String, _ teacher: String, _ status: String, _ rwh: String)
+            -> String
+        {
+            let args =
+                "'01','YX','ZY','2025','JS','T\(code)','\(rwh)','1','1','1','',"
+                + "'LB','\(teacher)','\(code)','\(name)','WJ1'"
+            return """
+                <tr>
+                  <td>1</td><td>2025-2026-2</td><td>\(code)</td><td>\(name)</td>
+                  <td>\(teacher)</td><td>\(status)</td>
+                  <td><a onclick="evaluateCourseInfo(\(args))">评教</a></td>
+                </tr>
+                """
+        }
+        let html =
+            "<table>"
+            + row("10001", "高等数学", "张老师", "", "9001")
+            + row("10002", "大学物理", "李老师", "未评", "9002")
+            + row("10003", "线性代数", "王老师", "已评", "9003")
+            + "</table>"
+        let items = TeachingEvaluationParser.parsePendingList(html)
+        #expect(items.count == 2)
+        #expect(items[0].courseCode == "10001" && items[0].teacherName == "张老师")
+        #expect(items[0].term == "2025-2026-2" && items[0].rwh == "9001")
+        #expect(items[1].courseCode == "10002" && items[1].teacherName == "李老师")
+    }
+
+    @Test func evalParserBroadcastsStarsPayload() throws {
+        func radio(_ idx: Int, _ val: String, _ req: String) -> String {
+            """
+            <input type="radio" id="pjnr_1_\(idx)" name="pjnr_1" value="\(val)" \
+            onclick="aa(this,'\(req)','bzsm_1')">
+            """
+        }
+        let formHTML = """
+            <form id="cjForm">
+              <input type="hidden" name="pj05id" value="P5">
+              <input type="hidden" name="sftj" value="0">
+              <input type="hidden" name="sfnm" value="1">
+              <input type="hidden" name="xhgs" value="">
+              <input type="hidden" id="wjid_1" name="wjid" value="WJ1">
+              <input type="hidden" id="stlx_1" name="stlx" value="02">
+              <input type="hidden" id="wjstid_1" name="wjstid" value="Q1">
+              \(radio(1, "OPT5", "0"))
+              \(radio(2, "OPT4", "0"))
+              \(radio(3, "OPT3", "0"))
+              \(radio(4, "OPT2", "0"))
+              \(radio(5, "OPT1", "1"))
+              <input type="hidden" id="wjid_2" name="wjid" value="WJ1">
+              <input type="hidden" id="stlx_2" name="stlx" value="01">
+              <input type="hidden" id="wjstid_2" name="wjstid" value="Q2">
+            </form>
+            """
+        let questionnaire = try TeachingEvaluationParser.parseQuestionnaire(formHTML)
+        #expect(questionnaire.questions.count == 2)
+
+        let fullStar = try TeachingEvaluationParser.submissionFields(
+            for: questionnaire, stars: 5, comment: "   ")
+        let fullMap = Dictionary(fullStar, uniquingKeysWith: { _, last in last })
+        #expect(fullMap["sftj"] == "1" && fullMap["sfnm"] == "1" && fullMap["xhgs"] == "100")
+        #expect(fullMap["pjnr_1"] == "OPT5" && fullMap["pjjy"] == "无")
+        #expect(fullMap["bzsm_1"] == nil)
+
+        let lowStar = try TeachingEvaluationParser.submissionFields(
+            for: questionnaire, stars: 1, comment: "建议多讲例题")
+        let lowMap = Dictionary(lowStar, uniquingKeysWith: { _, last in last })
+        #expect(lowMap["xhgs"] == "20" && lowMap["pjnr_1"] == "OPT1")
+        #expect(lowMap["bzsm_1"] == "建议多讲例题" && lowMap["pjjy"] == "建议多讲例题")
+        let wjListJSON = try #require(lowMap["wjList"]?.data(using: .utf8))
+        let decoded = try JSONSerialization.jsonObject(with: wjListJSON) as? [[String: String]]
+        #expect(decoded?.count == 2)
+        #expect(decoded?.first?["pjnr"] == "OPT1" && decoded?.first?["bzsm"] == "建议多讲例题")
+    }
 }
