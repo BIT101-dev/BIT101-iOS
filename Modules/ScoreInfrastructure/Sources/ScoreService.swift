@@ -702,6 +702,9 @@ public struct ScoreService {
         let rows = try await wire.validated { data, _ in try await Self.decodeScoreRowsOffMain(data)
         }
         try validateOwner(owner)
+        if rows.contains(where: { $0.score.contains("评教") }) {
+            throw ScoreServiceError.evaluationRequired
+        }
         return rows
     }
 

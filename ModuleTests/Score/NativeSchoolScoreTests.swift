@@ -726,6 +726,13 @@ struct NativeSchoolScoreTests {
             if case ScoreServiceError.evaluationRequired = error { return true }
             return false
         }
+        let maskedScoreTable = Self.grades.replacingOccurrences(of: "优秀", with: "请评教")
+        #expect {
+            try NativeSchoolScoreParser.parse(maskedScoreTable)
+        } throws: { error in
+            if case ScoreServiceError.evaluationRequired = error { return true }
+            return false
+        }
     }
 
     @Test(.timeLimit(.minutes(1))) func evaluationRequiredDoesNotFallbackToRelay() async throws {

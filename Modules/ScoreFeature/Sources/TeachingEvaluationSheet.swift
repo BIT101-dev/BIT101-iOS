@@ -36,7 +36,7 @@ struct TeachingEvaluationSheet: View {
     }
 
     private var submitAllToolbarButton: some View {
-        Button("评所有未评老师") {
+        Button("全部评教") {
             Task { await viewModel.submitAllPendingEvaluations() }
         }
         .disabled(
@@ -73,8 +73,7 @@ struct TeachingEvaluationSheet: View {
                         Text(error)
                             .font(AppDesignSystem.Typography.subheadline)
                             .foregroundStyle(AppDesignSystem.Palette.Status.danger)
-                            .appListRowInsets()
-                    }
+                                    }
                     .appGroupedSectionStyle()
                 }
                 ForEach(viewModel.pendingEvaluations) { item in
@@ -82,9 +81,6 @@ struct TeachingEvaluationSheet: View {
                 }
             }
             .appGroupedListStyle()
-            .safeAreaInset(edge: .bottom) {
-                bottomActionBar
-            }
         }
     }
 
@@ -107,7 +103,6 @@ struct TeachingEvaluationSheet: View {
                     .padding(.top, AppDesignSystem.Spacing.tiny)
                 }
             }
-            .appListRowInsets()
         }
         .appGroupedSectionStyle()
     }
@@ -150,20 +145,23 @@ struct TeachingEvaluationSheet: View {
                 }
                 .appSelectionFeedback(trigger: draft.stars)
             }
-            .appListRowInsets()
 
-            TextField(
-                "",
-                text: Binding(
-                    get: { viewModel.evaluationDraft(for: item).comment },
-                    set: { viewModel.setEvaluationComment($0, for: item) }
-                ),
-                prompt: AppInputPrompt.text("评语"),
-                axis: .vertical
-            )
-            .lineLimit(1...3)
-            .disabled(viewModel.isSubmittingEvaluation)
-            .appListRowInsets()
+            HStack(alignment: .firstTextBaseline, spacing: AppDesignSystem.Spacing.regular) {
+                Text("评语")
+                    .font(AppDesignSystem.Typography.subheadline)
+                    .foregroundStyle(AppDesignSystem.Foreground.secondary)
+                TextField(
+                    "",
+                    text: Binding(
+                        get: { viewModel.evaluationDraft(for: item).comment },
+                        set: { viewModel.setEvaluationComment($0, for: item) }
+                    ),
+                    prompt: AppInputPrompt.text("无"),
+                    axis: .vertical
+                )
+                .lineLimit(1...3)
+                .disabled(viewModel.isSubmittingEvaluation)
+            }
 
             Button {
                 Task { await viewModel.submitEvaluation(for: item) }
@@ -183,37 +181,6 @@ struct TeachingEvaluationSheet: View {
             .accessibilityIdentifier("score.evaluation.submit.\(item.id)")
         }
         .appGroupedSectionStyle()
-    }
-
-    private var bottomActionBar: some View {
-        VStack(spacing: AppDesignSystem.Spacing.regular) {
-            Button {
-                Task { await viewModel.submitAllPendingEvaluations() }
-            } label: {
-                HStack(spacing: AppDesignSystem.Spacing.regular) {
-                    Spacer()
-                    if viewModel.isSubmittingAllEvaluations {
-                        ProgressView()
-                    } else {
-                        Text("评所有未评老师（\(viewModel.pendingEvaluations.count)）")
-                    }
-                    Spacer()
-                }
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(viewModel.isSubmittingEvaluation || viewModel.isLoadingEvaluations)
-
-            Button("不评教", role: .cancel) {
-                viewModel.dismissEvaluationSheet()
-            }
-            .buttonStyle(.bordered)
-            .tint(AppDesignSystem.Foreground.primaryColor)
-            .frame(maxWidth: .infinity)
-            .disabled(viewModel.isSubmittingEvaluation)
-        }
-        .padding(.horizontal, AppDesignSystem.Spacing.section)
-        .padding(.vertical, AppDesignSystem.Spacing.regular)
-        .background(.bar)
     }
 
     private func starLevelLabel(for stars: Int) -> String {

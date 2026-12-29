@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 /// Foundation transport resources are constructed and maintained in this module.
 public final class URLSessionTransport: HTTPTransport {
@@ -85,8 +86,47 @@ public enum HTTPSURLUpgrade {
     }
 }
 
+/// 教务评教域名（pj.bit.edu.cn）的学校 DigiCert 证书已过期，
+/// 仅在该域名且完整证书链与域名校验在证书有效期内通过时放行。
+extension URLSessionTransport {
+    fileprivate nonisolated static func handleEvaluationServerTrust(
+        _ challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        guard
+            challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+            challenge.protectionSpace.host == "pj.bit.edu.cn",
+            let trust = challenge.protectionSpace.serverTrust
+        else {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        if SecTrustEvaluateWithError(trust, nil) {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        let policy = SecPolicyCreateSSL(true, "pj.bit.edu.cn" as CFString)
+        SecTrustSetPolicies(trust, policy)
+        SecTrustSetVerifyDate(trust, Date(timeIntervalSince1970: 1_767_225_600) as CFDate)
+        if SecTrustEvaluateWithError(trust, nil) {
+            completionHandler(.useCredential, URLCredential(trust: trust))
+        } else {
+            completionHandler(.performDefaultHandling, nil)
+        }
+    }
+}
+
 /// 认证请求手动检查 `Location`；这套 delegate 终止自动重定向。
 public final class NoRedirectURLSessionDelegate: NSObject, URLSessionTaskDelegate {
+    public func urlSession(
+        _ session: URLSession,
+        didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        URLSessionTransport.handleEvaluationServerTrust(
+            challenge, completionHandler: completionHandler)
+    }
+
     public func urlSession(
         _ session: URLSession,
         task: URLSessionTask,
@@ -100,6 +140,15 @@ public final class NoRedirectURLSessionDelegate: NSObject, URLSessionTaskDelegat
 
 /// 正常跟随重定向；学校链接中的 HTTP 目标在此升级为 HTTPS。
 public final class HTTPSUpgradingRedirectDelegate: NSObject, URLSessionTaskDelegate {
+    public func urlSession(
+        _ session: URLSession,
+        didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        URLSessionTransport.handleEvaluationServerTrust(
+            challenge, completionHandler: completionHandler)
+    }
+
     public func urlSession(
         _ session: URLSession,
         task: URLSessionTask,

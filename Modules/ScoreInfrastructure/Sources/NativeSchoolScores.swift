@@ -58,10 +58,11 @@ nonisolated enum NativeSchoolScoreParser {
             }
             guard raw.count == headers.count else { throw ScoreServiceError.invalidResponse }
             let values = raw.map(text)
-            guard
-                ScoreRow(index: records.count, headers: headers, values: values)
-                    .hasValidCourseIdentity
-            else {
+            let parsedRow = ScoreRow(index: records.count, headers: headers, values: values)
+            if parsedRow.score.contains("评教") {
+                throw ScoreServiceError.evaluationRequired
+            }
+            guard parsedRow.hasValidCourseIdentity else {
                 throw ScoreServiceError.invalidResponse
             }
             let path = captures(

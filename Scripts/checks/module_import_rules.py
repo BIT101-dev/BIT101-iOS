@@ -93,7 +93,10 @@ FOUNDATIONAL_IMPORTS = {
 }
 
 
-PLATFORM_EXCEPTIONS = {"ScheduleActivityModels": {"ActivityKit"}, "TransportCore": {"Network"}}
+PLATFORM_EXCEPTIONS = {
+    "ScheduleActivityModels": {"ActivityKit"},
+    "TransportCore": {"Network", "Security"},
+}
 
 
 SHARED_MODULES = {"ClientCore", "StorageCore", "TransportCore", "DesignSystemKit", "MediaKit"}
