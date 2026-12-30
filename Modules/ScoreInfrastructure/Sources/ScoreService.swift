@@ -357,6 +357,12 @@ public struct ScoreService {
                 else { throw CancellationError() }
             } catch {
                 try validateOwner(owner)
+                if case NativeSchoolAuthenticationError.evaluationRequired = error {
+                    throw ScoreServiceError.evaluationRequired
+                }
+                if case NativeSchoolAuthenticationError.schoolMessage(let message) = error {
+                    throw ScoreServiceError.queryFailed(message)
+                }
                 guard NativeSchoolAuthenticator.permitsFallback(error) else { throw error }
                 return try await fetchTranscriptPages(onPage: onPage)
             }

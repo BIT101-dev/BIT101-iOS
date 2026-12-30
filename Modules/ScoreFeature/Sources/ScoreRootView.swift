@@ -317,7 +317,10 @@ public struct ScoreListPage: View {
         case .transcript:
             TrustedTranscriptDestination(
                 service: transcriptService,
-                viewModel: viewModel.transcriptViewModel(for: transcriptService))
+                viewModel: viewModel.transcriptViewModel(for: transcriptService),
+                onEvaluationRequired: {
+                    Task { await viewModel.presentPendingEvaluationsForCurrentAccount() }
+                })
         case .terms:
             ScoreFilterPage(
                 title: "学期筛选", options: viewModel.availableTerms,
@@ -369,26 +372,35 @@ public struct ScoreListPage: View {
 struct TrustedTranscriptDestination: View {
     let service: any TrustedTranscriptServicing
     var viewModel: TrustedTranscriptViewModel?
+    var onEvaluationRequired: (() -> Void)?
 
     var body: some View {
-        TrustedTranscriptPage(service: service, viewModel: viewModel)
-            .id(service.transcriptServiceIdentity)
+        TrustedTranscriptPage(
+            service: service,
+            viewModel: viewModel,
+            onEvaluationRequired: onEvaluationRequired
+        )
+        .id(service.transcriptServiceIdentity)
     }
 }
 
 private struct TrustedTranscriptPage: View {
     @Environment(\.appPageIsVisible) private var isPageVisible
     @State private var viewModel: TrustedTranscriptViewModel
+    let onEvaluationRequired: (() -> Void)?
     @State private var imageViewer: ImagePreviewRequest?
     @State private var retryGeneration = 0
     @State private var isPresentedInHierarchy = false
 
     init(
         service: any TrustedTranscriptServicing,
-        viewModel: TrustedTranscriptViewModel? = nil
+        viewModel: TrustedTranscriptViewModel? = nil,
+        onEvaluationRequired: (() -> Void)? = nil
     ) {
-        _viewModel = State(
-            initialValue: viewModel ?? TrustedTranscriptViewModel(service: service))
+        let resolved = viewModel ?? TrustedTranscriptViewModel(service: service)
+        resolved.onEvaluationRequired = onEvaluationRequired
+        _viewModel = State(initialValue: resolved)
+        self.onEvaluationRequired = onEvaluationRequired
     }
 
     var body: some View {

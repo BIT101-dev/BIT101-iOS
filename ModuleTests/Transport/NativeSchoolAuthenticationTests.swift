@@ -419,4 +419,33 @@ struct NativeSchoolAuthenticationTests {
         _ = try await second.value
         #expect(transport.requests == 2 && restorer.calls == 2)
     }
+
+    @Test(.timeLimit(.minutes(1))) func transcriptDetectsEvaluationBlock() async throws {
+        let credentials = Credentials()
+        let restorer = Restorer()
+        let cookies = try #require(URLSessionConfiguration.ephemeral.httpCookieStorage)
+        var notice = URLComponents(string: "https://jwb.bit.edu.cn/cjd/Home/Message")
+        notice?.queryItems = [
+            URLQueryItem(name: "msg", value: "您未完成评教或未参与评教，请评教后在进行登录")
+        ]
+        let noticeURL = try #require(notice?.url?.absoluteString)
+        let transport = Transport { request in
+            let url = try #require(request.url)
+            if url.path == "/cjd/Account/ExternalLogin" {
+                return (302, ["Location": noticeURL], "")
+            }
+            return (200, [:], "<html>message</html>")
+        }
+        let authenticator = NativeSchoolAuthenticator(
+            credentials: credentials, restorer: restorer,
+            client: HTTPClient(transport: transport, observer: nil), cookies: { cookies },
+            secondFactor: { _ in })
+        do {
+            _ = try await authenticator.authenticate(.transcript)
+            Issue.record("Expected evaluationRequired error")
+        } catch NativeSchoolAuthenticationError.evaluationRequired {
+            let error = NativeSchoolAuthenticationError.evaluationRequired
+            #expect(!NativeSchoolAuthenticator.permitsFallback(error))
+        }
+    }
 }

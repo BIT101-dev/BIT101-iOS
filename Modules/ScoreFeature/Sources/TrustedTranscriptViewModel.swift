@@ -30,6 +30,7 @@ import UIKit
 
     private let service: any TrustedTranscriptServicing
     private let limits: TrustedTranscriptResourceLimits
+    @ObservationIgnored var onEvaluationRequired: (() -> Void)?
     @ObservationIgnored private var authenticatedChallenge: BITLoginAuthenticationChallenge?
     @ObservationIgnored private var report: TrustedTranscriptReport?
     @ObservationIgnored private var encodedBytesByPage: [Int: Int] = [:]
@@ -108,6 +109,15 @@ import UIKit
         if images.isEmpty { state = .loading }
         do {
             try await loadImages(from: fetchPages())
+        } catch ScoreServiceError.evaluationRequired {
+            guard !Task.isCancelled else {
+                finishCancellation()
+                return
+            }
+            allowsDiagnostics = false
+            failureCause = ScoreServiceError.evaluationRequired
+            state = .failed("教务系统提示存在未完成的评教，请先完成评教后再申请可信成绩单。")
+            onEvaluationRequired?()
         } catch ScoreServiceError.secondFactorRequired(let challenge) {
             guard !Task.isCancelled else {
                 finishCancellation()
@@ -244,6 +254,15 @@ import UIKit
             report = nil
             allowsDiagnostics = false
             presentDeliveryFailure(ScoreServiceError.challengeInvalid(message))
+        } catch ScoreServiceError.evaluationRequired {
+            guard !Task.isCancelled else {
+                finishCancellation()
+                return
+            }
+            allowsDiagnostics = false
+            failureCause = ScoreServiceError.evaluationRequired
+            state = .failed("教务系统提示存在未完成的评教，请先完成评教后再申请可信成绩单。")
+            onEvaluationRequired?()
         } catch ScoreServiceError.secondFactorRequired(let challenge) {
             guard !Task.isCancelled else {
                 finishCancellation()

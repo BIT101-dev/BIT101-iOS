@@ -67,6 +67,8 @@ public nonisolated enum NativeSchoolAuthenticationError: LocalizedError,
     case invalidResponse
     case serviceUnavailable(Int)
     case additionalVerification
+    case evaluationRequired
+    case schoolMessage(String)
     public var schoolServiceFailure: SchoolServiceFailure? {
         guard case .serviceUnavailable(let status) = self else { return nil }
         return status == 403 ? .accessDenied : (status >= 500 ? .unavailable : nil)
@@ -76,6 +78,8 @@ public nonisolated enum NativeSchoolAuthenticationError: LocalizedError,
         case .invalidResponse: "学校认证返回了无法识别的响应，请重试或检查更新。"
         case .serviceUnavailable(let status): "学校服务响应异常（HTTP \(status)）。"
         case .additionalVerification: "学校需要补充身份验证，请重新尝试当前操作。"
+        case .evaluationRequired: "教务系统提示存在未完成的评教，请先完成评教后再继续。"
+        case .schoolMessage(let message): message
         }
     }
 }
@@ -162,6 +166,9 @@ public final class NativeSchoolAuthenticator: SchoolServiceAuthenticating {
             let landing = try await follow(entry(target), owner: owner)
             guard landing.host == target.baseURL.host else {
                 throw NativeSchoolAuthenticationError.invalidResponse
+            }
+            if target == .transcript, let schoolError = Self.transcriptNoticeError(from: landing) {
+                throw schoolError
             }
             return try session(target.baseURL, target: target, owner: owner)
         } catch {
@@ -375,12 +382,29 @@ public final class NativeSchoolAuthenticator: SchoolServiceAuthenticating {
             && (url.host == "bit.edu.cn" || url.host?.hasSuffix(".bit.edu.cn") == true)
     }
 
+    private nonisolated static func transcriptNoticeError(from url: URL)
+        -> NativeSchoolAuthenticationError?
+    {
+        guard url.path.lowercased().hasSuffix("/home/message"),
+            let message = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?
+                .first(where: { $0.name.lowercased() == "msg" })?
+                .value?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+            !message.isEmpty
+        else { return nil }
+        if message.contains("评教") {
+            return .evaluationRequired
+        }
+        return .schoolMessage(message)
+    }
+
     /// 交互、密码与账号界限错误交由页面处理，传输及协议错误允许尝试中转。
     public nonisolated static func permitsFallback(_ error: Error) -> Bool {
         if TaskCancellation.matches(error) { return false }
         if let error = error as? NativeSchoolAuthenticationError {
             switch error {
-            case .additionalVerification: return false
+            case .additionalVerification, .evaluationRequired, .schoolMessage: return false
             default: return true
             }
         }

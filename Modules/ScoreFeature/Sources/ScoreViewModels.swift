@@ -652,6 +652,13 @@ nonisolated enum ScorePersistenceError: LocalizedError {
         evaluationError = nil
     }
 
+    func presentPendingEvaluationsForCurrentAccount() async {
+        await presentPendingEvaluations(
+            session: currentScoreCacheSession(),
+            generation: accountGeneration
+        )
+    }
+
     func presentPendingEvaluations(session: AppStorageSession, generation: Int) async {
         isEvaluationSheetPresented = true
         isLoadingEvaluations = true
