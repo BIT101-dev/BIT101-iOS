@@ -706,6 +706,7 @@ def main(root: Path) -> None:
         ".build/explanatory-text-report.txt",
         ".build/ui-consistency-report.txt",
         ".build/screenshot.png",
+        ".build/architecture-canvas.html",
     }
     allowed_dirs = {
         ".build/index-build",
