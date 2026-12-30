@@ -38,6 +38,7 @@ import UIKit
     @ObservationIgnored private var stagedBytes: [Int: Int] = [:]
     @ObservationIgnored private var stagedReport: TrustedTranscriptReport?
     @ObservationIgnored private var retryRequested = false
+    @ObservationIgnored private var isRetryingAfterEvaluation = false
     @ObservationIgnored private var verificationContinuation: Task<Void, Never>?
 
     init(
@@ -84,15 +85,24 @@ import UIKit
     func retryAfterEvaluation(promptIfRequired: Bool) async {
         prepareRetry()
         let previousHandler = onEvaluationRequired
+        isRetryingAfterEvaluation = true
         if !promptIfRequired {
             onEvaluationRequired = nil
         }
         defer {
+            isRetryingAfterEvaluation = false
             if !promptIfRequired {
                 onEvaluationRequired = previousHandler
             }
         }
         await applyIfNeeded()
+    }
+
+    private var evaluationRequiredMessage: String {
+        if isRetryingAfterEvaluation {
+            return "评教已提交，学校系统更新可能需要几分钟，请稍后再试。"
+        }
+        return "教务系统提示存在未完成的评教，请先完成评教后再申请可信成绩单。"
     }
 
     func prepareReapplication() {
@@ -130,7 +140,7 @@ import UIKit
             }
             allowsDiagnostics = false
             failureCause = ScoreServiceError.evaluationRequired
-            state = .failed("教务系统提示存在未完成的评教，请先完成评教后再申请可信成绩单。")
+            state = .failed(evaluationRequiredMessage)
             onEvaluationRequired?()
         } catch ScoreServiceError.secondFactorRequired(let challenge) {
             guard !Task.isCancelled else {
@@ -275,7 +285,7 @@ import UIKit
             }
             allowsDiagnostics = false
             failureCause = ScoreServiceError.evaluationRequired
-            state = .failed("教务系统提示存在未完成的评教，请先完成评教后再申请可信成绩单。")
+            state = .failed(evaluationRequiredMessage)
             onEvaluationRequired?()
         } catch ScoreServiceError.secondFactorRequired(let challenge) {
             guard !Task.isCancelled else {

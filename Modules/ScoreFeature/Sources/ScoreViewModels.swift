@@ -408,8 +408,16 @@ nonisolated enum ScorePersistenceError: LocalizedError {
         let session = currentScoreCacheSession()
         let generation = accountGeneration
         let requiresEvaluation = await performRefreshCore(showErrors: showErrors, taskID: taskID)
-        if requiresEvaluation && promptForEvaluation {
+        guard requiresEvaluation else { return }
+        if promptForEvaluation {
             await presentPendingEvaluations(session: session, generation: generation)
+        } else if isCurrent(session, generation: generation) {
+            let message = "评教已提交，学校系统更新可能需要几分钟，请稍后再试。"
+            if !hasContent {
+                state = .failed(message)
+            } else if showErrors {
+                alert = AppAlert(title: "评教已提交", message: "学校系统更新可能需要几分钟，请稍后再刷新。")
+            }
         }
     }
 
