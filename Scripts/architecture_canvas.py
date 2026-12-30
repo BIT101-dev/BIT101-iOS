@@ -16,11 +16,11 @@ DEFAULT_MD = ROOT / "docs" / "architecture-canvas.md"
 DEFAULT_OUT = ROOT / ".build" / "architecture-canvas.html"
 
 COLORS = {
-    "blue": ("#60a5fa", "rgba(37, 99, 235, 0.08)", "rgba(96, 165, 250, 0.34)", "#1e3a5f"),
-    "green": ("#4ade80", "rgba(34, 197, 94, 0.07)", "rgba(74, 222, 128, 0.32)", "#143826"),
-    "orange": ("#fb923c", "rgba(249, 115, 22, 0.08)", "rgba(251, 146, 60, 0.34)", "#4a2511"),
-    "purple": ("#c084fc", "rgba(168, 85, 247, 0.08)", "rgba(192, 132, 252, 0.34)", "#361e54"),
-    "teal": ("#2dd4bf", "rgba(20, 184, 166, 0.07)", "rgba(45, 212, 191, 0.32)", "#123b39"),
+    "blue": ("#2563eb", "rgba(37, 99, 235, 0.06)", "rgba(37, 99, 235, 0.28)", "#eff6ff"),
+    "green": ("#16a34a", "rgba(22, 163, 74, 0.06)", "rgba(22, 163, 74, 0.28)", "#f0fdf4"),
+    "orange": ("#ea580c", "rgba(234, 88, 12, 0.06)", "rgba(234, 88, 12, 0.28)", "#fff7ed"),
+    "purple": ("#9333ea", "rgba(147, 51, 234, 0.06)", "rgba(147, 51, 234, 0.28)", "#faf5ff"),
+    "teal": ("#0d9488", "rgba(13, 148, 136, 0.06)", "rgba(13, 148, 136, 0.28)", "#f0fdfa"),
 }
 
 
@@ -218,10 +218,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    background-color: #0d1117;
-    background-image: radial-gradient(rgba(148, 163, 184, 0.1) 1px, transparent 1px);
+    background-color: #f6f8fa;
+    background-image: radial-gradient(rgba(15, 23, 42, 0.1) 1px, transparent 1px);
     background-size: 24px 24px;
-    color: #e6edf3;
+    color: #0f172a;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
     overflow: hidden;
     height: 100vh;
@@ -231,46 +231,50 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   #toolbar {
     position: fixed; top: 14px; left: 16px; right: 16px; z-index: 20;
     display: flex; align-items: center; gap: 10px;
-    background: rgba(15, 20, 28, 0.86);
-    border: 1px solid rgba(148, 163, 184, 0.16);
+    background: rgba(255, 255, 255, 0.88);
+    border: 1px solid rgba(15, 23, 42, 0.12);
     border-radius: 12px;
     padding: 9px 14px;
     backdrop-filter: blur(16px);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 4px 20px rgba(15, 23, 42, 0.07);
   }
-  #toolbar h1 { font-size: 14.5px; font-weight: 600; color: #f8fafc; white-space: nowrap; }
+  #toolbar h1 { font-size: 14.5px; font-weight: 600; color: #0f172a; white-space: nowrap; }
   #toolbar .sub {
-    font-size: 12px; color: #8b949e; overflow: hidden;
+    font-size: 12px; color: #64748b; overflow: hidden;
     text-overflow: ellipsis; white-space: nowrap; flex: 1;
   }
   #search {
-    background: rgba(13, 17, 23, 0.9);
-    border: 1px solid rgba(148, 163, 184, 0.22);
-    color: #e6edf3; border-radius: 8px; padding: 5px 10px;
+    background: #ffffff;
+    border: 1px solid rgba(15, 23, 42, 0.16);
+    color: #0f172a; border-radius: 8px; padding: 5px 10px;
     font-size: 12px; width: 170px; outline: none;
   }
-  #search:focus { border-color: #60a5fa; }
+  #search:focus { border-color: #2563eb; }
   .btn {
-    background: rgba(30, 41, 59, 0.65);
-    border: 1px solid rgba(148, 163, 184, 0.2);
-    color: #cbd5e1; border-radius: 8px; padding: 5px 10px;
+    background: #ffffff;
+    border: 1px solid rgba(15, 23, 42, 0.14);
+    color: #334155; border-radius: 8px; padding: 5px 10px;
     font-size: 12px; cursor: pointer; white-space: nowrap;
     transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
   }
-  .btn:hover { background: rgba(51, 65, 85, 0.8); color: #fff; }
+  .btn:hover { background: #f1f5f9; color: #0f172a; }
   .btn.active {
-    border-color: rgba(45, 212, 191, 0.55);
-    color: #5eead4;
-    background: rgba(20, 184, 166, 0.14);
+    border-color: rgba(13, 148, 136, 0.45);
+    color: #0f766e;
+    background: rgba(20, 184, 166, 0.1);
   }
-  #viewport { width: 100vw; height: 100vh; cursor: grab; overflow: hidden; position: relative; }
+  #viewport { width: 100vw; height: 100vh; cursor: default; overflow: hidden; position: relative; }
   #viewport.dragging { cursor: grabbing; }
   #stage { transform-origin: 0 0; position: absolute; top: 0; left: 0; }
   svg#edges { position: absolute; top: 0; left: 0; overflow: visible; pointer-events: none; }
   .group-box {
-    position: absolute; border-radius: 18px; border: 1px solid;
-    padding: 16px;
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    position: absolute; border-radius: 18px; border: 1.5px solid;
+    padding: 16px; cursor: grab;
+    box-shadow: 0 6px 24px rgba(15, 23, 42, 0.05);
+  }
+  .group-box.dragging-group {
+    cursor: grabbing;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
   }
   .group-title {
     font-size: 13.5px; font-weight: 700; letter-spacing: 0.3px;
@@ -279,38 +283,38 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   .group-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
   .node-card {
     position: absolute; border-radius: 13px; border: 1px solid;
-    background: rgba(17, 23, 33, 0.94);
+    background: #ffffff;
     padding: 11px 13px;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+    box-shadow: 0 3px 12px rgba(15, 23, 42, 0.06);
     transition: opacity 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
-    cursor: pointer;
+    cursor: grab;
   }
   .node-card:hover, .node-card.focused {
-    box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.28), 0 14px 32px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.22), 0 10px 24px rgba(15, 23, 42, 0.12);
     z-index: 6;
   }
   .node-card.dragging-card {
     cursor: grabbing;
     z-index: 12;
     transition: none;
-    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.36), 0 18px 40px rgba(0, 0, 0, 0.6);
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.32), 0 16px 32px rgba(15, 23, 42, 0.18);
   }
-  .node-card.dimmed { opacity: 0.18; }
+  .node-card.dimmed { opacity: 0.22; }
   .node-head {
     display: flex; align-items: baseline; justify-content: space-between;
     gap: 8px; padding-bottom: 6px; margin-bottom: 6px;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+    border-bottom: 1px solid rgba(15, 23, 42, 0.08);
   }
-  .node-name { font-size: 13px; font-weight: 700; color: #f8fafc; letter-spacing: 0.1px; }
-  .node-meta { font-size: 10.5px; color: #7d8590; white-space: nowrap; }
-  .node-summary { font-size: 11.5px; color: #94a3b8; line-height: 1.45; margin-bottom: 7px; }
+  .node-name { font-size: 13px; font-weight: 700; color: #0f172a; letter-spacing: 0.1px; }
+  .node-meta { font-size: 10.5px; color: #64748b; white-space: nowrap; }
+  .node-summary { font-size: 11.5px; color: #475569; line-height: 1.45; margin-bottom: 7px; }
   .node-items { display: flex; flex-direction: column; gap: 3px; }
   .node-item {
     display: flex; justify-content: space-between; gap: 8px;
     font-size: 10.8px; line-height: 1.4;
   }
   .item-path {
-    color: #cbd5e1; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #334155; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .item-desc { color: #64748b; text-align: right; white-space: nowrap; }
@@ -319,34 +323,35 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     min-width: 20px; height: 20px; padding: 0 5px;
     border-radius: 10px; font-size: 10px; font-weight: 700;
     display: flex; align-items: center; justify-content: center;
-    background: #0d1117; border: 1.5px solid; color: #e2e8f0;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    background: #ffffff; border: 1.5px solid; color: #0f172a;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
   }
   .port.in { left: -10px; }
   .port.out { right: -10px; }
   .edge-path {
-    fill: none; stroke-width: 1.65; stroke-linecap: round;
-    opacity: 0.48; transition: opacity 0.18s ease, stroke-width 0.18s ease;
+    fill: none; stroke-width: 1.75; stroke-linecap: round;
+    opacity: 0.56; transition: opacity 0.18s ease, stroke-width 0.18s ease;
   }
   .edge-path.dashed { stroke-dasharray: 5 5; }
-  .edge-path.active { opacity: 0.96; stroke-width: 2.3; }
-  .edge-path.dimmed { opacity: 0.05; }
-  .edge-dot { transition: opacity 0.18s ease; opacity: 0.65; }
+  .edge-path.active { opacity: 0.96; stroke-width: 2.4; }
+  .edge-path.dimmed { opacity: 0.08; }
+  .edge-dot { transition: opacity 0.18s ease; opacity: 0.72; }
   .edge-dot.active { opacity: 1; }
-  .edge-dot.dimmed { opacity: 0.05; }
+  .edge-dot.dimmed { opacity: 0.08; }
   .edge-label-g { opacity: 0; transition: opacity 0.18s ease; }
-  .edge-label-g.always { opacity: 0.92; }
+  .edge-label-g.always { opacity: 0.95; }
   .edge-label-g.active { opacity: 1; }
-  .edge-label-g.dimmed { opacity: 0.05; }
+  .edge-label-g.dimmed { opacity: 0.08; }
   .edge-pill { stroke-width: 1; }
-  .edge-text { font-size: 10.5px; fill: #f1f5f9; font-weight: 500; }
+  .edge-text { font-size: 10.5px; fill: #0f172a; font-weight: 600; }
   #legend {
     position: fixed; bottom: 14px; left: 16px; z-index: 20;
-    background: rgba(15, 20, 28, 0.86);
-    border: 1px solid rgba(148, 163, 184, 0.16);
-    border-radius: 10px; padding: 7px 12px; font-size: 11.5px; color: #94a3b8;
+    background: rgba(255, 255, 255, 0.88);
+    border: 1px solid rgba(15, 23, 42, 0.12);
+    border-radius: 10px; padding: 7px 12px; font-size: 11.5px; color: #475569;
     display: flex; gap: 14px; align-items: center;
     backdrop-filter: blur(12px);
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
   }
 </style>
 </head>
@@ -368,8 +373,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   </div>
 </div>
 <div id="legend">
-  <span>拖动模块实时观察连线 · 点击锁定高亮</span>
-  <span>滚轮缩放 · 拖拽空白处平移</span>
+  <span>左键拖动模块或分组框 · 中键拖动画布</span>
+  <span>滚轮缩放 · 点击模块锁定高亮</span>
   <span id="stats"></span>
 </div>
 <script>
@@ -436,7 +441,10 @@ columns.forEach(colGroups => {
       colHeights[ci] += h + CARD_GAP_Y;
     });
     const gH = Math.max(...colHeights) - CARD_GAP_Y + GROUP_PAD_BOT;
-    groupRects.push({ group, x: curX, y: curY, w: gW, h: gH });
+    groupRects.push({
+      group, x: curX, y: curY, origX: curX, origY: curY, w: gW, h: gH,
+      nodeNames: placements.map(p => p.node.name)
+    });
     placements.forEach(p => { nodeRects[p.node.name] = p; });
     curY += gH + GROUP_GAP_Y;
   });
@@ -463,6 +471,21 @@ groupRects.forEach(gr => {
   div.innerHTML = `<div class="group-title" style="color:${gr.group.accent}">
     <span class="group-dot" style="background:${gr.group.accent}"></span>${gr.group.name}
   </div>`;
+  div.addEventListener("mousedown", e => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    groupDrag = {
+      gr,
+      el: div,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startX: gr.x,
+      startY: gr.y,
+      nodeStarts: gr.nodeNames.map(n => ({ name: n, x: nodeRects[n].x, y: nodeRects[n].y })),
+      moved: false,
+    };
+  });
+  gr.el = div;
   groupsEl.appendChild(div);
 });
 
@@ -507,6 +530,7 @@ let hideBase = true;
 let lockedNode = null;
 let hoveredNode = null;
 let nodeDrag = null;
+let groupDrag = null;
 let suppressClick = false;
 
 function renderEdges() {
@@ -722,6 +746,12 @@ document.getElementById("toggleBase").addEventListener("click", e => {
   renderEdges();
 });
 document.getElementById("resetBtn").addEventListener("click", () => {
+  groupRects.forEach(gr => {
+    gr.x = gr.origX;
+    gr.y = gr.origY;
+    gr.el.style.left = gr.x + "px";
+    gr.el.style.top = gr.y + "px";
+  });
   Object.entries(nodeRects).forEach(([name, r]) => {
     r.x = r.origX;
     r.y = r.origY;
@@ -748,9 +778,13 @@ function fitView() {
 }
 
 vp.addEventListener("mousedown", e => {
-  if (e.target.closest(".node-card")) return;
+  if (e.button !== 1) return;
+  e.preventDefault();
   dragging = true; sx = e.clientX - tx; sy = e.clientY - ty;
   vp.classList.add("dragging");
+});
+vp.addEventListener("auxclick", e => {
+  if (e.button === 1) e.preventDefault();
 });
 window.addEventListener("mousemove", e => {
   if (nodeDrag) {
@@ -770,6 +804,30 @@ window.addEventListener("mousemove", e => {
     }
     return;
   }
+  if (groupDrag) {
+    const dx = e.clientX - groupDrag.startClientX;
+    const dy = e.clientY - groupDrag.startClientY;
+    if (!groupDrag.moved && Math.hypot(dx, dy) > 3) {
+      groupDrag.moved = true;
+      groupDrag.el.classList.add("dragging-group");
+    }
+    if (groupDrag.moved) {
+      const ddx = dx / scale, ddy = dy / scale;
+      groupDrag.gr.x = groupDrag.startX + ddx;
+      groupDrag.gr.y = groupDrag.startY + ddy;
+      groupDrag.el.style.left = groupDrag.gr.x + "px";
+      groupDrag.el.style.top = groupDrag.gr.y + "px";
+      groupDrag.nodeStarts.forEach(item => {
+        const r = nodeRects[item.name];
+        r.x = item.x + ddx;
+        r.y = item.y + ddy;
+        cardEls[item.name].style.left = r.x + "px";
+        cardEls[item.name].style.top = r.y + "px";
+      });
+      renderEdges();
+    }
+    return;
+  }
   if (!dragging) return;
   tx = e.clientX - sx; ty = e.clientY - sy; updateTransform();
 });
@@ -780,6 +838,13 @@ window.addEventListener("mouseup", () => {
       suppressClick = true;
     }
     nodeDrag = null;
+    renderEdges();
+  }
+  if (groupDrag) {
+    if (groupDrag.moved) {
+      groupDrag.el.classList.remove("dragging-group");
+    }
+    groupDrag = null;
     renderEdges();
   }
   dragging = false;
