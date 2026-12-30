@@ -130,45 +130,37 @@ def collect_file_graph(all_nodes: list[Node]) -> dict:
     mod_color = {n.name: n.color for n in all_nodes}
     mod_group = {n.name: n.group for n in all_nodes}
     known_mods = set(mod_color)
-
     for node in all_nodes:
         target = module_source_dir(node.name)
         if target is None:
             continue
         swift_files = sorted(target.rglob("*.swift"))
-        node.files = len(swift_files)
-        node.lines = 0
-        node.path_hint = str(target.relative_to(ROOT))
+        node.files, node.lines, node.path_hint = len(swift_files), 0, str(target.relative_to(ROOT))
         mod_syms = symbols_by_mod.setdefault(node.name, {})
-
         for sf in swift_files:
             text = sf.read_text(encoding="utf-8", errors="ignore")
             line_count = len(text.splitlines())
             node.lines += line_count
             rel = sf.relative_to(target).as_posix()
             fid = f"{node.name}/{rel}"
-            subdir = rel.split("/")[0] if "/" in rel else ""
-            decls = [s for s in DECL_RE.findall(text) if s not in COMMON_SYMBOLS]
-            unique_decls = list(dict.fromkeys(decls))
+            unique_decls = list(dict.fromkeys(
+                s for s in DECL_RE.findall(text) if s not in COMMON_SYMBOLS
+            ))
             for sym in unique_decls:
                 mod_syms.setdefault(sym, fid)
-            imports = set(IMPORT_RE.findall(text)) & known_mods
-            tokens = set(IDENT_RE.findall(text))
-            file_texts[fid] = (node.name, imports, tokens)
+            file_texts[fid] = (
+                node.name, set(IMPORT_RE.findall(text)) & known_mods, set(IDENT_RE.findall(text))
+            )
             accent, bg, border, pill = COLORS.get(node.color, COLORS["teal"])
             files.append({
-                "id": fid, "name": sf.name, "rel": rel, "subdir": subdir,
-                "module": node.name, "domain": mod_group[node.name],
-                "lines": line_count, "symbols": unique_decls[:4],
+                "id": fid, "name": sf.name, "rel": rel, "module": node.name,
+                "domain": mod_group[node.name], "lines": line_count, "symbols": unique_decls[:4],
                 "accent": accent, "bg": bg, "border": border, "pillBg": pill,
                 "inCount": 0, "outCount": 0,
             })
-
-    in_counts = {f["id"]: 0 for f in files}
-    out_counts = {f["id"]: 0 for f in files}
+    in_counts, out_counts = {f["id"]: 0 for f in files}, {f["id"]: 0 for f in files}
     file_mod = {f["id"]: f["module"] for f in files}
     edges: list[dict] = []
-
     for f in files:
         fid = f["id"]
         mod, imports, tokens = file_texts[fid]
@@ -184,14 +176,11 @@ def collect_file_graph(all_nodes: list[Node]) -> dict:
             in_counts[target_fid] += 1
             edges.append({
                 "source": fid, "target": target_fid, "label": label,
-                "dashed": file_mod[target_fid] != mod,
-                "color": f["accent"], "pillBg": f["pillBg"],
-                "crossMod": file_mod[target_fid] != mod,
+                "dashed": file_mod[target_fid] != mod, "color": f["accent"],
+                "pillBg": f["pillBg"], "crossMod": file_mod[target_fid] != mod,
             })
-
     for f in files:
-        f["inCount"] = in_counts[f["id"]]
-        f["outCount"] = out_counts[f["id"]]
+        f["inCount"], f["outCount"] = in_counts[f["id"]], out_counts[f["id"]]
     return {"files": files, "edges": edges}
 
 
@@ -213,7 +202,6 @@ def build_payload(canvas: Canvas) -> dict:
                 "source": edge.source, "target": edge.target, "label": edge.label,
                 "dashed": edge.dashed, "color": accent, "pillBg": pill_bg,
             })
-
     groups_data = []
     for group in canvas.groups:
         accent, bg, border, pill_bg = COLORS.get(group.color, COLORS["teal"])
@@ -221,9 +209,8 @@ def build_payload(canvas: Canvas) -> dict:
         for node in group.nodes:
             na, nbg, nb, _ = COLORS.get(node.color, COLORS["teal"])
             nodes_data.append({
-                "name": node.name, "group": group.name, "accent": na, "bg": nbg,
-                "border": nb, "summary": node.summary,
-                "items": [{"path": p, "desc": d} for p, d in node.items],
+                "name": node.name, "group": group.name, "accent": na, "bg": nbg, "border": nb,
+                "summary": node.summary, "items": [{"path": p, "desc": d} for p, d in node.items],
                 "files": node.files, "lines": node.lines, "pathHint": node.path_hint,
                 "inCount": in_counts[node.name], "outCount": out_counts[node.name],
             })
@@ -231,7 +218,6 @@ def build_payload(canvas: Canvas) -> dict:
             "name": group.name, "accent": accent, "bg": bg, "border": border,
             "pillBg": pill_bg, "nodes": nodes_data,
         })
-
     return {
         "title": canvas.title, "subtitle": canvas.subtitle,
         "groups": groups_data, "edges": edges, "fileGraph": file_graph,
@@ -365,26 +351,18 @@ const viewOptions = [
 ];
 viewOptions.forEach(opt => {
   const o = document.createElement("option");
-  o.value = opt.id; o.textContent = opt.label;
-  viewSelect.appendChild(o);
+  o.value = opt.id; o.textContent = opt.label; viewSelect.appendChild(o);
 });
-
-let currentView = "overview";
-let currentEdges = [], visibleEdges = [];
-let adjOut = {}, adjIn = {}, currentCompact = false;
-let simpleEdges = true;
-let lockedNode = null, hoveredNode = null, nodeDrag = null, groupDrag = null;
-let suppressClick = false;
-let nodeRects = {}, groupRects = [], cardEls = {};
-let stageW = 1200, stageH = 800;
+let currentView = "overview", currentEdges = [], visibleEdges = [];
+let adjOut = {}, adjIn = {}, currentCompact = false, simpleEdges = true;
+let lockedNode = null, hoveredNode = null, nodeDrag = null, groupDrag = null, suppressClick = false;
+let nodeRects = {}, groupRects = [], cardEls = {}, stageW = 1200, stageH = 800;
 let scale = 1, tx = 0, ty = 0, dragging = false, sx = 0, sy = 0;
 let rafId = 0, dpr = Math.min(window.devicePixelRatio || 1, 2);
-
 function resizeCanvas() {
   dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvasEl.width = Math.floor(window.innerWidth * dpr);
-  canvasEl.height = Math.floor(window.innerHeight * dpr);
-  scheduleDraw();
+  canvasEl.height = Math.floor(window.innerHeight * dpr); scheduleDraw();
 }
 window.addEventListener("resize", resizeCanvas);
 
@@ -412,15 +390,14 @@ function buildFileScene(filterFn, groupBy) {
 
 function buildScene(viewId) {
   if (viewId === "overview") {
-    const groups = DATA.groups.map(g => ({
-      ...g, nodes: g.nodes.map(n => ({ ...n, id: n.name }))
-    }));
-    return { groups, edges: DATA.edges, compact: false };
+    return {
+      groups: DATA.groups.map(g => ({ ...g, nodes: g.nodes.map(n => ({ ...n, id: n.name })) })),
+      edges: DATA.edges, compact: false,
+    };
   }
   if (viewId === "all-files") return buildFileScene(() => true, "module");
   if (viewId.startsWith("domain:")) {
-    const domain = viewId.slice(7);
-    return buildFileScene(f => f.domain === domain, "module");
+    const dom = viewId.slice(7); return buildFileScene(f => f.domain === dom, "module");
   }
   if (viewId.startsWith("mod:")) {
     const mod = viewId.slice(4);
@@ -452,21 +429,42 @@ function nodeMetrics(node, compact, maxDeg, maxLines) {
     const isLeaf = deg <= 2.6 && (node.lines || 0) <= 180;
     const shape = isHub ? "hub" : ((isSink || isLeaf) ? "pill" : "rect");
     if (shape === "pill") {
-      const w = Math.round(142 + weight * 112);
-      const h = Math.round(36 + weight * 26);
+      const w = Math.round(148 + weight * 108), h = Math.round(42 + weight * 22);
       return { w, h, weight, shape, isHub };
     }
-    const w = Math.round((isHub ? 216 : 168) + weight * (isHub ? 96 : 84));
-    const h = Math.round((isHub ? 58 : 44) + weight * (isHub ? 32 : 24));
+    const w = Math.round((isHub ? 220 : 172) + weight * (isHub ? 92 : 80));
+    const h = Math.round((isHub ? 62 : 48) + weight * (isHub ? 28 : 22));
     return { w, h, weight, shape, isHub };
   }
   const w = Math.round(268 + weight * 86);
-  const sLines = Math.max(1, Math.ceil((node.summary || "").length / 22));
-  const itemH = (node.items || []).length * 19;
-  const h = 54 + sLines * 17 + itemH + (itemH ? 8 : 0) + Math.round(weight * 14);
+  const sLines = Math.max(1, Math.ceil((node.summary || "").length / 20));
+  const itemH = (node.items || []).length * 20;
+  const h = 72 + sLines * 19 + itemH + (itemH ? 10 : 0) + Math.round(weight * 14);
   const shape = isHub ? "hub" : ((node.inCount || 0) >= 6 && (node.outCount || 0) <= 2
     ? "pill" : "rect");
   return { w, h, weight, shape, isHub };
+}
+
+function resolveOverlaps(list, getW, getH, gapFn, maxPasses) {
+  for (let pass = 0, n = list.length; pass < maxPasses; pass++) {
+    let moved = false;
+    for (let i = 0; i < n; i++) {
+      const a = list[i], aw = getW(a), ah = getH(a);
+      for (let j = i + 1; j < n; j++) {
+        const b = list[j], g = gapFn(a, b);
+        let dx = b.cx - a.cx, dy = b.cy - a.cy;
+        if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) { dx = 1; dy = 0.5; }
+        const ox = (aw + getW(b)) * 0.5 + g - Math.abs(dx);
+        const oy = (ah + getH(b)) * 0.5 + g - Math.abs(dy);
+        if (ox > 0 && oy > 0) {
+          moved = true;
+          if (ox < oy) { const p = (ox * 0.5 + 1) * (dx >= 0 ? 1 : -1); a.cx -= p; b.cx += p; }
+          else { const p = (oy * 0.5 + 1) * (dy >= 0 ? 1 : -1); a.cy -= p; b.cy += p; }
+        }
+      }
+    }
+    if (!moved) break;
+  }
 }
 
 function layoutGroupNodes(group, compact, maxDeg, maxLines, edgeList) {
@@ -493,7 +491,7 @@ function layoutGroupNodes(group, compact, maxDeg, maxLines, edgeList) {
     it.cy = Math.sin(angle) * rad * 0.86 + (hashStr(it.node.id + "y") - 0.5) * 28;
   });
 
-  const padGap = compact ? 18 : 28, iters = n <= 1 ? 0 : (compact ? 48 : 36);
+  const padGap = compact ? 22 : 30, iters = n <= 1 ? 0 : (compact ? 42 : 30);
   for (let iter = 0; iter < iters; iter++) {
     const cool = 1 - iter / (iters + 6);
     for (let k = 0; k < localEdges.length; k++) {
@@ -502,27 +500,16 @@ function layoutGroupNodes(group, compact, maxDeg, maxLines, edgeList) {
       a.cx += dx; a.cy += dy; b.cx -= dx; b.cy -= dy;
     }
     for (let i = 0; i < n; i++) {
-      const a = items[i];
-      a.cx *= (1 - 0.014 * cool); a.cy *= (1 - 0.024 * cool);
-      for (let j = i + 1; j < n; j++) {
-        const b = items[j];
-        let dx = b.cx - a.cx, dy = b.cy - a.cy;
-        if (Math.abs(dx) < 0.1 && Math.abs(dy) < 0.1) { dx = 1; dy = 0.5; }
-        const ox = (a.w + b.w) * 0.5 + padGap - Math.abs(dx);
-        const oy = (a.h + b.h) * 0.5 + padGap - Math.abs(dy);
-        if (ox > 0 && oy > 0) {
-          if (ox < oy) { const p = ox * 0.54 * (dx >= 0 ? 1 : -1); a.cx -= p; b.cx += p; }
-          else { const p = oy * 0.54 * (dy >= 0 ? 1 : -1); a.cy -= p; b.cy += p; }
-        }
-      }
+      items[i].cx *= (1 - 0.014 * cool); items[i].cy *= (1 - 0.024 * cool);
     }
+    resolveOverlaps(items, it => it.w, it => it.h, () => padGap, 2);
   }
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   items.forEach(it => {
     minX = Math.min(minX, it.cx - it.w * 0.5); minY = Math.min(minY, it.cy - it.h * 0.5);
     maxX = Math.max(maxX, it.cx + it.w * 0.5); maxY = Math.max(maxY, it.cy + it.h * 0.5);
   });
-  const padX = compact ? 36 : 32, padTop = 48, padBot = 26;
+  const padX = compact ? 38 : 34, padTop = 50, padBot = 28;
   const placements = items.map(it => ({
     node: it.node, w: it.w, h: it.h, isHub: it.isHub, shape: it.shape,
     lx: Math.round(it.cx - it.w * 0.5 - minX + padX),
@@ -538,33 +525,29 @@ const DOMAIN_ANCHORS = {
   "成绩与评教域": [-560, 560], "社区与内容域": [680, 480], "通用与基础层": [1320, -40],
 };
 function layoutMacroGroups(measured, edges, gap) {
-  const byMod = new Map(measured.map((m, i) => [m.group.name, i]));
-  const domIdx = {};
+  const byMod = new Map(measured.map((m, i) => [m.group.name, i])), domIdx = {}, nodeMod = {};
   measured.forEach(m => {
-    const dom = m.group.domain || m.group.name;
-    const k = domIdx[dom] || 0; domIdx[dom] = k + 1;
+    const dom = m.group.domain || m.group.name, k = domIdx[dom] || 0; domIdx[dom] = k + 1;
     const anc = DOMAIN_ANCHORS[dom] || [0, 0];
-    const ang = k * 2.399963 + hashStr(m.group.name) * 0.5;
-    const r = k === 0 ? 0 : 180 + Math.sqrt(k) * 260;
+    const ang = k * 2.399963 + hashStr(m.group.name) * 0.5, r = k ? 180 + Math.sqrt(k) * 260 : 0;
     m.cx = anc[0] + Math.cos(ang) * r * 1.15; m.cy = anc[1] + Math.sin(ang) * r * 0.85;
+    m.placements.forEach(p => { nodeMod[p.node.id] = m.group.name; });
   });
-  const pairW = new Map();
-  const nodeMod = {};
-  measured.forEach(m => m.placements.forEach(p => { nodeMod[p.node.id] = m.group.name; }));
+  const pairW = new Map(), links = [];
   edges.forEach(e => {
     const sm = nodeMod[e.source], tm = nodeMod[e.target];
     if (!sm || !tm || sm === tm) return;
     const key = sm < tm ? sm + "|" + tm : tm + "|" + sm;
     pairW.set(key, (pairW.get(key) || 0) + 1);
   });
-  const links = [];
   pairW.forEach((w, key) => {
-    const [a, b] = key.split("|");
-    const ia = byMod.get(a), ib = byMod.get(b);
+    const [a, b] = key.split("|"), ia = byMod.get(a), ib = byMod.get(b);
     if (ia !== undefined && ib !== undefined) links.push([ia, ib, Math.min(4, Math.log1p(w))]);
   });
-  for (let iter = 0, n = measured.length; iter < 72; iter++) {
-    const cool = 1 - iter / 78;
+  const mGap = (a, b) =>
+    (a.group.domain && a.group.domain === b.group.domain ? gap * 0.72 : gap * 1.18);
+  for (let iter = 0, n = measured.length; iter < 68; iter++) {
+    const cool = 1 - iter / 74;
     links.forEach(([ia, ib, w]) => {
       const a = measured[ia], b = measured[ib], pull = 0.008 * w * cool;
       const dx = (b.cx - a.cx) * pull, dy = (b.cy - a.cy) * pull;
@@ -575,34 +558,60 @@ function layoutMacroGroups(measured, edges, gap) {
       a.cx += (anc[0] - a.cx) * 0.028 * cool; a.cy += (anc[1] - a.cy) * 0.028 * cool;
       a.cx *= (1 - 0.006 * cool); a.cy *= (1 - 0.01 * cool);
       for (let j = i + 1; j < n; j++) {
-        const b = measured[j], sameDom = a.group.domain && a.group.domain === b.group.domain;
-        let dx = b.cx - a.cx, dy = b.cy - a.cy;
-        if (sameDom) {
-          a.cx += dx * 0.015 * cool; a.cy += dy * 0.015 * cool;
-          b.cx -= dx * 0.015 * cool; b.cy -= dy * 0.015 * cool;
-          dx = b.cx - a.cx; dy = b.cy - a.cy;
-        }
-        if (Math.abs(dx) < 0.1 && Math.abs(dy) < 0.1) { dx = 1; dy = 0.5; }
-        const g = sameDom ? gap * 0.72 : gap * 1.18;
-        const ox = (a.gW + b.gW) * 0.5 + g - Math.abs(dx);
-        const oy = (a.gH + b.gH) * 0.5 + g - Math.abs(dy);
-        if (ox > 0 && oy > 0) {
-          if (ox < oy) { const p = ox * 0.55 * (dx >= 0 ? 1 : -1); a.cx -= p; b.cx += p; }
-          else { const p = oy * 0.55 * (dy >= 0 ? 1 : -1); a.cy -= p; b.cy += p; }
+        const b = measured[j];
+        if (a.group.domain && a.group.domain === b.group.domain) {
+          const dx = (b.cx - a.cx) * 0.015 * cool, dy = (b.cy - a.cy) * 0.015 * cool;
+          a.cx += dx; a.cy += dy; b.cx -= dx; b.cy -= dy;
         }
       }
     }
+    resolveOverlaps(measured, m => m.gW, m => m.gH, mGap, 2);
   }
+  measured.forEach(m => {
+    m.gx = Math.round(m.cx - m.gW * 0.5); m.gy = Math.round(m.cy - m.gH * 0.5);
+  });
+}
+function enforceNoOverlap(compact) {
+  Object.entries(cardEls).forEach(([id, el]) => {
+    const r = nodeRects[id];
+    r.w = Math.max(r.w, el.offsetWidth); r.h = Math.max(r.h, el.offsetHeight);
+  });
+  const padGap = compact ? 24 : 32, padX = compact ? 38 : 34, padTop = 50, padBot = 28;
+  groupRects.forEach(gr => {
+    const list = gr.nodeIds.map(id => {
+      const r = nodeRects[id]; r.cx = r.x + r.w * 0.5; r.cy = r.y + r.h * 0.5; return r;
+    });
+    resolveOverlaps(list, r => r.w, r => r.h, () => padGap, 400);
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    list.forEach(r => {
+      minX = Math.min(minX, r.cx - r.w * 0.5); minY = Math.min(minY, r.cy - r.h * 0.5);
+      maxX = Math.max(maxX, r.cx + r.w * 0.5); maxY = Math.max(maxY, r.cy + r.h * 0.5);
+    });
+    list.forEach(r => {
+      r.lx = Math.round(r.cx - r.w * 0.5 - minX + padX);
+      r.ly = Math.round(r.cy - r.h * 0.5 - minY + padTop);
+    });
+    gr.w = Math.round(maxX - minX + padX * 2); gr.h = Math.round(maxY - minY + padTop + padBot);
+    gr.cx = gr.x + gr.w * 0.5; gr.cy = gr.y + gr.h * 0.5;
+  });
+  const gGap = (a, b) =>
+    (a.group.domain && a.group.domain === b.group.domain ? 52 : (compact ? 74 : 90));
+  resolveOverlaps(groupRects, g => g.w, g => g.h, gGap, 400);
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  measured.forEach(m => {
-    minX = Math.min(minX, m.cx - m.gW * 0.5); minY = Math.min(minY, m.cy - m.gH * 0.5);
-    maxX = Math.max(maxX, m.cx + m.gW * 0.5); maxY = Math.max(maxY, m.cy + m.gH * 0.5);
+  groupRects.forEach(g => {
+    minX = Math.min(minX, g.cx - g.w * 0.5); minY = Math.min(minY, g.cy - g.h * 0.5);
+    maxX = Math.max(maxX, g.cx + g.w * 0.5); maxY = Math.max(maxY, g.cy + g.h * 0.5);
   });
-  measured.forEach(m => {
-    m.gx = Math.round(m.cx - m.gW * 0.5 - minX + 80);
-    m.gy = Math.round(m.cy - m.gH * 0.5 - minY + 90);
+  groupRects.forEach(g => {
+    g.x = g.origX = Math.round(g.cx - g.w * 0.5 - minX + 80);
+    g.y = g.origY = Math.round(g.cy - g.h * 0.5 - minY + 90);
+    g.el.style.width = g.w + "px"; g.el.style.height = g.h + "px"; setPos(g.el, g.x, g.y);
+    g.nodeIds.forEach(id => {
+      const r = nodeRects[id]; r.x = r.origX = g.x + r.lx; r.y = r.origY = g.y + r.ly;
+      setPos(cardEls[id], r.x, r.y);
+    });
   });
-  return { w: Math.round(maxX - minX + 180), h: Math.round(maxY - minY + 190) };
+  stageW = Math.round(maxX - minX + 180); stageH = Math.round(maxY - minY + 190);
 }
 function setPos(el, x, y) { el.style.transform = `translate3d(${x}px, ${y}px, 0)`; }
 
@@ -649,8 +658,7 @@ function loadView(viewId) {
     });
     stageW = curX + 90; stageH = maxY + 90;
   } else {
-    const box = layoutMacroGroups(measured, currentEdges, 68);
-    stageW = box.w; stageH = box.h;
+    layoutMacroGroups(measured, currentEdges, 68);
   }
 
   measured.forEach(m => {
@@ -699,7 +707,8 @@ function loadView(viewId) {
       + (scene.compact ? " compact" : "")
       + (p.shape === "pill" ? " shape-pill" : "")
       + (p.shape === "hub" ? " shape-hub" : "");
-    card.style.width = p.w + "px"; card.style.minHeight = p.h + "px";
+    card.style.width = p.w + "px";
+    if (scene.compact) card.style.height = p.h + "px"; else card.style.minHeight = p.h + "px";
     card.style.borderColor = p.isHub ? n.accent : n.border;
     if (p.shape === "pill" && scene.compact) card.style.background = n.bg;
     setPos(card, p.x, p.y);
@@ -743,6 +752,7 @@ function loadView(viewId) {
     frag.appendChild(card); cardEls[n.id] = card;
   });
   groupsEl.appendChild(frag);
+  enforceNoOverlap(scene.compact);
   document.getElementById("stats").textContent =
     `${Object.keys(nodeRects).length} 节点 · ${currentEdges.length} 条依赖`;
   refreshFocus(); fitView();
@@ -830,23 +840,18 @@ function drawCanvasEdges() {
       x1 = x0; y1 = y0 + dy; x2 = x3; y2 = y3 - dy;
     } else if (cdx >= 0) {
       x0 = s.x + s.w + 8; x3 = t.x - 9;
-      y0 = spreadY(s, outMap[edge.source], idx);
-      y3 = spreadY(t, inMap[edge.target], idx);
+      y0 = spreadY(s, outMap[edge.source], idx); y3 = spreadY(t, inMap[edge.target], idx);
       const dx = Math.max(36, Math.abs(x3 - x0) * 0.45);
       x1 = x0 + dx; y1 = y0; x2 = x3 - dx; y2 = y3;
     } else {
       x0 = s.x - 8; x3 = t.x + t.w + 9;
-      y0 = spreadY(s, outMap[edge.source], idx);
-      y3 = spreadY(t, inMap[edge.target], idx);
+      y0 = spreadY(s, outMap[edge.source], idx); y3 = spreadY(t, inMap[edge.target], idx);
       const dx = Math.max(36, Math.abs(x0 - x3) * 0.45);
       x1 = x0 - dx; y1 = y0; x2 = x3 + dx; y2 = y3;
     }
-
     ctx.save();
     ctx.globalAlpha = focus ? (isHit ? 0.96 : 0.06) : (currentCompact ? 0.32 : 0.56);
-    ctx.strokeStyle = edge.color;
-    ctx.lineWidth = isHit ? 2.3 : 1.5;
-    ctx.lineCap = "round";
+    ctx.strokeStyle = edge.color; ctx.lineWidth = isHit ? 2.3 : 1.5; ctx.lineCap = "round";
     if (edge.dashed) ctx.setLineDash([5, 5]);
     ctx.beginPath(); ctx.moveTo(x0, y0); ctx.bezierCurveTo(x1, y1, x2, y2, x3, y3);
     ctx.stroke(); ctx.setLineDash([]);
