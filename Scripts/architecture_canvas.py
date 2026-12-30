@@ -12,15 +12,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_MD = ROOT / "Docs" / "architecture-canvas.md"
+DEFAULT_MD = ROOT / "docs" / "architecture-canvas.md"
 DEFAULT_OUT = ROOT / ".build" / "architecture-canvas.html"
 
 COLORS = {
-    "blue": ("#3b82f6", "#132238", "#1d3b66"),
-    "green": ("#22c55e", "#10261b", "#1c4d32"),
-    "orange": ("#f97316", "#2b1910", "#593018"),
-    "purple": ("#a855f7", "#20142e", "#462666"),
-    "teal": ("#14b8a6", "#0e2626", "#194d4c"),
+    "blue": ("#60a5fa", "rgba(37, 99, 235, 0.08)", "rgba(96, 165, 250, 0.34)", "#1e3a5f"),
+    "green": ("#4ade80", "rgba(34, 197, 94, 0.07)", "rgba(74, 222, 128, 0.32)", "#143826"),
+    "orange": ("#fb923c", "rgba(249, 115, 22, 0.08)", "rgba(251, 146, 60, 0.34)", "#4a2511"),
+    "purple": ("#c084fc", "rgba(168, 85, 247, 0.08)", "rgba(192, 132, 252, 0.34)", "#361e54"),
+    "teal": ("#2dd4bf", "rgba(20, 184, 166, 0.07)", "rgba(45, 212, 191, 0.32)", "#123b39"),
 }
 
 
@@ -151,6 +151,7 @@ def build_payload(canvas: Canvas) -> dict:
     out_counts = {n.name: 0 for n in all_nodes}
     edges: list[dict] = []
     for node in all_nodes:
+        accent, _, _, pill_bg = COLORS.get(node.color, COLORS["teal"])
         for edge in node.edges:
             if edge.target not in known:
                 continue
@@ -162,16 +163,17 @@ def build_payload(canvas: Canvas) -> dict:
                     "target": edge.target,
                     "label": edge.label,
                     "dashed": edge.dashed,
-                    "color": COLORS.get(node.color, COLORS["teal"])[0],
+                    "color": accent,
+                    "pillBg": pill_bg,
                 }
             )
 
     groups_data = []
     for group in canvas.groups:
-        accent, bg, border = COLORS.get(group.color, COLORS["teal"])
+        accent, bg, border, pill_bg = COLORS.get(group.color, COLORS["teal"])
         nodes_data = []
         for node in group.nodes:
-            n_accent, n_bg, n_border = COLORS.get(node.color, COLORS["teal"])
+            n_accent, n_bg, n_border, _ = COLORS.get(node.color, COLORS["teal"])
             nodes_data.append(
                 {
                     "name": node.name,
@@ -194,6 +196,7 @@ def build_payload(canvas: Canvas) -> dict:
                 "accent": accent,
                 "bg": bg,
                 "border": border,
+                "pillBg": pill_bg,
                 "nodes": nodes_data,
             }
         )
@@ -215,7 +218,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    background: #0b0f14;
+    background-color: #0d1117;
+    background-image: radial-gradient(rgba(148, 163, 184, 0.1) 1px, transparent 1px);
+    background-size: 24px 24px;
     color: #e6edf3;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
     overflow: hidden;
@@ -225,94 +230,117 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   }
   #toolbar {
     position: fixed; top: 14px; left: 16px; right: 16px; z-index: 20;
-    display: flex; align-items: center; gap: 12px;
-    background: rgba(15, 20, 27, 0.9);
-    border: 1px solid #243040;
+    display: flex; align-items: center; gap: 10px;
+    background: rgba(15, 20, 28, 0.86);
+    border: 1px solid rgba(148, 163, 184, 0.16);
     border-radius: 12px;
-    padding: 10px 16px;
-    backdrop-filter: blur(12px);
+    padding: 9px 14px;
+    backdrop-filter: blur(16px);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
   }
-  #toolbar h1 { font-size: 15px; font-weight: 600; color: #f0f6fc; white-space: nowrap; }
+  #toolbar h1 { font-size: 14.5px; font-weight: 600; color: #f8fafc; white-space: nowrap; }
   #toolbar .sub {
     font-size: 12px; color: #8b949e; overflow: hidden;
     text-overflow: ellipsis; white-space: nowrap; flex: 1;
   }
   #search {
-    background: #0d1117; border: 1px solid #30363d; color: #e6edf3;
-    border-radius: 8px; padding: 5px 10px; font-size: 12px; width: 170px;
-    outline: none;
+    background: rgba(13, 17, 23, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    color: #e6edf3; border-radius: 8px; padding: 5px 10px;
+    font-size: 12px; width: 170px; outline: none;
   }
-  #search:focus { border-color: #3b82f6; }
+  #search:focus { border-color: #60a5fa; }
   .btn {
-    background: #161d27; border: 1px solid #2d3748; color: #cbd5e1;
-    border-radius: 8px; padding: 5px 10px; font-size: 12px; cursor: pointer;
-    white-space: nowrap;
+    background: rgba(30, 41, 59, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    color: #cbd5e1; border-radius: 8px; padding: 5px 10px;
+    font-size: 12px; cursor: pointer; white-space: nowrap;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
   }
-  .btn:hover { background: #1f2937; color: #fff; }
-  .btn.active { border-color: #14b8a6; color: #5eead4; background: #0f2928; }
+  .btn:hover { background: rgba(51, 65, 85, 0.8); color: #fff; }
+  .btn.active {
+    border-color: rgba(45, 212, 191, 0.55);
+    color: #5eead4;
+    background: rgba(20, 184, 166, 0.14);
+  }
   #viewport { width: 100vw; height: 100vh; cursor: grab; overflow: hidden; position: relative; }
   #viewport.dragging { cursor: grabbing; }
   #stage { transform-origin: 0 0; position: absolute; top: 0; left: 0; }
   svg#edges { position: absolute; top: 0; left: 0; overflow: visible; pointer-events: none; }
   .group-box {
-    position: absolute; border-radius: 14px; border: 1.5px solid;
-    padding: 14px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+    position: absolute; border-radius: 18px; border: 1px solid;
+    padding: 16px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.04);
   }
   .group-title {
-    font-size: 14px; font-weight: 700; letter-spacing: 0.3px;
-    margin-bottom: 10px; display: flex; align-items: center; gap: 8px;
+    font-size: 13.5px; font-weight: 700; letter-spacing: 0.3px;
+    margin-bottom: 12px; display: flex; align-items: center; gap: 8px;
   }
-  .group-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .group-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
   .node-card {
-    position: absolute; border-radius: 11px; border: 1px solid;
-    background: #111822; padding: 10px 12px;
-    transition: opacity 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    position: absolute; border-radius: 13px; border: 1px solid;
+    background: rgba(17, 23, 33, 0.94);
+    padding: 11px 13px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+    transition: opacity 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
     cursor: pointer;
   }
   .node-card:hover, .node-card.focused {
-    box-shadow: 0 0 0 2px rgba(255,255,255,0.22), 0 10px 24px rgba(0,0,0,0.45);
+    box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.28), 0 14px 32px rgba(0, 0, 0, 0.5);
     z-index: 6;
   }
-  .node-card.dimmed { opacity: 0.2; }
+  .node-card.dimmed { opacity: 0.18; }
   .node-head {
     display: flex; align-items: baseline; justify-content: space-between;
-    gap: 8px; margin-bottom: 4px;
+    gap: 8px; padding-bottom: 6px; margin-bottom: 6px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.1);
   }
-  .node-name { font-size: 13px; font-weight: 700; color: #f8fafc; }
-  .node-meta { font-size: 11px; color: #7d8590; white-space: nowrap; }
-  .node-summary { font-size: 11.5px; color: #9da7b3; line-height: 1.4; margin-bottom: 7px; }
+  .node-name { font-size: 13px; font-weight: 700; color: #f8fafc; letter-spacing: 0.1px; }
+  .node-meta { font-size: 10.5px; color: #7d8590; white-space: nowrap; }
+  .node-summary { font-size: 11.5px; color: #94a3b8; line-height: 1.45; margin-bottom: 7px; }
   .node-items { display: flex; flex-direction: column; gap: 3px; }
   .node-item {
     display: flex; justify-content: space-between; gap: 8px;
-    font-size: 11px; line-height: 1.35;
+    font-size: 10.8px; line-height: 1.4;
   }
   .item-path {
-    color: #c9d1d9; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #cbd5e1; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .item-desc { color: #7d8590; text-align: right; white-space: nowrap; }
+  .item-desc { color: #64748b; text-align: right; white-space: nowrap; }
   .port {
     position: absolute; top: 50%; transform: translateY(-50%);
     min-width: 20px; height: 20px; padding: 0 5px;
     border-radius: 10px; font-size: 10px; font-weight: 700;
     display: flex; align-items: center; justify-content: center;
-    background: #0d131c; border: 1.5px solid; color: #e2e8f0;
+    background: #0d1117; border: 1.5px solid; color: #e2e8f0;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
   }
-  .port.in { left: -11px; }
-  .port.out { right: -11px; }
-  .edge-path { fill: none; stroke-width: 1.7; opacity: 0.42; transition: opacity 0.16s ease; }
-  .edge-path.dashed { stroke-dasharray: 5 4; }
-  .edge-path.active { opacity: 0.98; stroke-width: 2.5; }
-  .edge-path.dimmed { opacity: 0.06; }
-  .edge-label-g { opacity: 0; transition: opacity 0.16s ease; }
+  .port.in { left: -10px; }
+  .port.out { right: -10px; }
+  .edge-path {
+    fill: none; stroke-width: 1.65; stroke-linecap: round;
+    opacity: 0.48; transition: opacity 0.18s ease, stroke-width 0.18s ease;
+  }
+  .edge-path.dashed { stroke-dasharray: 5 5; }
+  .edge-path.active { opacity: 0.96; stroke-width: 2.3; }
+  .edge-path.dimmed { opacity: 0.05; }
+  .edge-dot { transition: opacity 0.18s ease; opacity: 0.65; }
+  .edge-dot.active { opacity: 1; }
+  .edge-dot.dimmed { opacity: 0.05; }
+  .edge-label-g { opacity: 0; transition: opacity 0.18s ease; }
+  .edge-label-g.always { opacity: 0.92; }
   .edge-label-g.active { opacity: 1; }
-  .edge-pill { fill: #0f1722; stroke-width: 1; }
-  .edge-text { font-size: 10.5px; fill: #e2e8f0; font-weight: 500; }
+  .edge-label-g.dimmed { opacity: 0.05; }
+  .edge-pill { stroke-width: 1; }
+  .edge-text { font-size: 10.5px; fill: #f1f5f9; font-weight: 500; }
   #legend {
     position: fixed; bottom: 14px; left: 16px; z-index: 20;
-    background: rgba(15, 20, 27, 0.88); border: 1px solid #243040;
-    border-radius: 10px; padding: 7px 12px; font-size: 11.5px; color: #9da7b3;
+    background: rgba(15, 20, 28, 0.86);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 10px; padding: 7px 12px; font-size: 11.5px; color: #94a3b8;
     display: flex; gap: 14px; align-items: center;
+    backdrop-filter: blur(12px);
   }
 </style>
 </head>
@@ -361,28 +389,28 @@ DATA.groups.forEach(g => {
   if (!usedGroups.has(g.name)) columns.push([g]);
 });
 
-const CARD_W = 310;
-const CARD_GAP_X = 24;
-const CARD_GAP_Y = 16;
-const GROUP_PAD_X = 20;
-const GROUP_PAD_TOP = 42;
-const GROUP_PAD_BOT = 18;
-const COL_GAP = 104;
-const GROUP_GAP_Y = 36;
+const CARD_W = 316;
+const CARD_GAP_X = 48;
+const CARD_GAP_Y = 30;
+const GROUP_PAD_X = 24;
+const GROUP_PAD_TOP = 46;
+const GROUP_PAD_BOT = 24;
+const COL_GAP = 148;
+const GROUP_GAP_Y = 44;
 
 function estimateCardH(node) {
   const summaryLines = Math.max(1, Math.ceil((node.summary || "").length / 22));
-  const itemH = (node.items || []).length * 18;
-  return 44 + summaryLines * 16 + itemH + (itemH ? 10 : 0);
+  const itemH = (node.items || []).length * 19;
+  return 54 + summaryLines * 17 + itemH + (itemH ? 8 : 0);
 }
 
 const nodeRects = {};
 const groupRects = [];
-let curX = 60;
+let curX = 72;
 let maxY = 0;
 
 columns.forEach(colGroups => {
-  let curY = 84;
+  let curY = 88;
   let colMaxW = 0;
   colGroups.forEach(group => {
     const innerCols = group.nodes.length >= 6 ? 2 : 1;
@@ -395,7 +423,7 @@ columns.forEach(colGroups => {
       const h = estimateCardH(node);
       const nx = curX + GROUP_PAD_X + ci * (CARD_W + CARD_GAP_X);
       const ny = curY + colHeights[ci];
-      placements.push({ node, x: nx, y: ny, w: CARD_W, h });
+      placements.push({ node, x: nx, y: ny, w: CARD_W, h, innerCol: ci });
       colHeights[ci] += h + CARD_GAP_Y;
     });
     const gH = Math.max(...colHeights) - CARD_GAP_Y + GROUP_PAD_BOT;
@@ -407,8 +435,8 @@ columns.forEach(colGroups => {
   curX += colMaxW + COL_GAP;
 });
 
-const stageW = curX + 80;
-const stageH = maxY + 80;
+const stageW = curX + 90;
+const stageH = maxY + 90;
 const groupsEl = document.getElementById("groups");
 const svgEl = document.getElementById("edges");
 svgEl.setAttribute("width", stageW);
@@ -459,18 +487,11 @@ Object.values(nodeRects).forEach(p => {
   cardEls[n.name] = card;
 });
 
-function roundedOrthoPath(pts, r = 10) {
-  let d = `M ${pts[0][0]} ${pts[0][1]}`;
-  for (let i = 1; i < pts.length - 1; i++) {
-    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], [x2, y2] = pts[i + 1];
-    const d1 = Math.hypot(x1 - x0, y1 - y0), d2 = Math.hypot(x2 - x1, y2 - y1);
-    const rr = Math.min(r, d1 / 2, d2 / 2);
-    const ax = x1 - ((x1 - x0) / (d1 || 1)) * rr, ay = y1 - ((y1 - y0) / (d1 || 1)) * rr;
-    const bx = x1 + ((x2 - x1) / (d2 || 1)) * rr, by = y1 + ((y2 - y1) / (d2 || 1)) * rr;
-    d += ` L ${ax} ${ay} Q ${x1} ${y1} ${bx} ${by}`;
-  }
-  const last = pts[pts.length - 1];
-  return d + ` L ${last[0]} ${last[1]}`;
+function cubicPoint(p0, p1, p2, p3, t) {
+  const m = 1 - t;
+  const x = m*m*m*p0[0] + 3*m*m*t*p1[0] + 3*m*t*t*p2[0] + t*t*t*p3[0];
+  const y = m*m*m*p0[1] + 3*m*m*t*p1[1] + 3*m*t*t*p2[1] + t*t*t*p3[1];
+  return [x, y];
 }
 
 let hideBase = true;
@@ -486,12 +507,12 @@ function renderEdges() {
     const id = "arr-" + c.slice(1);
     const m = document.createElementNS(ns, "marker");
     m.setAttribute("id", id);
-    m.setAttribute("viewBox", "0 0 10 10");
-    m.setAttribute("refX", "8"); m.setAttribute("refY", "5");
-    m.setAttribute("markerWidth", "6"); m.setAttribute("markerHeight", "6");
-    m.setAttribute("orient", "auto-start-reverse");
+    m.setAttribute("viewBox", "0 0 12 12");
+    m.setAttribute("refX", "9.5"); m.setAttribute("refY", "6");
+    m.setAttribute("markerWidth", "7"); m.setAttribute("markerHeight", "7");
+    m.setAttribute("orient", "auto");
     const p = document.createElementNS(ns, "path");
-    p.setAttribute("d", "M 0 1.5 L 8.5 5 L 0 8.5 z");
+    p.setAttribute("d", "M 2 2.2 L 9.8 6 L 2 9.8 L 3.8 6 Z");
     p.setAttribute("fill", c);
     m.appendChild(p);
     defs.appendChild(m);
@@ -505,23 +526,73 @@ function renderEdges() {
     return !BASE_TARGETS.has(e.target);
   });
 
-  const laneCounters = {};
+  const outMap = {}, inMap = {};
+  visibleEdges.forEach((e, i) => {
+    (outMap[e.source] = outMap[e.source] || []).push(i);
+    (inMap[e.target] = inMap[e.target] || []).push(i);
+  });
+  Object.values(outMap).forEach(list =>
+    list.sort((a, b) => (nodeRects[visibleEdges[a].target]?.y || 0)
+      - (nodeRects[visibleEdges[b].target]?.y || 0))
+  );
+  Object.values(inMap).forEach(list =>
+    list.sort((a, b) => (nodeRects[visibleEdges[a].source]?.y || 0)
+      - (nodeRects[visibleEdges[b].source]?.y || 0))
+  );
+
+  function spreadY(rect, list, idx) {
+    const pos = list.indexOf(idx);
+    const total = list.length;
+    if (total <= 1) return rect.y + rect.h * 0.5;
+    const pad = Math.min(28, rect.h * 0.22);
+    const span = Math.max(12, rect.h - pad * 2);
+    return rect.y + pad + (span * pos) / (total - 1);
+  }
+
   visibleEdges.forEach((edge, idx) => {
     const s = nodeRects[edge.source], t = nodeRects[edge.target];
     if (!s || !t) return;
-    const forward = t.x >= s.x + s.w * 0.5;
-    const sx = forward ? s.x + s.w + 10 : s.x - 10;
-    const sy = s.y + s.h * 0.5;
-    const tx = forward ? t.x - 12 : t.x + t.w + 12;
-    const ty = t.y + t.h * 0.5;
-    const laneKey = Math.round(sx / 120) + ":" + Math.round(tx / 120);
-    const laneIdx = (laneCounters[laneKey] = (laneCounters[laneKey] || 0) + 1);
-    const offset = ((laneIdx % 9) - 4) * 7;
-    const midX = forward ? (sx + tx) / 2 + offset : Math.min(sx, tx) - 28 - (laneIdx % 6) * 7;
-    const pts = [[sx, sy], [midX, sy], [midX, ty], [tx, ty]];
+    const sameColumn = Math.abs(s.x - t.x) < 20;
+    const directBelow = sameColumn && t.y > s.y && (t.y - (s.y + s.h)) < 60;
+    let p0, p1, p2, p3, mid;
 
+    if (directBelow) {
+      const cx = s.x + s.w * 0.5;
+      p0 = [cx, s.y + s.h + 2];
+      p3 = [cx, t.y - 4];
+      const dy = (p3[1] - p0[1]) * 0.45;
+      p1 = [cx, p0[1] + dy];
+      p2 = [cx, p3[1] - dy];
+      mid = [cx, (p0[1] + p3[1]) * 0.5];
+    } else if (sameColumn) {
+      const sx = s.x + s.w + 9, tx = t.x + t.w + 9;
+      const sy = spreadY(s, outMap[edge.source], idx);
+      const ty = spreadY(t, inMap[edge.target], idx);
+      const bow = 36 + Math.min(72, Math.abs(ty - sy) * 0.16);
+      p0 = [sx, sy]; p3 = [tx, ty];
+      p1 = [sx + bow, sy]; p2 = [tx + bow, ty];
+      mid = cubicPoint(p0, p1, p2, p3, 0.5);
+    } else if (t.x > s.x) {
+      const sx = s.x + s.w + 9, tx = t.x - 11;
+      const sy = spreadY(s, outMap[edge.source], idx);
+      const ty = spreadY(t, inMap[edge.target], idx);
+      const dx = Math.max(48, (tx - sx) * 0.46);
+      p0 = [sx, sy]; p3 = [tx, ty];
+      p1 = [sx + dx, sy]; p2 = [tx - dx, ty];
+      mid = cubicPoint(p0, p1, p2, p3, 0.5);
+    } else {
+      const sx = s.x - 9, tx = t.x + t.w + 11;
+      const sy = spreadY(s, outMap[edge.source], idx);
+      const ty = spreadY(t, inMap[edge.target], idx);
+      const dx = Math.max(48, (sx - tx) * 0.46);
+      p0 = [sx, sy]; p3 = [tx, ty];
+      p1 = [sx - dx, sy]; p2 = [tx + dx, ty];
+      mid = cubicPoint(p0, p1, p2, p3, 0.5);
+    }
+
+    const d = `M ${p0[0]} ${p0[1]} C ${p1[0]} ${p1[1]}, ${p2[0]} ${p2[1]}, ${p3[0]} ${p3[1]}`;
     const path = document.createElementNS(ns, "path");
-    path.setAttribute("d", roundedOrthoPath(pts));
+    path.setAttribute("d", d);
     path.setAttribute("stroke", edge.color);
     path.setAttribute("marker-end", `url(#arr-${edge.color.slice(1)})`);
     path.classList.add("edge-path");
@@ -530,26 +601,36 @@ function renderEdges() {
     path.dataset.target = edge.target;
     svgEl.appendChild(path);
 
+    const dot = document.createElementNS(ns, "circle");
+    dot.setAttribute("cx", p0[0]);
+    dot.setAttribute("cy", p0[1]);
+    dot.setAttribute("r", "2.6");
+    dot.setAttribute("fill", edge.color);
+    dot.classList.add("edge-dot");
+    dot.dataset.source = edge.source;
+    dot.dataset.target = edge.target;
+    svgEl.appendChild(dot);
+
     if (edge.label) {
       const g = document.createElementNS(ns, "g");
       g.classList.add("edge-label-g");
+      if (directBelow) g.classList.add("always");
       g.dataset.source = edge.source;
       g.dataset.target = edge.target;
-      const lx = midX;
-      const ly = (sy + ty) / 2;
       const text = document.createElementNS(ns, "text");
       text.textContent = edge.label;
-      text.setAttribute("x", lx);
-      text.setAttribute("y", ly + 3.5);
+      text.setAttribute("x", mid[0]);
+      text.setAttribute("y", mid[1] + 3.5);
       text.setAttribute("text-anchor", "middle");
       text.classList.add("edge-text");
-      const w = edge.label.length * 10 + 14;
+      const w = edge.label.length * 10.5 + 16;
       const rect = document.createElementNS(ns, "rect");
-      rect.setAttribute("x", lx - w / 2);
-      rect.setAttribute("y", ly - 9);
+      rect.setAttribute("x", mid[0] - w / 2);
+      rect.setAttribute("y", mid[1] - 10);
       rect.setAttribute("width", w);
-      rect.setAttribute("height", 18);
-      rect.setAttribute("rx", 9);
+      rect.setAttribute("height", 20);
+      rect.setAttribute("rx", 10);
+      rect.setAttribute("fill", edge.pillBg);
       rect.setAttribute("stroke", edge.color);
       rect.classList.add("edge-pill");
       g.appendChild(rect);
@@ -577,14 +658,15 @@ function applyHighlight() {
     el.classList.toggle("focused", name === focus);
     el.classList.toggle("dimmed", !(matchQuery && isRel));
   });
-  svgEl.querySelectorAll(".edge-path").forEach(p => {
-    const hit = focus && (p.dataset.source === focus || p.dataset.target === focus);
-    p.classList.toggle("active", Boolean(hit));
-    p.classList.toggle("dimmed", Boolean(focus && !hit));
+  svgEl.querySelectorAll(".edge-path, .edge-dot").forEach(el => {
+    const hit = focus && (el.dataset.source === focus || el.dataset.target === focus);
+    el.classList.toggle("active", Boolean(hit));
+    el.classList.toggle("dimmed", Boolean(focus && !hit));
   });
   svgEl.querySelectorAll(".edge-label-g").forEach(g => {
     const hit = focus && (g.dataset.source === focus || g.dataset.target === focus);
     g.classList.toggle("active", Boolean(hit));
+    g.classList.toggle("dimmed", Boolean(focus && !hit));
   });
 }
 
