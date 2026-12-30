@@ -244,9 +244,8 @@ struct AppShellView: View {
     @Environment(AppCommunityDestinations.self) private var destinations
     private static let startupNoticeTitle = "\(AppSettingsStore.currentStartupNoticeVersion) 版本更新"
     private static let startupNoticeBody = """
-        提升课表与考试异常容错，优先保障课表正常显示。
-        修复 WebVPN 登录与注册时的短信验证流程。
-        课程评价、文章与帖子新增删除入口，优化设置页对齐与小学期缓存校对。
+        新增应用内课程评教，查询成绩或申请可信成绩单遇未评教时可直接打星与一键评教。
+        修复未评教时申请可信成绩单异常报错，评教后自动刷新并提示学校系统同步进度。
         """
     private static let linuxDoThanksTitle = "特别鸣谢 LINUX DO"
     static let linuxDoThanksBody =
