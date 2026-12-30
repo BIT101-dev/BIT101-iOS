@@ -289,6 +289,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.28), 0 14px 32px rgba(0, 0, 0, 0.5);
     z-index: 6;
   }
+  .node-card.dragging-card {
+    cursor: grabbing;
+    z-index: 12;
+    transition: none;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.36), 0 18px 40px rgba(0, 0, 0, 0.6);
+  }
   .node-card.dimmed { opacity: 0.18; }
   .node-head {
     display: flex; align-items: baseline; justify-content: space-between;
@@ -350,6 +356,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   <div class="sub" id="subtitle"></div>
   <input id="search" type="search" placeholder="筛选模块..." />
   <button class="btn active" id="toggleBase">仅业务连线</button>
+  <button class="btn" id="resetBtn">重置布局</button>
   <button class="btn" id="fitBtn">适配画布</button>
   <button class="btn" id="zoomOut">-</button>
   <button class="btn" id="zoomIn">+</button>
@@ -361,8 +368,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   </div>
 </div>
 <div id="legend">
-  <span>点击或悬停模块高亮上下游依赖</span>
-  <span>滚轮缩放 · 拖拽画布</span>
+  <span>拖动模块实时观察连线 · 点击锁定高亮</span>
+  <span>滚轮缩放 · 拖拽空白处平移</span>
   <span id="stats"></span>
 </div>
 <script>
@@ -423,7 +430,9 @@ columns.forEach(colGroups => {
       const h = estimateCardH(node);
       const nx = curX + GROUP_PAD_X + ci * (CARD_W + CARD_GAP_X);
       const ny = curY + colHeights[ci];
-      placements.push({ node, x: nx, y: ny, w: CARD_W, h, innerCol: ci });
+      placements.push({
+        node, x: nx, y: ny, origX: nx, origY: ny, w: CARD_W, h, innerCol: ci
+      });
       colHeights[ci] += h + CARD_GAP_Y;
     });
     const gH = Math.max(...colHeights) - CARD_GAP_Y + GROUP_PAD_BOT;
@@ -497,6 +506,8 @@ function cubicPoint(p0, p1, p2, p3, t) {
 let hideBase = true;
 let lockedNode = null;
 let hoveredNode = null;
+let nodeDrag = null;
+let suppressClick = false;
 
 function renderEdges() {
   svgEl.innerHTML = "";
@@ -521,7 +532,7 @@ function renderEdges() {
 
   const visibleEdges = DATA.edges.filter(e => {
     if (!hideBase) return true;
-    const active = lockedNode || hoveredNode;
+    const active = (nodeDrag && nodeDrag.name) || lockedNode || hoveredNode;
     if (active && (e.source === active || e.target === active)) return true;
     return !BASE_TARGETS.has(e.target);
   });
@@ -642,7 +653,7 @@ function renderEdges() {
 }
 
 function applyHighlight() {
-  const focus = lockedNode || hoveredNode;
+  const focus = (nodeDrag && nodeDrag.name) || lockedNode || hoveredNode;
   const query = document.getElementById("search").value.trim().toLowerCase();
   const related = new Set();
   if (focus) {
@@ -672,13 +683,28 @@ function applyHighlight() {
 
 Object.entries(cardEls).forEach(([name, el]) => {
   el.addEventListener("mouseenter", () => {
-    if (!lockedNode) { hoveredNode = name; renderEdges(); }
+    if (!lockedNode && !nodeDrag) { hoveredNode = name; renderEdges(); }
   });
   el.addEventListener("mouseleave", () => {
-    if (!lockedNode) { hoveredNode = null; renderEdges(); }
+    if (!lockedNode && !nodeDrag) { hoveredNode = null; renderEdges(); }
+  });
+  el.addEventListener("mousedown", e => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    const rect = nodeRects[name];
+    nodeDrag = {
+      name,
+      el,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startX: rect.x,
+      startY: rect.y,
+      moved: false,
+    };
   });
   el.addEventListener("click", e => {
     e.stopPropagation();
+    if (suppressClick) { suppressClick = false; return; }
     lockedNode = lockedNode === name ? null : name;
     hoveredNode = null;
     renderEdges();
@@ -694,6 +720,16 @@ document.getElementById("toggleBase").addEventListener("click", e => {
   e.target.classList.toggle("active", hideBase);
   e.target.textContent = hideBase ? "仅业务连线" : "显示全部连线";
   renderEdges();
+});
+document.getElementById("resetBtn").addEventListener("click", () => {
+  Object.entries(nodeRects).forEach(([name, r]) => {
+    r.x = r.origX;
+    r.y = r.origY;
+    cardEls[name].style.left = r.x + "px";
+    cardEls[name].style.top = r.y + "px";
+  });
+  renderEdges();
+  fitView();
 });
 
 const stage = document.getElementById("stage");
@@ -717,10 +753,38 @@ vp.addEventListener("mousedown", e => {
   vp.classList.add("dragging");
 });
 window.addEventListener("mousemove", e => {
+  if (nodeDrag) {
+    const dx = e.clientX - nodeDrag.startClientX;
+    const dy = e.clientY - nodeDrag.startClientY;
+    if (!nodeDrag.moved && Math.hypot(dx, dy) > 3) {
+      nodeDrag.moved = true;
+      nodeDrag.el.classList.add("dragging-card");
+    }
+    if (nodeDrag.moved) {
+      const r = nodeRects[nodeDrag.name];
+      r.x = nodeDrag.startX + dx / scale;
+      r.y = nodeDrag.startY + dy / scale;
+      nodeDrag.el.style.left = r.x + "px";
+      nodeDrag.el.style.top = r.y + "px";
+      renderEdges();
+    }
+    return;
+  }
   if (!dragging) return;
   tx = e.clientX - sx; ty = e.clientY - sy; updateTransform();
 });
-window.addEventListener("mouseup", () => { dragging = false; vp.classList.remove("dragging"); });
+window.addEventListener("mouseup", () => {
+  if (nodeDrag) {
+    if (nodeDrag.moved) {
+      nodeDrag.el.classList.remove("dragging-card");
+      suppressClick = true;
+    }
+    nodeDrag = null;
+    renderEdges();
+  }
+  dragging = false;
+  vp.classList.remove("dragging");
+});
 vp.addEventListener("wheel", e => {
   e.preventDefault();
   const factor = e.deltaY < 0 ? 1.1 : 0.9;
