@@ -81,6 +81,20 @@ import UIKit
         }
     }
 
+    func retryAfterEvaluation(promptIfRequired: Bool) async {
+        prepareRetry()
+        let previousHandler = onEvaluationRequired
+        if !promptIfRequired {
+            onEvaluationRequired = nil
+        }
+        defer {
+            if !promptIfRequired {
+                onEvaluationRequired = previousHandler
+            }
+        }
+        await applyIfNeeded()
+    }
+
     func prepareReapplication() {
         guard !isLoadingPages, !isSubmittingVerificationCode else { return }
         report = nil

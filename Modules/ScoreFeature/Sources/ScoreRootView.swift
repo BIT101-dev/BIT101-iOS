@@ -315,11 +315,18 @@ public struct ScoreListPage: View {
                     message: "请选择当前列表中的课程。")
             }
         case .transcript:
+            let transcriptModel = viewModel.transcriptViewModel(for: transcriptService)
             TrustedTranscriptDestination(
                 service: transcriptService,
-                viewModel: viewModel.transcriptViewModel(for: transcriptService),
+                viewModel: transcriptModel,
                 onEvaluationRequired: {
-                    Task { await viewModel.presentPendingEvaluationsForCurrentAccount() }
+                    Task {
+                        await viewModel.presentPendingEvaluationsForCurrentAccount {
+                            promptIfRequired in
+                            await transcriptModel.retryAfterEvaluation(
+                                promptIfRequired: promptIfRequired)
+                        }
+                    }
                 })
         case .terms:
             ScoreFilterPage(

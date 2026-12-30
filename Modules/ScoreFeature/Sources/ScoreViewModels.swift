@@ -82,6 +82,8 @@ nonisolated enum ScorePersistenceError: LocalizedError {
     var isSubmittingAllEvaluations = false
     var evaluationProgressText: String?
     var evaluationError: String?
+    @ObservationIgnored var submittedEvaluationCount = 0
+    @ObservationIgnored var evaluationCompletionHandler: (@MainActor (Bool) async -> Void)?
     var isSubmittingEvaluation: Bool {
         submittingEvaluationID != nil || isSubmittingAllEvaluations
     }
@@ -382,7 +384,7 @@ nonisolated enum ScorePersistenceError: LocalizedError {
     /// 刷新成绩列表。
     ///
     /// 页面已有内容时在原列表上刷新数据。
-    func refresh(showErrors: Bool = true) async {
+    func refresh(showErrors: Bool = true, promptForEvaluation: Bool = true) async {
         guard !Task.isCancelled, !isRefreshing, !isSubmittingVerificationCode,
             verificationChallenge == nil, !isRecoveringStorage, refreshTask == nil
         else { return }
@@ -394,18 +396,19 @@ nonisolated enum ScorePersistenceError: LocalizedError {
                     self?.refreshTaskID = nil
                 }
             }
-            await self?.performRefresh(showErrors: showErrors, taskID: id)
+            await self?.performRefresh(
+                showErrors: showErrors, taskID: id, promptForEvaluation: promptForEvaluation)
         }
         refreshTaskID = id
         refreshTask = task
         await task.value
     }
 
-    func performRefresh(showErrors: Bool, taskID: UUID) async {
+    func performRefresh(showErrors: Bool, taskID: UUID, promptForEvaluation: Bool) async {
         let session = currentScoreCacheSession()
         let generation = accountGeneration
         let requiresEvaluation = await performRefreshCore(showErrors: showErrors, taskID: taskID)
-        if requiresEvaluation {
+        if requiresEvaluation && promptForEvaluation {
             await presentPendingEvaluations(session: session, generation: generation)
         }
     }
@@ -647,19 +650,40 @@ nonisolated enum ScorePersistenceError: LocalizedError {
 
     func dismissEvaluationSheet() {
         guard !isSubmittingEvaluation else { return }
+        let hadSubmission = submittedEvaluationCount > 0
+        let completion = evaluationCompletionHandler
+        submittedEvaluationCount = 0
+        evaluationCompletionHandler = nil
         isEvaluationSheetPresented = false
         evaluationProgressText = nil
         evaluationError = nil
+        guard hadSubmission else { return }
+        Task { @MainActor [weak self] in
+            if let completion {
+                await completion(false)
+            } else {
+                await self?.refresh(showErrors: true, promptForEvaluation: false)
+            }
+        }
     }
 
-    func presentPendingEvaluationsForCurrentAccount() async {
+    func presentPendingEvaluationsForCurrentAccount(
+        onCompleted: (@MainActor (Bool) async -> Void)? = nil
+    ) async {
         await presentPendingEvaluations(
             session: currentScoreCacheSession(),
-            generation: accountGeneration
+            generation: accountGeneration,
+            onCompleted: onCompleted
         )
     }
 
-    func presentPendingEvaluations(session: AppStorageSession, generation: Int) async {
+    func presentPendingEvaluations(
+        session: AppStorageSession,
+        generation: Int,
+        onCompleted: (@MainActor (Bool) async -> Void)? = nil
+    ) async {
+        submittedEvaluationCount = 0
+        evaluationCompletionHandler = onCompleted
         isEvaluationSheetPresented = true
         isLoadingEvaluations = true
         evaluationError = nil
@@ -700,6 +724,7 @@ nonisolated enum ScorePersistenceError: LocalizedError {
         do {
             try await service.submitEvaluation(item, stars: draft.stars, comment: draft.comment)
             guard isCurrent(session, generation: generation) else { return }
+            submittedEvaluationCount += 1
             pendingEvaluations.removeAll { $0.id == item.id }
             evaluationDrafts.removeValue(forKey: item.id)
             if pendingEvaluations.isEmpty {
@@ -733,6 +758,7 @@ nonisolated enum ScorePersistenceError: LocalizedError {
             do {
                 try await service.submitEvaluation(item, stars: draft.stars, comment: draft.comment)
                 guard isCurrent(session, generation: generation) else { return }
+                submittedEvaluationCount += 1
                 pendingEvaluations.removeAll { $0.id == item.id }
                 evaluationDrafts.removeValue(forKey: item.id)
             } catch {
@@ -749,9 +775,16 @@ nonisolated enum ScorePersistenceError: LocalizedError {
     }
 
     func finishEvaluationAndRefreshScores() async {
+        let completion = evaluationCompletionHandler
+        submittedEvaluationCount = 0
+        evaluationCompletionHandler = nil
         isEvaluationSheetPresented = false
         evaluationProgressText = nil
         evaluationError = nil
-        await refresh(showErrors: true)
+        if let completion {
+            await completion(false)
+        } else {
+            await refresh(showErrors: true, promptForEvaluation: false)
+        }
     }
 }
